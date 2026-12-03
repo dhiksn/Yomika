@@ -1,0 +1,306 @@
+part of 'manga_reader_screen.dart';
+
+extension ReaderPageBuilders on _MangaReaderScreenState {
+  void _onConnectivityChanged() async {
+    if (!mounted) return;
+    final isConnected = NetworkService.isConnectedNotifier.value;
+    if (isConnected) {
+      // Debounce sebentar agar interface jaringan stabil
+      await Future.delayed(const Duration(milliseconds: 400));
+      if (!mounted) return;
+
+      final hasInternet = await NetworkService.checkConnection();
+      if (!mounted || !hasInternet) return;
+
+      _messengerKey.currentState?.hideCurrentSnackBar();
+
+      if (_error != null || _chapterPages == null) {
+        _loadChapterPages();
+      } else if (_failedPageIndices.isNotEmpty) {
+        _retryAllFailedPages();
+      }
+    }
+  }
+
+  void _evictPageCache(String url) {
+    if (url.trim().isEmpty) return;
+    PageSliceCache.instance.invalidate(url);
+    CachedNetworkImage.evictFromCache(url);
+    PaintingBinding.instance.imageCache.evict(NetworkImage(url));
+
+    final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
+    final cleanMaster = url.replaceFirst(dimRegex, '');
+    final wsrv = 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
+    CachedNetworkImage.evictFromCache(wsrv);
+    PaintingBinding.instance.imageCache.evict(NetworkImage(wsrv));
+  }
+
+  void _retryPage(MangaPage page, {int? pageIndex}) {
+    _evictPageCache(page.url);
+    if (pageIndex != null) {
+      _loadedPages.remove(pageIndex);
+      _failedPageIndices.remove(pageIndex);
+    }
+    _update(() {
+      if (pageIndex != null) {
+        _pageRetryCounters[pageIndex] = (_pageRetryCounters[pageIndex] ?? 0) + 1;
+      }
+      _globalRetryCounter++;
+    });
+  }
+
+  void _retryAllFailedPages() {
+    if (_failedPageIndices.isEmpty) return;
+    final pages = _chapterPages?.pages;
+    for (final idx in _failedPageIndices.toList()) {
+      _loadedPages.remove(idx);
+      if (pages != null && idx < pages.length) {
+        _evictPageCache(pages[idx].url);
+      }
+      _pageRetryCounters[idx] = (_pageRetryCounters[idx] ?? 0) + 1;
+    }
+    _failedPageIndices.clear();
+    _update(() {
+      _globalRetryCounter++;
+    });
+  }
+
+  // Webtoon page with height measurement for accurate slider tracking
+  Widget _buildWebtoonPageImage(MangaPage page, int index) {
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    return WebtoonPageFrame(
+      onHeightChanged: (h) => _onPageHeightMeasured(index, h),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isLandscape ? 720 : double.infinity,
+          ),
+          child: _buildPageImage(page, pageIndex: index),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageImage(MangaPage page, {int? pageIndex}) {
+    final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
+    // Gunakan proxyUrl sebagai URL utama, directUrl sebagai fallback
+    // kalau proxyUrl dan semua retry-nya gagal.
+    final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
+    final fallbackUrl = (page.directUrl != null &&
+            page.directUrl!.trim().isNotEmpty &&
+            page.directUrl!.trim() != primaryUrl.trim())
+        ? page.directUrl!.trim()
+        : null;
+
+    final imageWidget = SlicedPageImage(
+      key: ValueKey('slice_${primaryUrl}_$retry'),
+      url: primaryUrl,
+      referer: _chapterPages?.referer ?? refererFor(primaryUrl, source: widget.source)['Referer'],
+      onLoaded: pageIndex != null ? () {
+        _failedPageIndices.remove(pageIndex);
+        _onPageImageLoaded(pageIndex);
+      } : null,
+      placeholderBuilder: () => _buildPageLoading(pageIndex: pageIndex),
+      fallbackBuilder: () => _buildLegacyPageImage(
+        page,
+        pageIndex: pageIndex,
+        retryCount: retry,
+        fallbackUrl: fallbackUrl,
+      ),
+    );
+
+    return ReaderPageTranslatorWrapper(
+      pageUrl: primaryUrl,
+      pageKey: '${_currentChapter.slug}_p${pageIndex ?? page.page}',
+      fit: BoxFit.fitWidth,
+      child: imageWidget,
+    );
+  }
+
+  Widget _buildLegacyPageImage(MangaPage page, {int? pageIndex, int retryCount = 0, String? fallbackUrl}) {
+    final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
+    return CachedCover(
+      key: ValueKey('cover_${primaryUrl}_$retryCount'),
+      imageUrl: primaryUrl,
+      fallbackImageUrl: fallbackUrl,
+      source: widget.source,
+      extraHeaders: _chapterPages?.referer != null ? {'Referer': _chapterPages!.referer!} : null,
+      fit: BoxFit.fitWidth,
+      width: double.infinity,
+      memCacheWidth: (MediaQuery.sizeOf(context).width * 2.2).round(),
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      imageBuilder: (context, imageProvider) {
+        if (pageIndex != null) {
+          _failedPageIndices.remove(pageIndex);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _onPageImageLoaded(pageIndex);
+          });
+        }
+        return WebtoonSafeImage(
+          imageProvider: imageProvider,
+          fit: BoxFit.fitWidth,
+          width: double.infinity,
+        );
+      },
+      progressIndicatorBuilder: (context, url, progress) {
+        final percent = progress.progress != null
+            ? (progress.progress! * 100).round()
+            : null;
+        return _buildPageLoading(percent: percent, pageIndex: pageIndex);
+      },
+      errorWidget: (context, url, error) {
+        if (pageIndex != null) {
+          _failedPageIndices.add(pageIndex);
+        }
+        return _buildPageError(page, pageIndex: pageIndex);
+      },
+    );
+  }
+
+  Widget _buildPageLoading({int? percent, int? pageIndex}) {
+    // Gunakan tinggi efektif dari PageMetricsCache (actual jika tersedia, estimasi jika tidak)
+    final placeholderHeight = pageIndex != null
+        ? _pageMetrics.heightFor(pageIndex)
+        : _pageMetrics.fallbackHeight;
+    return SizedBox(
+      height: placeholderHeight,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 36,
+              height: 36,
+              child: CircularProgressIndicator(
+                value: percent != null ? percent / 100.0 : null,
+                strokeWidth: 3,
+                color: Colors.white70,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              percent != null ? '$percent%' : 'Memuat...',
+              style: const TextStyle(
+                color: Colors.white54,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageError(MangaPage page, {int? pageIndex}) {
+    return SizedBox(
+      height: 280,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.broken_image_outlined, color: Colors.white38, size: 40),
+              const SizedBox(height: 12),
+              Text(
+                'Gagal memuat hal. ${page.page}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white54, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.tonal(
+                onPressed: () => _retryPage(page, pageIndex: pageIndex),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E2E2E),
+                  foregroundColor: Colors.white70,
+                ),
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStandardPageImage(MangaPage page, {int? pageIndex}) {
+    final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
+    final refHeaders = refererFor(page.url, source: widget.source);
+    final headers = <String, String>{
+      ...refHeaders,
+      if (_chapterPages?.referer != null) 'Referer': _chapterPages!.referer!,
+    };
+    final pageWidget = CachedCover(
+      key: ValueKey('std_page_${page.url}_$retry'),
+      imageUrl: page.url,
+      source: widget.source,
+      extraHeaders: headers.isNotEmpty ? headers : null,
+      fit: BoxFit.contain,
+      width: double.infinity,
+      height: double.infinity,
+      memCacheWidth: (MediaQuery.sizeOf(context).width * 2.2).round(),
+      fadeInDuration: const Duration(milliseconds: 100),
+      fadeOutDuration: Duration.zero,
+      imageBuilder: (context, imageProvider) {
+        if (pageIndex != null) {
+          _failedPageIndices.remove(pageIndex);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _onPageImageLoaded(pageIndex);
+          });
+        }
+        return Image(
+          image: imageProvider,
+          fit: BoxFit.contain,
+          width: double.infinity,
+          height: double.infinity,
+          filterQuality: FilterQuality.medium,
+        );
+      },
+      progressIndicatorBuilder: (context, url, progress) {
+        final percent = progress.progress != null
+            ? (progress.progress! * 100).round()
+            : null;
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: CircularProgressIndicator(
+                  value: percent != null ? percent / 100.0 : null,
+                  strokeWidth: 3,
+                  color: Colors.white70,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                percent != null ? '$percent%' : 'Memuat...',
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      errorWidget: (context, url, error) {
+        if (pageIndex != null) {
+          _failedPageIndices.add(pageIndex);
+        }
+        return _buildPageError(page, pageIndex: pageIndex);
+      },
+    );
+
+    return ReaderPageTranslatorWrapper(
+      pageUrl: page.url,
+      pageKey: '${_currentChapter.slug}_p${pageIndex ?? page.page}',
+      fit: BoxFit.contain,
+      child: pageWidget,
+    );
+  }
+}
