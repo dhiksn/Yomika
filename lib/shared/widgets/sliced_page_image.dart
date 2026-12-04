@@ -140,7 +140,6 @@ class _SlicedPageImageState extends State<SlicedPageImage> {
 
         final data = snapshot.data;
         if (data == null || data.slices.isEmpty) {
-          _reportLoaded();
           return widget.fallbackBuilder();
         }
 
@@ -156,7 +155,6 @@ class _SlicedPageImageState extends State<SlicedPageImage> {
             });
             return widget.placeholderBuilder();
           }
-          _reportLoaded();
           return widget.fallbackBuilder();
         }
 

@@ -41,7 +41,15 @@ class Chapter {
       }
     }
 
-    // Ekstraksi nomor/identifier chapter bersih jika rawChapter masih kosong:
+    // Ekstraksi nomor/identifier chapter bersih jika rawChapter masih kosong
+    // atau masih berbentuk label seperti "Chapter 2.1" / "Bab 3"
+    if (rawChapter.isNotEmpty) {
+      final cleanMatch = RegExp(r'^(?:chapter|ch\.?|bab)\s*([0-9.]+[a-zA-Z0-9._-]*)$', caseSensitive: false)
+          .firstMatch(rawChapter);
+      if (cleanMatch != null) {
+        rawChapter = cleanMatch.group(1)!;
+      }
+    }
     if (rawChapter.isEmpty && json['title'] != null) {
       final titleMatch = RegExp(r'(?:chapter|ch\.?|bab)\s*([0-9.]+[a-zA-Z0-9._-]*)', caseSensitive: false)
           .firstMatch(json['title'].toString());

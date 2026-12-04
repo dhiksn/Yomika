@@ -1,4 +1,4 @@
-part of 'manga_reader_screen.dart';
+﻿part of 'manga_reader_screen.dart';
 
 extension ReaderPageBuilders on _MangaReaderScreenState {
   void _onConnectivityChanged() async {
@@ -24,7 +24,14 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
 
   void _evictPageCache(String url) {
     if (url.trim().isEmpty) return;
+    _prefetchedUrls.remove(url);
+    final normalized = CachedCover.normalizeUrl(url);
+    if (normalized != null) {
+      _prefetchedUrls.remove(normalized);
+      CachedNetworkImage.evictFromCache(normalized, cacheManager: MangaCoverCacheManager.instance);
+    }
     PageSliceCache.instance.invalidate(url);
+    CachedNetworkImage.evictFromCache(url, cacheManager: MangaCoverCacheManager.instance);
     CachedNetworkImage.evictFromCache(url);
     PaintingBinding.instance.imageCache.evict(NetworkImage(url));
 
@@ -65,17 +72,29 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
     });
   }
 
-  // Webtoon page with height measurement for accurate slider tracking
+  // Webtoon page builder — MangaPageView sudah handle layout & scroll-nya
   Widget _buildWebtoonPageImage(MangaPage page, int index) {
     final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    return WebtoonPageFrame(
-      onHeightChanged: (h) => _onPageHeightMeasured(index, h),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: isLandscape ? 720 : double.infinity,
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        if (_resumeFollowAnchor && !_isExiting && (index <= _resumePageIndex + 2 || _resumeToEnd)) {
+          _lastResumeObservedTop = null;
+          _lastResumeAppliedDelta = null;
+          _scheduleWebtoonResumeAnchor();
+        }
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: KeyedSubtree(
+          key: _pageKeys[index],
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isLandscape ? 720 : double.infinity,
+              ),
+              child: _buildPageImage(page, pageIndex: index),
+            ),
           ),
-          child: _buildPageImage(page, pageIndex: index),
         ),
       ),
     );
@@ -133,14 +152,15 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
       imageBuilder: (context, imageProvider) {
         if (pageIndex != null) {
           _failedPageIndices.remove(pageIndex);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onPageImageLoaded(pageIndex);
-          });
         }
         return WebtoonSafeImage(
           imageProvider: imageProvider,
           fit: BoxFit.fitWidth,
           width: double.infinity,
+          placeholderHeight: 800.0,
+          onReady: pageIndex != null ? () {
+            if (mounted) _onPageImageLoaded(pageIndex);
+          } : null,
         );
       },
       progressIndicatorBuilder: (context, url, progress) {
@@ -152,6 +172,11 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
       errorWidget: (context, url, error) {
         if (pageIndex != null) {
           _failedPageIndices.add(pageIndex);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _resumeFollowAnchor && !_isExiting) {
+              _scheduleWebtoonResumeAnchor();
+            }
+          });
         }
         return _buildPageError(page, pageIndex: pageIndex);
       },
@@ -159,10 +184,7 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
   }
 
   Widget _buildPageLoading({int? percent, int? pageIndex}) {
-    // Gunakan tinggi efektif dari PageMetricsCache (actual jika tersedia, estimasi jika tidak)
-    final placeholderHeight = pageIndex != null
-        ? _pageMetrics.heightFor(pageIndex)
-        : _pageMetrics.fallbackHeight;
+    const placeholderHeight = 800.0;
     return SizedBox(
       height: placeholderHeight,
       child: Center(
@@ -227,21 +249,28 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
 
   Widget _buildStandardPageImage(MangaPage page, {int? pageIndex}) {
     final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
-    final refHeaders = refererFor(page.url, source: widget.source);
+    final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
+    final fallbackUrl = (page.directUrl != null &&
+            page.directUrl!.trim().isNotEmpty &&
+            page.directUrl!.trim() != primaryUrl.trim())
+        ? page.directUrl!.trim()
+        : null;
+    final refHeaders = refererFor(primaryUrl, source: widget.source);
     final headers = <String, String>{
       ...refHeaders,
       if (_chapterPages?.referer != null) 'Referer': _chapterPages!.referer!,
     };
     final pageWidget = CachedCover(
-      key: ValueKey('std_page_${page.url}_$retry'),
-      imageUrl: page.url,
+      key: ValueKey('std_page_${primaryUrl}_$retry'),
+      imageUrl: primaryUrl,
+      fallbackImageUrl: fallbackUrl,
       source: widget.source,
       extraHeaders: headers.isNotEmpty ? headers : null,
       fit: BoxFit.contain,
       width: double.infinity,
       height: double.infinity,
       memCacheWidth: (MediaQuery.sizeOf(context).width * 2.2).round(),
-      fadeInDuration: const Duration(milliseconds: 100),
+      fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       imageBuilder: (context, imageProvider) {
         if (pageIndex != null) {
@@ -255,6 +284,7 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
           fit: BoxFit.contain,
           width: double.infinity,
           height: double.infinity,
+          gaplessPlayback: true,
           filterQuality: FilterQuality.medium,
         );
       },

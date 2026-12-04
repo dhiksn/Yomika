@@ -109,6 +109,28 @@ void main() {
       expect(ch.endpoint, isNotNull);
     });
 
+    test('Chapter.fromJson & ApiClient.getPages handle Luvyaa decimal chapter label ("Chapter 2.1")', () async {
+      final rawLuvyaaDecimalJson = {
+        'chapter': 'Chapter 2.1',
+        'title': 'Chapter 2.1',
+        'slug': 'https://v6.luvyaa.co/ai-o-shiranai-suterare-jk-o-zenryoku-de-amayakashitara-ore-made-shiawase-ni-sareta-ken-chapter-2-1/',
+        'endpoint': '/api/sources/luvyaa/chapter/https%3A%2F%2Fv6.luvyaa.co%2Fai-o-shiranai-suterare-jk-o-zenryoku-de-amayakashitara-ore-made-shiawase-ni-sareta-ken-chapter-2-1%2F',
+        'date': '08/11/2026',
+      };
+      final ch = Chapter.fromJson(rawLuvyaaDecimalJson);
+      expect(ch.chapter, equals('2.1'));
+
+      final client = ApiClient();
+      const mangaSlug = 'ai-o-shiranai-suterare-jk-o-zenryoku-de-amayakashitara-ore-made-shiawase-ni-sareta-ken';
+      // Both already-cleaned "2.1" and legacy raw "Chapter 2.1" must resolve without 404
+      final pagesFromLabel = await client.getPages('luvyaa', mangaSlug, 'Chapter 2.1');
+      expect(pagesFromLabel.pages, isNotEmpty);
+
+      final pagesFromParsed = await client.getPages('luvyaa', mangaSlug, ch.chapter);
+      expect(pagesFromParsed.pages, isNotEmpty);
+      expect(pagesFromParsed.pages.length, equals(pagesFromLabel.pages.length));
+    });
+
     test('Live fetch: getPages for luvyaa who-is-the-liar resolves correctly with both clean number and raw URL slug', () async {
       final client = ApiClient();
       // 1. With clean chapter number

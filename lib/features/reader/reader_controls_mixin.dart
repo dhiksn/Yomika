@@ -1,4 +1,4 @@
-part of 'manga_reader_screen.dart';
+﻿part of 'manga_reader_screen.dart';
 
 extension ReaderControlsMethods on _MangaReaderScreenState {
   void _updateClock() {
@@ -911,7 +911,7 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
         backgroundColor: const Color(0xFF1E1D24),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          'URL Gambar — Hal. ${pageIdx + 1}',
+          'URL Gambar ΓÇö Hal. ${pageIdx + 1}',
           style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
         ),
         content: Column(
@@ -1350,7 +1350,7 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
                         icon: Icons.translate_rounded,
                         title: 'Manga Auto Translator',
                         subtitle: LocalStorage.isAutoTranslateEnabled()
-                            ? 'Aktif • ${LocalStorage.getTranslatorSourceLang().toUpperCase()} → ${LocalStorage.getTranslatorTargetLang().toUpperCase()}'
+                            ? 'Aktif ΓÇó ${LocalStorage.getTranslatorSourceLang().toUpperCase()} ΓåÆ ${LocalStorage.getTranslatorTargetLang().toUpperCase()}'
                             : 'Terjemahkan balon manga secara offline',
                         trailing: Switch(
                           value: LocalStorage.isAutoTranslateEnabled(),

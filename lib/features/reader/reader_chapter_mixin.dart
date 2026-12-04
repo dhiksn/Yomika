@@ -237,14 +237,23 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
   }
 
   Future<void> _loadChapterPages({bool isInitial = false}) async {
-    _pageMetrics.clear();
+    // _pageMetrics.clear();
     _loadedPages.clear();
+    _prefetchedUrls.clear();
     _pageKeys.clear();
     _failedPageIndices.clear();
     _pageRetryCounters.clear();
     _repinnedPages.clear();
     _resumeFollowAnchor = false;
+    _resumeAnchorScheduled = false;
     _resumeFollowTimer?.cancel();
+    _resumeSettleTimer?.cancel();
+    _lastResumeObservedTop = null;
+    _lastResumeAppliedDelta = null;
+    _lastWebtoonAnchorPage = null;
+    _lastWebtoonPageOffset = 0.0;
+    _lastWebtoonPageRatio = null;
+    _savedOnExit = false;
     _webtoonJumpTargetIndex = null;
     _webtoonJumpTimer?.cancel();
     _webtoonJumpFollowTimer?.cancel();
@@ -255,13 +264,12 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     _resumePageOffset = 0;
     _resumeRatio = null;
     _resumeFrameTries = 0;
-    _resumeStableFrames = 0;
     _applyingResume = false;
     _lastKnownScrollOffset = 0.0;
     _isAtEndKnown = false;
     if (isInitial && widget.initialPageHeights != null && widget.initialPageHeights!.isNotEmpty) {
       // Import sebagai estimasi (bukan actual) karena bisa dari layar berbeda.
-      _pageMetrics.importHistoricalHeights(widget.initialPageHeights!);
+      // no-op;
     }
     _update(() {
       _isLoading = true;
@@ -295,12 +303,12 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
       for (int i = 0; i < pages.pages.length; i++) {
         _pageKeys[i] = GlobalKey();
       }
-      _pageMetrics.setPageCount(pages.pages.length);
-      if (_pageMetrics.measuredCount == 0) {
+      // no-op;
+      if (true) {
         final defaultH = _readerMode == ReaderMode.webtoon
             ? MediaQuery.sizeOf(context).width * 3.5
             : MediaQuery.sizeOf(context).width * 1.45;
-        _pageMetrics.updateFallback(defaultH);
+        // no-op;
       }
 
       _update(() {
@@ -363,7 +371,7 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
             final histPage = (hist['page'] as num?)?.toInt() ?? 1;
             final histTotalPages = (hist['totalPages'] as num?)?.toInt() ?? 1;
             // Cek apakah chapter ini sudah selesai berdasarkan halaman, bukan percent manga.
-            // percent >= 0.999 adalah progress MANGA keseluruhan — tidak tepat untuk
+            // percent >= 0.999 adalah progress MANGA keseluruhan G�� tidak tepat untuk
             // menentukan apakah chapter ini selesai.
             final chapterDone = histTotalPages > 1 && histPage >= histTotalPages;
             final chIdx = _findChapterIndex(_currentChapter);
@@ -386,7 +394,7 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
                   if (idx != null && h != null) heightsMap[idx] = h;
                 });
                 // Import sebagai estimasi (dari sesi sebelumnya, mungkin layar berbeda)
-                _pageMetrics.importHistoricalHeights(heightsMap);
+                // no-op;
               }
             }
           }
@@ -402,10 +410,8 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
           if (targetIndex == 0 && initScrollOffset > 10.0) {
             _resumePageOffset = initScrollOffset;
           } else {
-            final pageStart = _offsetForPage(targetIndex);
-            if (initScrollOffset > pageStart) {
-              _resumePageOffset = initScrollOffset - pageStart;
-            }
+            // MangaPageView tidak pakai pixel offset � abaikan
+            _resumePageOffset = 0;
           }
         }
         _resumeRatio = initRatio ?? _computeResumeRatio(targetIndex);
@@ -416,9 +422,16 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
         _currentPageNotifier.value = targetIndex;
         _update(() {});
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted) return;
+          if (!mounted || _isExiting) return;
           if (_readerMode == ReaderMode.webtoon) {
-            _tryApplyWebtoonResume();
+            final isChapterStart = targetIndex == 0 &&
+                (_resumeRatio == null || _resumeRatio! <= 0.01) &&
+                _resumePageOffset <= 0;
+            if (isChapterStart) {
+              _resumePending = false;
+            } else {
+              _startWebtoonResume(targetIndex);
+            }
           } else {
             _tryApplyPagedResume();
           }
@@ -433,25 +446,28 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
         _currentPageIndex = lastIdx;
         _currentPageNotifier.value = lastIdx;
         if (_readerMode == ReaderMode.webtoon) {
-          // _resumeToEnd terus jump ke maxScrollExtent sampai halaman terakhir
-          // benar-benar ter-render dan extentAfter <= 4px.
           _resumePending = true;
           _resumeToEnd = true;
           _resumeFrameTries = 0;
-          _resumeStableFrames = 0;
-          _scheduleResumeFrame();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _isExiting) return;
+            _startWebtoonResume(lastIdx);
+          });
         } else {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             if (_pageController.hasClients) {
-              _pageController.jumpToPage(lastIdx);
+              final targetPage = _isDualPageActive
+                  ? _spreadIndexForPage(lastIdx, _currentSpreads)
+                  : lastIdx;
+              _pageController.jumpToPage(targetPage);
             }
           });
         }
       }
 
       if (!isInitial || pages.pages.length <= 1) {
-        // Jangan save progress kalau resume sedang pending — _currentPageIndex
+        // Jangan save progress kalau resume sedang pending G�� _currentPageIndex
         // belum di posisi yang benar (akan dikoreksi setelah resume selesai).
         if (!_resumePending && !_targetInitialPageAtEnd) {
           _saveProgress();
@@ -502,47 +518,295 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     _sessionInitialPage = _currentPageIndex;
   }
 
+  ({int pageIndex, double pageOffset, double pageRatio})? _captureWebtoonAnchor() {
+    if (!mounted || _readerMode != ReaderMode.webtoon) return null;
+    final pages = _chapterPages?.pages;
+    if (pages == null || pages.isEmpty) return null;
+
+    final viewportBox = _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return null;
+    }
+    final viewportH = viewportBox.size.height;
+    if (viewportH <= 0) return null;
+    final viewportCenter = viewportH / 2.0;
+
+    int? anchorIndex;
+    RenderBox? anchorBox;
+    double anchorTop = 0.0;
+    double anchorRenderedH = 0.0;
+
+    // Prefer _currentPageIndex when its RenderBox spans/touches viewportCenter
+    // so saved page number stays consistent with the HUD indicator.
+    final curIdx = _currentPageIndex.clamp(0, pages.length - 1);
+    final curBox = _pageKeys[curIdx]?.currentContext?.findRenderObject() as RenderBox?;
+    if (curBox != null && curBox.attached && curBox.hasSize && curBox.size.height > 0) {
+      final topLeft = curBox.localToGlobal(Offset.zero, ancestor: viewportBox);
+      final bottomLeft = curBox.localToGlobal(Offset(0, curBox.size.height), ancestor: viewportBox);
+      final renderedH = bottomLeft.dy - topLeft.dy;
+      if (renderedH > 0 && topLeft.dy <= viewportCenter + 24.0 && bottomLeft.dy >= viewportCenter - 24.0) {
+        anchorIndex = curIdx;
+        anchorBox = curBox;
+        anchorTop = topLeft.dy;
+        anchorRenderedH = renderedH;
+      }
+    }
+
+    // Fallback: scan mounted pages for the one covering viewportCenter
+    if (anchorBox == null) {
+      int? lastAboveIdx;
+      RenderBox? lastAboveBox;
+      double lastAboveTop = 0.0;
+      double lastAboveH = 0.0;
+
+      for (int i = 0; i < pages.length; i++) {
+        final box = _pageKeys[i]?.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || !box.attached || !box.hasSize || box.size.height <= 0) {
+          continue;
+        }
+        final topLeft = box.localToGlobal(Offset.zero, ancestor: viewportBox);
+        final bottomLeft = box.localToGlobal(Offset(0, box.size.height), ancestor: viewportBox);
+        final renderedH = bottomLeft.dy - topLeft.dy;
+        if (renderedH <= 0) continue;
+
+        if (topLeft.dy <= viewportCenter + 24.0) {
+          lastAboveIdx = i;
+          lastAboveBox = box;
+          lastAboveTop = topLeft.dy;
+          lastAboveH = renderedH;
+          if (bottomLeft.dy >= viewportCenter) {
+            anchorIndex = i;
+            anchorBox = box;
+            anchorTop = topLeft.dy;
+            anchorRenderedH = renderedH;
+            break;
+          }
+        }
+      }
+
+      if (anchorBox == null && lastAboveBox != null) {
+        anchorIndex = lastAboveIdx;
+        anchorBox = lastAboveBox;
+        anchorTop = lastAboveTop;
+        anchorRenderedH = lastAboveH;
+      }
+    }
+
+    if (anchorBox == null || anchorIndex == null || anchorRenderedH <= 0) {
+      return null;
+    }
+
+    final centerInPage = (viewportCenter - anchorTop).clamp(0.0, anchorRenderedH);
+    final ratio = (centerInPage / anchorRenderedH).clamp(0.0, 1.0);
+    final unscaledOffset = ratio * anchorBox.size.height;
+
+    _lastWebtoonAnchorPage = anchorIndex;
+    _lastWebtoonPageOffset = unscaledOffset;
+    _lastWebtoonPageRatio = ratio;
+
+    return (
+      pageIndex: anchorIndex,
+      pageOffset: unscaledOffset,
+      pageRatio: ratio,
+    );
+  }
+
+  void _startWebtoonResume(int targetIndex) {
+    if (!mounted || _isExiting || _readerMode != ReaderMode.webtoon) {
+      _cancelWebtoonResume();
+      return;
+    }
+    _resumeFollowAnchor = true;
+    _resumeAnchorScheduled = false;
+    _resumeFrameTries = 0;
+    _lastResumeObservedTop = null;
+    _lastResumeAppliedDelta = null;
+    _applyingResume = true;
+
+    // Wait one frame so InteractivePanel.didChangeDependencies has initialized
+    // _viewport and _scrollableRegion before jumping.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isExiting || !_resumeFollowAnchor) return;
+      if (_resumeToEnd) {
+        _mangaPageViewController.moveToProgress(1.0);
+      } else {
+        _mangaPageViewController.moveToPage(targetIndex);
+      }
+      _resumeSettleTimer?.cancel();
+      _resumeSettleTimer = Timer(const Duration(seconds: 10), () {
+        if (mounted && _resumeFollowAnchor && !_isExiting) {
+          _finishWebtoonResume();
+        }
+      });
+      _scheduleWebtoonResumeAnchor();
+    });
+  }
+
+  bool _hasPendingBuiltPagesUpTo(int targetIndex) {
+    final pages = _chapterPages?.pages;
+    if (pages == null || pages.isEmpty) return false;
+    final limit = _resumeToEnd
+        ? pages.length - 1
+        : targetIndex.clamp(0, pages.length - 1);
+    for (int i = 0; i <= limit; i++) {
+      final ctx = _pageKeys[i]?.currentContext;
+      if (ctx != null &&
+          !_loadedPages.contains(i) &&
+          !_failedPageIndices.contains(i)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _scheduleWebtoonResumeAnchor() {
+    if (!_resumeFollowAnchor || _resumeAnchorScheduled || !mounted || _isExiting) return;
+    _resumeAnchorScheduled = true;
+    // Wait two post-frame callbacks so InteractivePanel._onChildSizeChanged
+    // (registered during the same layout pass) updates _scrollableRegion first.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _isExiting || !_resumeFollowAnchor) {
+        _resumeAnchorScheduled = false;
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _resumeAnchorScheduled = false;
+        if (!mounted || _isExiting || !_resumeFollowAnchor) return;
+        _applyWebtoonResumeAnchor();
+      });
+    });
+  }
+
+  void _applyWebtoonResumeAnchor() {
+    if (!mounted || _isExiting || !_resumeFollowAnchor) return;
+    final pages = _chapterPages?.pages;
+    if (pages == null || pages.isEmpty) {
+      _finishWebtoonResume();
+      return;
+    }
+
+    final targetIndex = _resumePageIndex.clamp(0, pages.length - 1);
+    final viewportBox = _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    final pageBox = _pageKeys[targetIndex]?.currentContext?.findRenderObject() as RenderBox?;
+
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize ||
+        pageBox == null || !pageBox.attached || !pageBox.hasSize) {
+      _resumeFrameTries++;
+      if (_resumeFrameTries < 20) {
+        _scheduleWebtoonResumeAnchor();
+      } else {
+        _finishWebtoonResume();
+      }
+      return;
+    }
+
+    final viewportH = viewportBox.size.height;
+    final viewportCenter = viewportH / 2.0;
+    final topLeft = pageBox.localToGlobal(Offset.zero, ancestor: viewportBox);
+    final bottomLeft = pageBox.localToGlobal(Offset(0, pageBox.size.height), ancestor: viewportBox);
+    final currentTop = topLeft.dy;
+    final renderedH = bottomLeft.dy - topLeft.dy;
+    if (renderedH <= 0 || viewportH <= 0) {
+      _resumeFrameTries++;
+      if (_resumeFrameTries < 60) {
+        _scheduleWebtoonResumeAnchor();
+      } else {
+        _finishWebtoonResume();
+      }
+      return;
+    }
+
+    final double desiredTop;
+    if (_resumeToEnd) {
+      desiredTop = viewportH - renderedH;
+    } else if (_resumeRatio != null) {
+      desiredTop = viewportCenter - (_resumeRatio!.clamp(0.0, 1.0) * renderedH);
+    } else if (_resumePageOffset > 0) {
+      desiredTop = viewportCenter - _resumePageOffset.clamp(0.0, renderedH);
+    } else {
+      desiredTop = 0.0;
+    }
+
+    final delta = currentTop - desiredTop;
+    if (delta.abs() > 1.5) {
+      final prevTop = _lastResumeObservedTop;
+      final prevDelta = _lastResumeAppliedDelta;
+      final hitClamp = prevTop != null &&
+          prevDelta != null &&
+          (currentTop - prevTop).abs() < 0.5 &&
+          (delta - prevDelta).abs() < 0.5;
+      if (!hitClamp) {
+        _lastResumeObservedTop = currentTop;
+        _lastResumeAppliedDelta = delta;
+        _mangaPageViewController.scrollBy(delta);
+        _scheduleWebtoonResumeAnchor();
+      }
+    }
+
+    _resumeFollowTimer?.cancel();
+    if (!_hasPendingBuiltPagesUpTo(targetIndex)) {
+      _resumeFollowTimer = Timer(const Duration(milliseconds: 350), () {
+        if (mounted && _resumeFollowAnchor && !_isExiting) {
+          _finishWebtoonResume();
+        }
+      });
+    }
+  }
+
+  void _finishWebtoonResume() {
+    _resumeFollowTimer?.cancel();
+    _resumeSettleTimer?.cancel();
+    _resumeFollowAnchor = false;
+    _resumeAnchorScheduled = false;
+    _resumePending = false;
+    _applyingResume = false;
+    _resumeToEnd = false;
+    _lastResumeObservedTop = null;
+    _lastResumeAppliedDelta = null;
+
+    if (!mounted || _isExiting) return;
+    final anchor = _captureWebtoonAnchor();
+    if (anchor != null && anchor.pageIndex != _currentPageIndex) {
+      _currentPageIndex = anchor.pageIndex;
+      _currentPageNotifier.value = anchor.pageIndex;
+    }
+  }
+
+  void _cancelWebtoonResume() {
+    _resumeFollowTimer?.cancel();
+    _resumeSettleTimer?.cancel();
+    _resumeFollowAnchor = false;
+    _resumeAnchorScheduled = false;
+    _resumePending = false;
+    _applyingResume = false;
+    _resumeToEnd = false;
+    _lastResumeObservedTop = null;
+    _lastResumeAppliedDelta = null;
+  }
+
   Future<void> _saveProgress({bool isClosing = false, bool markAsCompleted = false}) async {
     if (_chapterPages == null) return;
-    if (_resumePending || _applyingResume || _isSliderDragging || _webtoonJumpTargetIndex != null) return; // Cegah overwrite saat resume atau jump slider
+    if (_resumePending || _applyingResume || _isSliderDragging) return;
 
     int anchorPageIndex = _currentPageIndex;
     double pageOffset = 0.0;
     double? pageRatio;
-    final scrollOffset = _currentScrollOffset();
 
     if (_readerMode == ReaderMode.webtoon && _chapterPages != null && _chapterPages!.pages.isNotEmpty) {
       final pagesCount = _chapterPages!.pages.length;
-      final hasContentDims = _scrollController.hasClients && _scrollController.position.hasContentDimensions;
-      final liveIsAtEnd = hasContentDims
-          ? _computeWebtoonIsAtEnd(scrollOffset: scrollOffset)
-          : _isAtEndKnown;
-      if (hasContentDims) {
-        _isAtEndKnown = liveIsAtEnd;
-      }
-      final isAtEnd = markAsCompleted || liveIsAtEnd;
-
-      if (isAtEnd) {
-        anchorPageIndex = pagesCount - 1;
-        final h = _pageMetrics.heightFor(anchorPageIndex);
-        pageOffset = h;
-        pageRatio = 1.0;
+      final anchor = _captureWebtoonAnchor();
+      if (anchor != null) {
+        anchorPageIndex = anchor.pageIndex.clamp(0, pagesCount - 1);
+        pageOffset = anchor.pageOffset;
+        pageRatio = anchor.pageRatio;
+      } else if (_lastWebtoonAnchorPage != null) {
+        anchorPageIndex = _lastWebtoonAnchorPage!.clamp(0, pagesCount - 1);
+        pageOffset = _lastWebtoonPageOffset;
+        pageRatio = _lastWebtoonPageRatio;
       } else {
-        // O(log n) binary search pakai cumulative heights — gunakan rebuild
-        // segar agar offset yang disimpan selalu akurat, tidak bergantung cache.
-        // Gunakan ReaderPosition sebagai sumber utama kebenaran posisi.
-        _pageMetrics.setPageCount(pagesCount);
-        final readerPos = _pageMetrics.positionFromOffset(scrollOffset);
-        anchorPageIndex = readerPos.pageIndex;
-        final cum = _pageMetrics.getCumulative();
-        final pageTop = anchorPageIndex < cum.length ? cum[anchorPageIndex] : 0.0;
-        final h = _pageMetrics.heightFor(anchorPageIndex);
-        pageOffset = (scrollOffset - pageTop).clamp(0.0, h);
-        pageRatio = readerPos.offsetRatio;
-      }
-      if (anchorPageIndex != _currentPageIndex) {
-        _currentPageIndex = anchorPageIndex;
-        _currentPageNotifier.value = anchorPageIndex;
+        anchorPageIndex = _currentPageIndex.clamp(0, pagesCount - 1);
+        pageOffset = 0.0;
+        pageRatio = null;
       }
     } else {
       anchorPageIndex = markAsCompleted ? (_chapterPages?.pages.length ?? 1) - 1 : _currentPageIndex;
@@ -587,13 +851,13 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
       totalPages: pagesCount,
       pageOffset: pageOffset,
       pageOffsetRatio: pageRatio,
-      scrollOffset: scrollOffset,
+      scrollOffset: 0,
       percent: totalProgress,
       totalChapters: totalChs > 0 ? totalChs : null,
       chapterNumber: chIdx >= 0
           ? (chIdx + 1).toDouble()
           : (_currentChapter.chapterNumber ?? 1.0),
-      pageHeights: _pageMetrics.measuredCount > 0 ? _pageMetrics.exportActualHeights() : null,
+      pageHeights: null,
     );
 
     // Otomatis tandai bab saat ini dan seluruh bab sebelumnya sebagai sudah dibaca,
@@ -665,10 +929,8 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
         'page': _currentPageIndex + 1,
         'pageOffset': pageOffset,
         'pageOffsetRatio': pageRatio,
-        'scrollOffset': scrollOffset,
-        'pageHeights': _pageMetrics.measuredCount > 0
-            ? _pageMetrics.exportActualHeights().map((k, v) => MapEntry(k.toString(), v))
-            : null,
+        'scrollOffset': 0,
+        'pageHeights': null,
         'origin': widget.origin,
         'detailsOrigin': widget.detailsOrigin,
         'sourceName': widget.sourceName,
@@ -698,7 +960,7 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
 
     // Selalu reset scroll ke 0 dulu sebelum load chapter baru.
     // Untuk startAtEnd, _resumeToEnd akan handle jump ke ujung bawah
-    // setelah halaman ter-render — tidak boleh biarkan offset lama
+    // setelah halaman ter-render G�� tidak boleh biarkan offset lama
     // karena chapter baru belum punya halaman di offset tersebut.
     _currentPageIndex = 0;
     _currentPageNotifier.value = 0;
@@ -776,6 +1038,8 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     if (_readerMode == ReaderMode.webtoon) {
       _scrollToWebtoonPage(clampedIndex);
     } else {
+      _prefetchNextPages(clampedIndex);
+      _precacheSurroundingPages(clampedIndex);
       if (_pageController.hasClients) {
         if (_isDualPageActive) {
           final spreads = _currentSpreads;
@@ -789,61 +1053,22 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
   }
 
   void _scrollToWebtoonPage(int targetIndex) {
-    if (!_scrollController.hasClients) {
-      _isSliderDragging = false;
-      _webtoonJumpTargetIndex = null;
-      return;
-    }
-    _resumePending = false;
-    _resumeToEnd = false;
-    _resumeFollowAnchor = false;
-    _resumeSettleTimer?.cancel();
-    _resumeFollowTimer?.cancel();
-    _webtoonJumpTargetIndex = targetIndex;
-    _jumpStableFrames = 0;
-    _webtoonJumpTimer?.cancel();
-    _webtoonJumpFollowTimer?.cancel();
-    _precacheSurroundingPages(targetIndex);
-    _prefetchNextPages(targetIndex);
-
-    if (targetIndex == 0) {
-      _webtoonScrollDirection = -1.0;
-      _isAtEndKnown = false;
-      _scrollController.jumpTo(0.0);
-      _lastKnownScrollOffset = 0.0;
-      _currentPageIndex = 0;
-      _currentPageNotifier.value = 0;
-      _webtoonJumpTargetIndex = null;
-      _isSliderDragging = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            !_isUserDragging &&
-            !_isSliderDragging &&
-            _webtoonJumpTargetIndex == null &&
-            _currentPageIndex == 0 &&
-            _scrollController.hasClients &&
-            _scrollController.offset > 0.5) {
-          _scrollController.jumpTo(0.0);
-          _lastKnownScrollOffset = 0.0;
-        }
-      });
-      _saveProgress();
-      return;
-    }
-
-    final existingAnchor = _applyJumpAnchor(targetIndex);
-    if (existingAnchor == null) {
-      final targetOffset = _offsetForPage(targetIndex);
-      _scrollController.jumpTo(targetOffset);
-      _lastKnownScrollOffset = targetOffset;
-      _isAtEndKnown = _computeWebtoonIsAtEnd();
-    }
+    _isSliderDragging = false;
+    _webtoonJumpTargetIndex = null;
+    _cancelWebtoonResume();
+    _lastWebtoonAnchorPage = null;
+    _lastWebtoonPageRatio = null;
+    _lastWebtoonPageOffset = 0.0;
     _currentPageIndex = targetIndex;
     _currentPageNotifier.value = targetIndex;
-
+    _precacheSurroundingPages(targetIndex);
+    _prefetchNextPages(targetIndex);
+    // Delegasikan ke MangaPageView controller
+    _mangaPageViewController.moveToPage(targetIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _webtoonJumpTargetIndex == targetIndex) {
-        _stepScrollToWebtoonPage(targetIndex, 0);
+      if (mounted && !_isExiting) {
+        _captureWebtoonAnchor();
+        _saveProgress();
       }
     });
   }

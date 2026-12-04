@@ -16,6 +16,8 @@ class WebtoonSafeImage extends StatefulWidget {
   final BoxFit fit;
   final double? width;
   final FilterQuality filterQuality;
+  final double placeholderHeight;
+  final VoidCallback? onReady;
 
   const WebtoonSafeImage({
     super.key,
@@ -23,6 +25,8 @@ class WebtoonSafeImage extends StatefulWidget {
     this.fit = BoxFit.fitWidth,
     this.width,
     this.filterQuality = FilterQuality.medium,
+    this.placeholderHeight = 0.0,
+    this.onReady,
   });
 
   @override
@@ -59,6 +63,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
       _handleImageFrame,
       onError: (exception, stackTrace) {
         debugPrint('[WebtoonSafeImage] Error resolving image: $exception');
+        _notifyReady();
       },
     );
     _imageStream = newStream;
@@ -82,6 +87,13 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     }
   }
 
+  void _notifyReady() {
+    if (widget.onReady == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onReady?.call();
+    });
+  }
+
   void _handleImageFrame(ImageInfo info, bool synchronousCall) {
     if (!mounted) return;
     final fullImage = info.image;
@@ -93,6 +105,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
         _disposeSlices();
         _slices = [clone];
       });
+      _notifyReady();
       return;
     }
 
@@ -119,6 +132,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
       _disposeSlices();
       _slices = slices;
     });
+    _notifyReady();
   }
 
   @override
@@ -134,7 +148,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     if (slices == null || slices.isEmpty) {
       return SizedBox(
         width: widget.width,
-        height: 0,
+        height: widget.placeholderHeight,
       );
     }
 

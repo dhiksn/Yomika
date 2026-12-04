@@ -1,4 +1,4 @@
-part of 'manga_reader_screen.dart';
+﻿part of 'manga_reader_screen.dart';
 
 extension ReaderUiBuilders on _MangaReaderScreenState {
   Widget _buildReaderBody() {
@@ -37,102 +37,81 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
     }
 
     if (_readerMode == ReaderMode.webtoon) {
+      // Konversi mode slider ke direction MangaPageView
+      final direction = switch (_readerMode) {
+        ReaderMode.webtoon => MangaPageViewDirection.down,
+        _ => MangaPageViewDirection.down,
+      };
+
       return Stack(
         children: [
-          ValueListenableBuilder<bool>(
-            valueListenable: _isWebtoonZoomedNotifier,
-            builder: (context, isZoomed, child) {
-              return InteractiveViewer(
-                transformationController: _webtoonTransformController,
-                minScale: 1.0,
-                maxScale: 3.5,
-                panEnabled: isZoomed,
-                scaleEnabled: true,
-                child: child!,
-              );
-            },
-            child: Listener(
-              onPointerDown: (_) {
-                _isUserDragging = true;
-                // Batalkan resume/scroll-to-end begitu jari menyentuh layar
-                // agar loop jumpTo tidak melawan drag user (fix B dari analisis).
-                if (_resumePending || _resumeToEnd) {
-                  _resumePending = false;
-                  _resumeToEnd = false;
-                  _resumeFollowAnchor = false;
-                  _resumeSettleTimer?.cancel();
-                  _resumeFollowTimer?.cancel();
-                }
-              },
-              onPointerUp: (_) {
-                _isUserDragging = false;
-                _handlePullRelease();
-              },
-              onPointerCancel: (_) {
-                _isUserDragging = false;
-                _resetPullState();
-              },
-              child: NotificationListener<ScrollNotification>(
-                onNotification: _handleWebtoonScrollNotification,
-                child: ListView.builder(
-                  controller: _scrollController,
-                  physics: WebtoonSmoothScrollPhysics(
-                    parent: const AlwaysScrollableScrollPhysics(),
-                    isJumpingOrResuming: () =>
-                        _webtoonJumpTargetIndex != null ||
-                        _resumePending ||
-                        _applyingResume,
+          Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (_) => _cancelWebtoonResume(),
+            child: KeyedSubtree(
+              key: _webtoonViewportKey,
+              child: MangaPageView(
+                key: ValueKey('mpv_${_currentChapter.slug}'),
+                controller: _mangaPageViewController,
+                mode: MangaPageViewMode.continuous,
+                direction: direction,
+                pageCount: pages.length,
+                options: MangaPageViewOptions(
+                  initialPageSize: Size(
+                    MediaQuery.sizeOf(context).width,
+                    MediaQuery.sizeOf(context).width * 1.4,
                   ),
-                  // cacheExtent 1200px: pre-layout 1 halaman di depan viewport.
-                  // Lebih kecil = lebih sedikit halaman yang di-build saat fling cepat
-                  // = lebih sedikit frame drop. Prefetch download sudah handle sisanya.
-                  // ignore: deprecated_member_use
-                  cacheExtent: 1200.0,
-                  addAutomaticKeepAlives: false,
-                  itemCount: pages.length + 1,
+                  precacheAhead: 3,
+                  precacheBehind: 2,
+                  mainAxisOverscroll: _pullGestureEnabled && (_hasPreviousChapter || _hasNextChapter),
+                  crossAxisOverscroll: false,
+                  spacing: 0,
                   padding: EdgeInsets.zero,
-                  itemBuilder: (context, index) {
-                    if (index < pages.length) {
-                      return KeyedSubtree(
-                        key: _pageKeys.putIfAbsent(index, () => GlobalKey()),
-                        child: _buildWebtoonPageImage(pages[index], index),
-                      );
-                    }
-                    return _buildWebtoonEndTransition();
-                  },
+                  minZoomLevel: 1.0,
+                  maxZoomLevel: 3.5,
+                  edgeIndicatorContainerSize: 100.0,
                 ),
-              ),
-            ),
-          ),
-
-          // Floating Feedback Top (Kotatsu Redo)
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 16,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: _buildPullFeedbackPill(
-                progressNotifier: _pullTopNotifier,
-                hasTarget: _hasPreviousChapter,
-                readyText: 'Lepas untuk membuka bab sebelumnya',
-                emptyText: 'Tidak ada bab sebelumnya',
-                isTop: true,
-              ),
-            ),
-          ),
-
-          // Floating Feedback Bottom (Kotatsu Redo)
-          Positioned(
-            bottom: MediaQuery.paddingOf(context).bottom + 24,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: _buildPullFeedbackPill(
-                progressNotifier: _pullBottomNotifier,
-                hasTarget: _hasNextChapter,
-                readyText: 'Lepas untuk membuka bab selanjutnya',
-                emptyText: 'Tidak ada bab berikutnya',
-                isTop: false,
+                pageBuilder: (context, index) =>
+                    _buildWebtoonPageImage(pages[index], index),
+                onPageChange: (index) {
+                  if (!mounted) return;
+                  if (_applyingResume) return;
+                  if (index != _currentPageIndex) {
+                    _currentPageIndex = index;
+                    _currentPageNotifier.value = index;
+                  }
+                  if (!_resumePending && !_isSliderDragging && !_isExiting) {
+                    _captureWebtoonAnchor();
+                    _scheduleSaveProgress();
+                  }
+                },
+                onProgressChange: (_) {
+                  if (!mounted) return;
+                  if (!_resumePending && !_applyingResume && !_isSliderDragging && !_isExiting) {
+                    _captureWebtoonAnchor();
+                    _scheduleSaveProgress();
+                  }
+                },
+                startEdgeDragIndicatorBuilder: _pullGestureEnabled && _hasPreviousChapter
+                    ? (ctx, info) => _buildWebtoonEdgeToast(
+                          info: info,
+                          readyText: 'Lepas untuk membuka bab sebelumnya',
+                          isTop: true,
+                        )
+                    : null,
+                endEdgeDragIndicatorBuilder: _pullGestureEnabled && _hasNextChapter
+                    ? (ctx, info) => _buildWebtoonEdgeToast(
+                          info: info,
+                          readyText: 'Lepas untuk membuka bab selanjutnya',
+                          isTop: false,
+                        )
+                    : null,
+                onStartEdgeDrag: _pullGestureEnabled && _hasPreviousChapter
+                    ? () => _goToPreviousChapter(startAtEnd: true)
+                    : null,
+                onEndEdgeDrag: _pullGestureEnabled && _hasNextChapter
+                    ? _goToNextChapter
+                    : null,
               ),
             ),
           ),
@@ -172,6 +151,7 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
             child: PageView.builder(
               controller: _pageController,
               reverse: isRtl,
+              allowImplicitScrolling: true,
               scrollDirection: isVertical ? Axis.vertical : Axis.horizontal,
               physics: const PageScrollPhysics(parent: ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics())),
               itemCount: spreads.length,
@@ -395,6 +375,29 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
     );
   }
 
+  Widget _buildWebtoonEdgeToast({
+    required MangaPageViewEdgeGestureInfo info,
+    required String readyText,
+    required bool isTop,
+  }) {
+    if (!_pullGestureEnabled) return const SizedBox.shrink();
+    final progress = info.isTriggered ? 1.0 : info.progress.clamp(0.0, 0.99);
+    return Align(
+      alignment: isTop ? Alignment.bottomCenter : Alignment.topCenter,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: _buildPullToastContent(
+          progress: progress,
+          isReady: info.isTriggered,
+          hasTarget: true,
+          readyText: readyText,
+          emptyText: '',
+          isTop: isTop,
+        ),
+      ),
+    );
+  }
+
   Widget _buildPullFeedbackPill({
     required ValueNotifier<double> progressNotifier,
     required bool hasTarget,
@@ -411,71 +414,97 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
         final clamped = progress.clamp(0.0, 1.2);
         if (clamped <= 0.0) return const SizedBox.shrink();
 
-        final isReady = clamped >= 1.0;
-        final alpha = (0.15 + 0.85 * clamped.clamp(0.0, 1.0)).clamp(0.0, 1.0);
-        final scale = 0.9 + 0.1 * clamped.clamp(0.0, 1.0);
-
-        final displayText = hasTarget
-            ? (isReady
-                ? readyText
-                : (isTop ? 'Tarik untuk bab sebelumnya' : 'Tarik untuk bab selanjutnya'))
-            : emptyText;
-
-        final IconData icon = !hasTarget
-            ? Icons.block_rounded
-            : (customIcon ?? (isTop ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded));
-
-        final Color primaryAccent = const Color(0xFF8AB4F8);
-
-        return IgnorePointer(
-          child: Transform.scale(
-            scale: scale,
-            child: Opacity(
-              opacity: alpha,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xCC1E1D24), // #99000000 dim
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isReady && hasTarget
-                        ? primaryAccent
-                        : const Color(0x33FFFFFF),
-                    width: isReady && hasTarget ? 2.0 : 1.0,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black45,
-                      blurRadius: 8,
-                      offset: Offset(0, 3),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 16,
-                      color: isReady && hasTarget ? primaryAccent : Colors.white70,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      displayText,
-                      style: TextStyle(
-                        color: isReady && hasTarget ? primaryAccent : Colors.white,
-                        fontSize: 13,
-                        fontWeight: isReady && hasTarget ? FontWeight.bold : FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        return _buildPullToastContent(
+          progress: clamped,
+          isReady: clamped >= 1.0,
+          hasTarget: hasTarget,
+          readyText: readyText,
+          emptyText: emptyText,
+          isTop: isTop,
+          customIcon: customIcon,
         );
       },
+    );
+  }
+
+  Widget _buildPullToastContent({
+    required double progress,
+    required bool isReady,
+    required bool hasTarget,
+    required String readyText,
+    required String emptyText,
+    required bool isTop,
+    IconData? customIcon,
+  }) {
+    final clamped = progress.clamp(0.0, 1.0);
+    if (clamped <= 0.0) return const SizedBox.shrink();
+
+    final alpha = (0.2 + 0.8 * clamped).clamp(0.0, 1.0);
+    final scale = 0.92 + 0.08 * clamped;
+
+    final displayText = hasTarget
+        ? (isReady
+            ? readyText
+            : (isTop ? 'Tarik untuk bab sebelumnya' : 'Tarik untuk bab selanjutnya'))
+        : emptyText;
+
+    final IconData icon = !hasTarget
+        ? Icons.block_rounded
+        : (customIcon ?? (isTop ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded));
+
+    const Color primaryAccent = Color(0xFF8AB4F8);
+
+    return IgnorePointer(
+      child: Transform.scale(
+        scale: scale,
+        child: Opacity(
+          opacity: alpha,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            decoration: BoxDecoration(
+              color: const Color(0xCC1E1D24),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: isReady && hasTarget
+                    ? primaryAccent
+                    : const Color(0x33FFFFFF),
+                width: isReady && hasTarget ? 1.5 : 1.0,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black45,
+                  blurRadius: 8,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 16,
+                  color: isReady && hasTarget ? primaryAccent : Colors.white70,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    displayText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isReady && hasTarget ? primaryAccent : Colors.white,
+                      fontSize: 13,
+                      fontWeight: isReady && hasTarget ? FontWeight.w600 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

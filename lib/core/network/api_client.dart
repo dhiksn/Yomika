@@ -499,15 +499,30 @@ class ApiClient {
       }
     }
 
-    // Jika sekarang diawali "chapter-", "ch-", "bab-", dsb:
-    // e.g. "chapter-1" -> "1", "ch-25" -> "25", "chapter-1.5" -> "1.5"
-    final chPrefixMatch = RegExp(r'^(?:chapter|ch\.?|bab)[-_]?([0-9.]+[a-zA-Z0-9._-]*)$', caseSensitive: false).firstMatch(clean);
+    // Jika sekarang diawali "chapter-", "ch-", "bab-", "Chapter 2.1", dsb:
+    // e.g. "chapter-1" -> "1", "ch-25" -> "25", "Chapter 2.1" -> "2.1"
+    final chPrefixMatch = RegExp(
+      r'^(?:chapter|ch\.?|bab)[-_\s]*([0-9.]+[a-zA-Z0-9._-]*)$',
+      caseSensitive: false,
+    ).firstMatch(clean);
     if (chPrefixMatch != null) {
       clean = chPrefixMatch.group(1)!;
     }
 
+    // Jika diawali "Chapter 2.1 - Judul" / "Bab 3: Judul" (ada spasi sebelum pemisah judul)
+    final chTitledMatch = RegExp(
+      r'^(?:chapter|ch\.?|bab)\s+([0-9]+(?:\.[0-9]+)*)\s+[-–:].*$',
+      caseSensitive: false,
+    ).firstMatch(clean);
+    if (chTitledMatch != null) {
+      clean = chTitledMatch.group(1)!;
+    }
+
     // Jika masih mengandung pola "...-chapter-N" atau "-ch-N"
-    final midChapterMatch = RegExp(r'(?:^|[-_/])(?:chapter|ch\.?|bab)[-_/]?([0-9.]+[a-zA-Z0-9._-]*)$', caseSensitive: false).firstMatch(clean);
+    final midChapterMatch = RegExp(
+      r'(?:^|[-_/\s])(?:chapter|ch\.?|bab)[-_\s/]?([0-9.]+[a-zA-Z0-9._-]*)$',
+      caseSensitive: false,
+    ).firstMatch(clean);
     if (midChapterMatch != null) {
       clean = midChapterMatch.group(1)!;
     }

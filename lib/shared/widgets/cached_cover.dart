@@ -324,6 +324,35 @@ class CachedCover extends StatefulWidget {
     this.memCacheHeight,
   });
 
+  /// Normalizes a raw image URL using the exact same rules (HTTPS upgrade,
+  /// space encoding, and wsrv proxy rewrite) used by [CachedCover] when
+  /// reading/writing [MangaCoverCacheManager].
+  static String? normalizeUrl(String? raw) {
+    if (raw == null) return null;
+    var url = raw.trim();
+    if (url.isEmpty) return null;
+    if (url.startsWith('//')) {
+      url = 'https:$url';
+    } else if (url.startsWith('http://')) {
+      url = url.replaceFirst('http://', 'https://');
+    }
+
+    url = url.replaceAll(' ', '%20');
+
+    if (url.startsWith('http://linksaya.com') || url.startsWith('http://cdn.linksaya.com')) {
+      url = url.replaceFirst('http://', 'https://');
+    }
+
+    final proxyMode = LocalStorage.getImageProxy();
+    if (proxyMode == 'wsrv' && !url.contains('wsrv.nl')) {
+      final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
+      final cleanMaster = url.replaceFirst(dimRegex, '');
+      return 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
+    }
+
+    return url;
+  }
+
   @override
   State<CachedCover> createState() => _CachedCoverState();
 }
@@ -365,27 +394,8 @@ class _CachedCoverState extends State<CachedCover> {
   }
 
   String? _normalizeUrl(String? raw) {
-    if (raw == null) return null;
-    var url = raw.trim();
-    if (url.isEmpty) return null;
-    if (url.startsWith('//')) {
-      url = 'https:$url';
-    } else if (url.startsWith('http://')) {
-      url = url.replaceFirst('http://', 'https://');
-    }
-
-    // Safely encode any spaces in URL
-    url = url.replaceAll(' ', '%20');
-
-    // Pastikan domain linksaya.com selalu menggunakan HTTPS jika sebelumnya HTTP
-    if (url.startsWith('http://linksaya.com') || url.startsWith('http://cdn.linksaya.com')) {
-      url = url.replaceFirst('http://', 'https://');
-    }
-
-    // Evict any stale cache entry for the HTTP version of this URL so the
-    // HTTPS version is fetched fresh (gmbr.pro CDN redirects HTTP→HTTPS,
-    // the HTTP entry may be cached as a failed/redirect non-image response).
-    if (raw.trim().startsWith('http://') && url.startsWith('https://')) {
+    final url = CachedCover.normalizeUrl(raw);
+    if (raw != null && url != null && raw.trim().startsWith('http://') && url.startsWith('https://')) {
       final httpUrl = raw.trim();
       Future.microtask(() async {
         try {
@@ -393,15 +403,6 @@ class _CachedCoverState extends State<CachedCover> {
         } catch (_) {}
       });
     }
-
-    // Periksa pengaturan proxy gambar
-    final proxyMode = LocalStorage.getImageProxy();
-    if (proxyMode == 'wsrv' && !url.contains('wsrv.nl')) {
-      final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
-      final cleanMaster = url.replaceFirst(dimRegex, '');
-      return 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
-    }
-
     return url;
   }
 
