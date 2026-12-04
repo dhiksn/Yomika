@@ -1,4 +1,4 @@
-﻿part of 'manga_reader_screen.dart';
+part of 'manga_reader_screen.dart';
 
 extension ReaderPageBuilders on _MangaReaderScreenState {
   void _onConnectivityChanged() async {
@@ -92,7 +92,14 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
               constraints: BoxConstraints(
                 maxWidth: isLandscape ? 720 : double.infinity,
               ),
-              child: _buildPageImage(page, pageIndex: index),
+              child: _WebtoonWindowPage(
+                key: ValueKey('wt_win_${_currentChapter.slug}_$index'),
+                index: index,
+                currentPageListenable: _currentPageNotifier,
+                shouldKeepMounted: () => _resumeFollowAnchor || _applyingResume,
+                windowRadius: 8,
+                builder: (_) => _buildPageImage(page, pageIndex: index),
+              ),
             ),
           ),
         ),
@@ -111,21 +118,14 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
         ? page.directUrl!.trim()
         : null;
 
-    final imageWidget = SlicedPageImage(
-      key: ValueKey('slice_${primaryUrl}_$retry'),
-      url: primaryUrl,
-      referer: _chapterPages?.referer ?? refererFor(primaryUrl, source: widget.source)['Referer'],
-      onLoaded: pageIndex != null ? () {
-        _failedPageIndices.remove(pageIndex);
-        _onPageImageLoaded(pageIndex);
-      } : null,
-      placeholderBuilder: () => _buildPageLoading(pageIndex: pageIndex),
-      fallbackBuilder: () => _buildLegacyPageImage(
-        page,
-        pageIndex: pageIndex,
-        retryCount: retry,
-        fallbackUrl: fallbackUrl,
-      ),
+    // ApiClient.getPageSlices selalu null untuk REST API; WebtoonSafeImage di dalam
+    // _buildLegacyPageImage sudah memotong gambar tinggi (>3000px) langsung di Flutter
+    // tanpa frame loading FutureBuilder ekstra.
+    final imageWidget = _buildLegacyPageImage(
+      page,
+      pageIndex: pageIndex,
+      retryCount: retry,
+      fallbackUrl: fallbackUrl,
     );
 
     return ReaderPageTranslatorWrapper(
@@ -146,9 +146,10 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
       extraHeaders: _chapterPages?.referer != null ? {'Referer': _chapterPages!.referer!} : null,
       fit: BoxFit.fitWidth,
       width: double.infinity,
-      memCacheWidth: (MediaQuery.sizeOf(context).width * 2.2).round(),
+      memCacheWidth: _readerMemCacheWidth(context),
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
+      filterQuality: FilterQuality.low,
       imageBuilder: (context, imageProvider) {
         if (pageIndex != null) {
           _failedPageIndices.remove(pageIndex);
@@ -188,28 +189,30 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
     return SizedBox(
       height: placeholderHeight,
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 36,
-              height: 36,
-              child: CircularProgressIndicator(
-                value: percent != null ? percent / 100.0 : null,
-                strokeWidth: 3,
-                color: Colors.white70,
+        child: RepaintBoundary(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 36,
+                height: 36,
+                child: CircularProgressIndicator(
+                  value: percent != null ? percent / 100.0 : null,
+                  strokeWidth: 3,
+                  color: Colors.white70,
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              percent != null ? '$percent%' : 'Memuat...',
-              style: const TextStyle(
-                color: Colors.white54,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+              const SizedBox(height: 10),
+              Text(
+                percent != null ? '$percent%' : 'Memuat...',
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -269,9 +272,10 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
       fit: BoxFit.contain,
       width: double.infinity,
       height: double.infinity,
-      memCacheWidth: (MediaQuery.sizeOf(context).width * 2.2).round(),
+      memCacheWidth: _readerMemCacheWidth(context),
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
+      filterQuality: FilterQuality.low,
       imageBuilder: (context, imageProvider) {
         if (pageIndex != null) {
           _failedPageIndices.remove(pageIndex);
@@ -285,7 +289,7 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
           width: double.infinity,
           height: double.infinity,
           gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
+          filterQuality: FilterQuality.low,
         );
       },
       progressIndicatorBuilder: (context, url, progress) {
@@ -293,28 +297,30 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
             ? (progress.progress! * 100).round()
             : null;
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: CircularProgressIndicator(
-                  value: percent != null ? percent / 100.0 : null,
-                  strokeWidth: 3,
-                  color: Colors.white70,
+          child: RepaintBoundary(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: CircularProgressIndicator(
+                    value: percent != null ? percent / 100.0 : null,
+                    strokeWidth: 3,
+                    color: Colors.white70,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                percent != null ? '$percent%' : 'Memuat...',
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                const SizedBox(height: 10),
+                Text(
+                  percent != null ? '$percent%' : 'Memuat...',
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

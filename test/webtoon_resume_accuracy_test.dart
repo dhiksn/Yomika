@@ -445,4 +445,198 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     },
   );
+
+  testWidgets(
+    'Webtoon reaching bottom with a short last page displays last page (16/16) and 100% without needing overscroll',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const totalPages = 16;
+      final chapters = List.generate(
+        11,
+        (i) => Chapter(
+          chapter: 'ch-${i + 1}',
+          title: 'Bab ${i + 1}',
+          slug: 'ch-${i + 1}',
+        ),
+      );
+      final api = _FakeApiClient(totalPages: totalPages, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Test Webtoon',
+              mangaSlug: 'test-webtoon-bottom',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.last,
+              initialPage: 14, // Start near bottom
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Scroll down to the bottom of the chapter normally
+      final mpvFinder = find.byType(MangaPageView);
+      for (int i = 0; i < 6; i++) {
+        await tester.drag(mpvFinder, const Offset(0, -300));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      // Wait for settle + auto-hide controls + debounced save
+      await tester.pump(const Duration(seconds: 4));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+
+      // Must show Hlm. 16/16 and 100% (not stuck at 15/16 99%)
+      expect(find.textContaining('Hlm. 16/16'), findsOneWidget);
+      expect(find.textContaining('100%'), findsOneWidget);
+
+      final hist = LocalStorage.getHistoryItem(
+        'test-webtoon-bottom',
+        source: 'komiku',
+      );
+      expect(hist, isNotNull);
+      expect(hist!['page'], 16);
+      expect(hist['percent'], 1.0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon at top with a short first page displays Hlm. 1 instead of 2 and updates on scroll down/up',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      // Tall viewport (1600px -> center 800px) so initial/empty page 0 (< 800px)
+      // ends above viewportCenter, forcing MangaPageContinuousView center sense
+      // to report page index 1 at scroll=0 unless _isWebtoonAtTop() overrides it.
+      tester.view.physicalSize = const Size(540, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const totalPages = 16;
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: totalPages, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Test Webtoon Top',
+              mangaSlug: 'test-webtoon-top',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // Auto-hide controls so the top HUD info bar renders
+      await tester.pump(const Duration(seconds: 4));
+
+      // At top of chapter (0%), HUD must stay at Hlm. 1/16 even when page 0 is short
+      expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
+
+      // Scroll down past page 0 -> should advance past Hlm. 1/16
+      final mpvFinder = find.byType(MangaPageView);
+      await tester.drag(mpvFinder, const Offset(0, -450));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.textContaining('Hlm. 1/16'), findsNothing);
+
+      // Scroll back to top -> must return to Hlm. 1/16
+      await tester.drag(mpvFinder, const Offset(0, 600));
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon unmounts far-offscreen page widgets beyond windowRadius to bound GPU memory and remounts when scrolled back',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const totalPages = 30;
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: totalPages, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Long Webtoon',
+              mangaSlug: 'long-webtoon-window',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Page 1 is mounted near the top
+      expect(find.text('Gagal memuat hal. 1'), findsOneWidget);
+
+      // Scroll far down past page 15
+      final mpvFinder = find.byType(MangaPageView);
+      for (int i = 0; i < 12; i++) {
+        await tester.drag(mpvFinder, const Offset(0, -600));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Far-offscreen page 1 must have unmounted to release GPU textures
+      expect(find.text('Gagal memuat hal. 1'), findsNothing);
+
+      // Scroll back to top -> page 1 remounts cleanly
+      for (int i = 0; i < 12; i++) {
+        await tester.drag(mpvFinder, const Offset(0, 600));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Gagal memuat hal. 1'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
 }

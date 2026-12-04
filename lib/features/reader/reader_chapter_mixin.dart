@@ -21,6 +21,8 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
       if (details.chapters.isNotEmpty) {
         final sorted = Chapter.sortChronological(details.chapters);
         _chapters = sorted;
+        _cachedChaptersJson = null;
+        _lastSyncedReadKey = null;
         final idx = _findChapterIndex(_currentChapter);
         if (idx != -1) {
           _currentChapter = sorted[idx];
@@ -248,11 +250,17 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     _resumeAnchorScheduled = false;
     _resumeFollowTimer?.cancel();
     _resumeSettleTimer?.cancel();
+    _precacheDebounceTimer?.cancel();
+    _lastSyncedReadKey = null;
+    if (!isInitial) {
+      PaintingBinding.instance.imageCache.clear();
+    }
     _lastResumeObservedTop = null;
     _lastResumeAppliedDelta = null;
     _lastWebtoonAnchorPage = null;
     _lastWebtoonPageOffset = 0.0;
     _lastWebtoonPageRatio = null;
+    _webtoonRawPageIndex = 0;
     _savedOnExit = false;
     _webtoonJumpTargetIndex = null;
     _webtoonJumpTimer?.cancel();
@@ -518,6 +526,44 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     _sessionInitialPage = _currentPageIndex;
   }
 
+  bool _isWebtoonAtTop() {
+    if (!mounted || _readerMode != ReaderMode.webtoon) return false;
+    final pages = _chapterPages?.pages;
+    if (pages == null || pages.isEmpty) return false;
+    final viewportBox = _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return false;
+    }
+    final viewportH = viewportBox.size.height;
+    if (viewportH <= 0) return false;
+    final firstBox = _pageKeys[0]?.currentContext?.findRenderObject() as RenderBox?;
+    if (firstBox == null || !firstBox.attached || !firstBox.hasSize || firstBox.size.height <= 0) {
+      return false;
+    }
+    final firstTop = firstBox.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
+    final tolerance = (firstBox.size.height * 0.25).clamp(4.0, 24.0);
+    return firstTop >= -tolerance;
+  }
+
+  bool _isWebtoonAtBottom() {
+    if (!mounted || _readerMode != ReaderMode.webtoon) return false;
+    final pages = _chapterPages?.pages;
+    if (pages == null || pages.isEmpty) return false;
+    final viewportBox = _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+      return false;
+    }
+    final viewportH = viewportBox.size.height;
+    if (viewportH <= 0) return false;
+    final lastIdx = pages.length - 1;
+    final lastBox = _pageKeys[lastIdx]?.currentContext?.findRenderObject() as RenderBox?;
+    if (lastBox == null || !lastBox.attached || !lastBox.hasSize || lastBox.size.height <= 0) {
+      return false;
+    }
+    final lastBottom = lastBox.localToGlobal(Offset(0, lastBox.size.height), ancestor: viewportBox).dy;
+    return lastBottom <= viewportH + 24.0;
+  }
+
   ({int pageIndex, double pageOffset, double pageRatio})? _captureWebtoonAnchor() {
     if (!mounted || _readerMode != ReaderMode.webtoon) return null;
     final pages = _chapterPages?.pages;
@@ -530,6 +576,46 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     final viewportH = viewportBox.size.height;
     if (viewportH <= 0) return null;
     final viewportCenter = viewportH / 2.0;
+
+    // If the top of the first page is still at the top of the viewport,
+    // anchor on page 0 even when page 0 is shorter than viewportH / 2.
+    if (_isWebtoonAtTop()) {
+      final firstBox = _pageKeys[0]?.currentContext?.findRenderObject() as RenderBox?;
+      if (firstBox != null && firstBox.attached && firstBox.hasSize && firstBox.size.height > 0) {
+        final topLeft = firstBox.localToGlobal(Offset.zero, ancestor: viewportBox);
+        final bottomLeft = firstBox.localToGlobal(Offset(0, firstBox.size.height), ancestor: viewportBox);
+        final renderedH = bottomLeft.dy - topLeft.dy;
+        if (renderedH > 0 && bottomLeft.dy < viewportCenter - 24.0) {
+          final clampedOffset = (-topLeft.dy).clamp(0.0, renderedH);
+          final unscaledOffset = (clampedOffset / renderedH) * firstBox.size.height;
+          _lastWebtoonAnchorPage = 0;
+          _lastWebtoonPageOffset = unscaledOffset;
+          _lastWebtoonPageRatio = 0.0;
+          return (
+            pageIndex: 0,
+            pageOffset: unscaledOffset,
+            pageRatio: 0.0,
+          );
+        }
+      }
+    }
+
+    // If the bottom of the last page has reached the bottom of the viewport,
+    // anchor on the last page at 1.0 even if it's shorter than viewportH / 2.
+    if (_isWebtoonAtBottom()) {
+      final lastIdx = pages.length - 1;
+      final lastBox = _pageKeys[lastIdx]?.currentContext?.findRenderObject() as RenderBox?;
+      if (lastBox != null && lastBox.attached && lastBox.hasSize && lastBox.size.height > 0) {
+        _lastWebtoonAnchorPage = lastIdx;
+        _lastWebtoonPageOffset = lastBox.size.height;
+        _lastWebtoonPageRatio = 1.0;
+        return (
+          pageIndex: lastIdx,
+          pageOffset: lastBox.size.height,
+          pageRatio: 1.0,
+        );
+      }
+    }
 
     int? anchorIndex;
     RenderBox? anchorBox;
@@ -719,6 +805,8 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     final double desiredTop;
     if (_resumeToEnd) {
       desiredTop = viewportH - renderedH;
+    } else if (targetIndex == 0 && (_resumeRatio == null || _resumeRatio! <= 0.0) && _resumePageOffset <= 0) {
+      desiredTop = 0.0;
     } else if (_resumeRatio != null) {
       desiredTop = viewportCenter - (_resumeRatio!.clamp(0.0, 1.0) * renderedH);
     } else if (_resumePageOffset > 0) {
@@ -864,68 +952,74 @@ extension ReaderChapterMethods on _MangaReaderScreenState {
     // serta ubah bab-bab setelahnya menjadi unread jika membaca ulang bab sebelumnya (persis seperti Kotatsu)
     if (_chapters.isNotEmpty) {
       final isCompleted = totalProgress != null && totalProgress >= 0.999;
-      final endIdx = isCompleted ? _chapters.length : (chIdx >= 0 ? chIdx + 1 : 0);
+      final syncKey = '${_currentChapter.slug}_${chIdx}_$isCompleted';
+      if (isClosing || markAsCompleted || _lastSyncedReadKey != syncKey) {
+        _lastSyncedReadKey = syncKey;
+        final endIdx = isCompleted ? _chapters.length : (chIdx >= 0 ? chIdx + 1 : 0);
 
-      final toMarkRead = <String>[];
-      for (int i = 0; i < endIdx; i++) {
-        final c = _chapters[i];
-        if (c.slug.isNotEmpty) {
-          toMarkRead.add(c.slug);
-          toMarkRead.add(SyncService.hashSlug(c.slug).toString());
-        }
-        if (c.chapter.isNotEmpty) {
-          toMarkRead.add(c.chapter);
-          toMarkRead.add(SyncService.hashSlug(c.chapter).toString());
-        }
-        if (c.title.isNotEmpty) {
-          toMarkRead.add(c.title);
-          toMarkRead.add(SyncService.hashSlug(c.title).toString());
-        }
-      }
-
-      final toMarkUnread = <String>[];
-      if (!isCompleted && chIdx >= 0) {
-        for (int i = chIdx + 1; i < _chapters.length; i++) {
+        final toMarkRead = <String>[];
+        for (int i = 0; i < endIdx; i++) {
           final c = _chapters[i];
           if (c.slug.isNotEmpty) {
-            toMarkUnread.add(c.slug);
-            toMarkUnread.add(SyncService.hashSlug(c.slug).toString());
+            toMarkRead.add(c.slug);
+            toMarkRead.add(SyncService.hashSlug(c.slug).toString());
           }
           if (c.chapter.isNotEmpty) {
-            toMarkUnread.add(c.chapter);
-            toMarkUnread.add(SyncService.hashSlug(c.chapter).toString());
+            toMarkRead.add(c.chapter);
+            toMarkRead.add(SyncService.hashSlug(c.chapter).toString());
+          }
+          if (c.title.isNotEmpty) {
+            toMarkRead.add(c.title);
+            toMarkRead.add(SyncService.hashSlug(c.title).toString());
           }
         }
-      }
 
-      if (toMarkRead.isNotEmpty || toMarkUnread.isNotEmpty) {
-        await LocalStorage.setReadChaptersUpTo(
-          mangaSlug: widget.mangaSlug,
-          readSlugs: toMarkRead,
-          unreadSlugs: toMarkUnread,
-          source: widget.source,
-        );
-      }
+        final toMarkUnread = <String>[];
+        if (!isCompleted && chIdx >= 0) {
+          for (int i = chIdx + 1; i < _chapters.length; i++) {
+            final c = _chapters[i];
+            if (c.slug.isNotEmpty) {
+              toMarkUnread.add(c.slug);
+              toMarkUnread.add(SyncService.hashSlug(c.slug).toString());
+            }
+            if (c.chapter.isNotEmpty) {
+              toMarkUnread.add(c.chapter);
+              toMarkUnread.add(SyncService.hashSlug(c.chapter).toString());
+            }
+          }
+        }
 
-      // Advance tracker baseline if reading the latest chapter
-      if (chIdx == _chapters.length - 1 || isCompleted) {
-        await LocalStorage.saveTrackBaseline(
-          widget.mangaSlug,
-          lastChapterSlug: _chapters.last.slug,
-          totalChapters: _chapters.length,
-        );
+        if (toMarkRead.isNotEmpty || toMarkUnread.isNotEmpty) {
+          await LocalStorage.setReadChaptersUpTo(
+            mangaSlug: widget.mangaSlug,
+            readSlugs: toMarkRead,
+            unreadSlugs: toMarkUnread,
+            source: widget.source,
+          );
+        }
+
+        // Advance tracker baseline if reading the latest chapter
+        if (chIdx == _chapters.length - 1 || isCompleted) {
+          await LocalStorage.saveTrackBaseline(
+            widget.mangaSlug,
+            lastChapterSlug: _chapters.last.slug,
+            totalChapters: _chapters.length,
+          );
+        }
       }
     }
 
     // Simpan sesi reader aktif secara real-time HANYA jika reader sedang aktif dan TIDAK sedang ditutup/exit
     if (!isClosing && !_isExiting && mounted) {
+      final serializedChapters = _cachedChaptersJson ??=
+          _chapters.map((c) => c.toJson()).toList(growable: false);
       LocalStorage.saveActiveReaderSession({
         'source': widget.source,
         'mangaSlug': widget.mangaSlug,
         'mangaTitle': widget.mangaTitle,
         'cover': widget.cover,
         'chapter': _currentChapter.toJson(),
-        'chapters': _chapters.map((c) => c.toJson()).toList(),
+        'chapters': serializedChapters,
         'page': _currentPageIndex + 1,
         'pageOffset': pageOffset,
         'pageOffsetRatio': pageRatio,

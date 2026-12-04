@@ -1,4 +1,4 @@
-﻿part of 'manga_reader_screen.dart';
+part of 'manga_reader_screen.dart';
 
 extension ReaderUiBuilders on _MangaReaderScreenState {
   Widget _buildReaderBody() {
@@ -61,8 +61,8 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
                     MediaQuery.sizeOf(context).width,
                     MediaQuery.sizeOf(context).width * 1.4,
                   ),
-                  precacheAhead: 3,
-                  precacheBehind: 2,
+                  precacheAhead: 2,
+                  precacheBehind: 1,
                   mainAxisOverscroll: _pullGestureEnabled && (_hasPreviousChapter || _hasNextChapter),
                   crossAxisOverscroll: false,
                   spacing: 0,
@@ -75,22 +75,51 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
                     _buildWebtoonPageImage(pages[index], index),
                 onPageChange: (index) {
                   if (!mounted) return;
+                  _webtoonRawPageIndex = index;
                   if (_applyingResume) return;
-                  if (index != _currentPageIndex) {
-                    _currentPageIndex = index;
-                    _currentPageNotifier.value = index;
+                  final int effectiveIndex;
+                  if (pages.isNotEmpty && _isWebtoonAtTop()) {
+                    effectiveIndex = 0;
+                  } else if (pages.isNotEmpty && _isWebtoonAtBottom()) {
+                    effectiveIndex = pages.length - 1;
+                  } else {
+                    effectiveIndex = index;
+                  }
+                  if (effectiveIndex != _currentPageIndex) {
+                    _currentPageIndex = effectiveIndex;
+                    _currentPageNotifier.value = effectiveIndex;
                   }
                   if (!_resumePending && !_isSliderDragging && !_isExiting) {
-                    _captureWebtoonAnchor();
                     _scheduleSaveProgress();
                   }
+                  _scheduleSurroundingPrecache(effectiveIndex);
                 },
-                onProgressChange: (_) {
+                onProgressChange: (progress) {
                   if (!mounted) return;
-                  if (!_resumePending && !_applyingResume && !_isSliderDragging && !_isExiting) {
-                    _captureWebtoonAnchor();
-                    _scheduleSaveProgress();
+                  if (_resumePending || _applyingResume || _isSliderDragging || _isExiting) {
+                    return;
                   }
+                  if (pages.isNotEmpty) {
+                    int? effectiveIndex;
+                    if (_currentPageIndex <= 1 || _webtoonRawPageIndex <= 1 || progress <= 0.02) {
+                      if (_isWebtoonAtTop()) {
+                        effectiveIndex = 0;
+                      } else if (progress < 0.90) {
+                        effectiveIndex = _webtoonRawPageIndex.clamp(0, pages.length - 1);
+                      }
+                    }
+                    if (effectiveIndex == null && (progress >= 0.90 || _currentPageIndex == pages.length - 1)) {
+                      final atBottom = progress >= 0.998 || _isWebtoonAtBottom();
+                      effectiveIndex = atBottom
+                          ? pages.length - 1
+                          : _webtoonRawPageIndex.clamp(0, pages.length - 1);
+                    }
+                    if (effectiveIndex != null && effectiveIndex != _currentPageIndex) {
+                      _currentPageIndex = effectiveIndex;
+                      _currentPageNotifier.value = effectiveIndex;
+                    }
+                  }
+                  _scheduleSaveProgress();
                 },
                 startEdgeDragIndicatorBuilder: _pullGestureEnabled && _hasPreviousChapter
                     ? (ctx, info) => _buildWebtoonEdgeToast(
@@ -156,9 +185,6 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
               physics: const PageScrollPhysics(parent: ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics())),
               itemCount: spreads.length,
               onPageChanged: (index) {
-                if (!_showControls) {
-                  _hideStatusBarNow();
-                }
                 if (isDualActive && !isVertical) {
                   final spread = spreads[index.clamp(0, spreads.length - 1)];
                   _currentPageIndex = spread.firstIndex;
@@ -169,10 +195,7 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
                 }
                 _targetPageIndex = null;
                 _scheduleSaveProgress();
-                _prefetchNextPages(_currentPageIndex);
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted) _precacheSurroundingPages(_currentPageIndex);
-                });
+                _scheduleSurroundingPrecache(_currentPageIndex);
               },
               itemBuilder: (context, index) {
                 final spread = spreads[index];

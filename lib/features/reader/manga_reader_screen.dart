@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -153,6 +153,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   int? _lastWebtoonAnchorPage;
   double _lastWebtoonPageOffset = 0.0;
   double? _lastWebtoonPageRatio;
+  int _webtoonRawPageIndex = 0;
   bool _savedOnExit = false;
 
   late final PageController _pageController;
@@ -209,8 +210,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   final Set<int> _loadedPages = {};
   final Set<String> _prefetchedUrls = {};
   Timer? _progressSaveDebounce;
+  Timer? _precacheDebounceTimer;
   Timer? _resumeSettleTimer;
   Timer? _controlsAutoHideTimer;
+  String? _lastSyncedReadKey;
+  List<Map<String, dynamic>>? _cachedChaptersJson;
   int _resumeFrameTries = 0;
   bool _isChangingChapter = false;
   bool _targetInitialPageAtEnd = false;
@@ -477,10 +481,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   void _onPageHeightMeasured(int index, double height) {}
   void _onPageImageLoaded(int index) {
     _loadedPages.add(index);
-    _prefetchNextPages(index + 1);
-    if (_readerMode != ReaderMode.webtoon && (index - _currentPageIndex).abs() <= 1) {
-      _precacheSurroundingPages(_currentPageIndex);
-    }
     if (_resumeFollowAnchor && !_isExiting && (index <= _resumePageIndex + 2 || _resumeToEnd)) {
       _lastResumeObservedTop = null;
       _lastResumeAppliedDelta = null;
@@ -491,6 +491,22 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _progressSaveDebounce?.cancel();
     _progressSaveDebounce = Timer(const Duration(milliseconds: 500), () {
       if (mounted) _saveProgress();
+    });
+  }
+
+  int _readerMemCacheWidth(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final logicalWidth = isLandscape && size.width > 720 ? 720.0 : size.width;
+    return (logicalWidth * 2.0).round().clamp(360, 1440);
+  }
+
+  void _scheduleSurroundingPrecache(int index) {
+    _precacheDebounceTimer?.cancel();
+    _precacheDebounceTimer = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted || _isExiting) return;
+      _prefetchNextPages(index + 1);
+      _precacheSurroundingPages(index);
     });
   }
   double _currentScrollOffset() => 0.0;
@@ -656,13 +672,30 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
         authHeaders: _pageHeadersFor(url),
       );
     } catch (_) {
+      // Fallback ke directUrl jika primaryUrl (mis. proxyUrl) gagal di-prefetch
+      final directRaw = page.directUrl?.trim() ?? '';
+      final directNorm = CachedCover.normalizeUrl(directRaw);
+      if (directNorm != null && directNorm.isNotEmpty && directNorm != url) {
+        try {
+          final existing = await MangaCoverCacheManager.instance.getFileFromCache(directNorm);
+          if (existing == null || !existing.file.existsSync()) {
+            if (mounted && !_isExiting) {
+              await MangaCoverCacheManager.instance.downloadFile(
+                directNorm,
+                authHeaders: _pageHeadersFor(directNorm),
+              );
+            }
+          }
+          return;
+        } catch (_) {}
+      }
       // Allow later retry if prefetch failed
       _prefetchedUrls.remove(url);
     }
   }
 
   void _prefetchNextPages(int start) {
-    const lookahead = 5;
+    const lookahead = 4;
     final pages = _chapterPages?.pages;
     if (pages == null || pages.isEmpty) return;
     final safeStart = start.clamp(0, pages.length);
@@ -677,13 +710,14 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     final pages = _chapterPages?.pages;
     if (pages == null || pages.isEmpty) return;
 
-    final memCacheWidth = (MediaQuery.sizeOf(context).width * 2.2).round();
-    final targets = <int>{
-      index + 1,
-      index + 2,
-      index - 1,
-      if (_isDualPageActive) index + 3,
-    };
+    final memCacheWidth = _readerMemCacheWidth(context);
+    final targets = _readerMode == ReaderMode.webtoon
+        ? <int>{index + 1, index + 2}
+        : <int>{
+            index + 1,
+            index - 1,
+            if (_isDualPageActive) index + 2,
+          };
 
     for (final idx in targets) {
       if (idx < 0 || idx >= pages.length) continue;
@@ -713,7 +747,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     final pages = _chapterPages?.pages;
     if (pages == null || pages.isEmpty) return;
     final chapterSlug = _currentChapter.slug;
-    const concurrency = 4;
+    const concurrency = 2;
 
     // Prioritize from the current reading position forward, then wrap around
     final startIdx = _currentPageIndex.clamp(0, pages.length - 1);
@@ -771,7 +805,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _mangaPageViewController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _progressSaveDebounce?.cancel();
+    _precacheDebounceTimer?.cancel();
     _resumeSettleTimer?.cancel();
+    PaintingBinding.instance.imageCache.clear();
     _resumeFollowTimer?.cancel();
     if (!_resumePending && !_applyingResume && !_savedOnExit) {
       _savedOnExit = true;
@@ -1335,6 +1371,131 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   }
 }
 
+/// Isolates each webtoon page in a viewport window ([windowRadius] pages around
+/// the active page). Pages scrolled far outside the window unmount their heavy
+/// decoded GPU textures (`CachedCover` / `WebtoonSafeImage`) and collapse into an
+/// identically-sized `SizedBox` so scroll positions stay rock-solid while GPU
+/// memory stays bounded even on 300+ page webtoon chapters.
+class _WebtoonWindowPage extends StatefulWidget {
+  final int index;
+  final ValueNotifier<int> currentPageListenable;
+  final bool Function() shouldKeepMounted;
+  final int windowRadius;
+  final WidgetBuilder builder;
+
+  const _WebtoonWindowPage({
+    super.key,
+    required this.index,
+    required this.currentPageListenable,
+    required this.shouldKeepMounted,
+    this.windowRadius = 8,
+    required this.builder,
+  });
+
+  @override
+  State<_WebtoonWindowPage> createState() => _WebtoonWindowPageState();
+}
+
+class _WebtoonWindowPageState extends State<_WebtoonWindowPage> {
+  final GlobalKey _measureKey = GlobalKey();
+  double? _measuredHeight;
+  late bool _isActive;
+
+  @override
+  void initState() {
+    super.initState();
+    _isActive = _computeShouldBeActive();
+    widget.currentPageListenable.addListener(_onPageChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _captureSize();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _WebtoonWindowPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentPageListenable != widget.currentPageListenable) {
+      oldWidget.currentPageListenable.removeListener(_onPageChanged);
+      widget.currentPageListenable.addListener(_onPageChanged);
+    }
+    _syncActivity();
+  }
+
+  @override
+  void dispose() {
+    widget.currentPageListenable.removeListener(_onPageChanged);
+    super.dispose();
+  }
+
+  bool _computeShouldBeActive() {
+    if (widget.shouldKeepMounted()) return true;
+    final dist = (widget.index - widget.currentPageListenable.value).abs();
+    if (dist <= widget.windowRadius) return true;
+    if (_measuredHeight == null || _measuredHeight! <= 0) return true;
+    return false;
+  }
+
+  void _captureSize() {
+    if (!mounted) return;
+    final box = _measureKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.attached && box.hasSize && box.size.height > 0) {
+      _measuredHeight = box.size.height;
+    }
+  }
+
+  void _onPageChanged() {
+    if (!mounted) return;
+    _syncActivity();
+  }
+
+  void _syncActivity() {
+    if (_isActive) {
+      _captureSize();
+    }
+    final nextActive = _computeShouldBeActive();
+    if (nextActive != _isActive) {
+      if (!nextActive && (_measuredHeight == null || _measuredHeight! <= 0)) {
+        return;
+      }
+      setState(() {
+        _isActive = nextActive;
+      });
+      if (nextActive) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _captureSize();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isActive && _measuredHeight != null && _measuredHeight! > 0) {
+      return SizedBox(
+        width: double.infinity,
+        height: _measuredHeight,
+      );
+    }
+
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _captureSize();
+        });
+        return false;
+      },
+      child: RepaintBoundary(
+        child: SizeChangedLayoutNotifier(
+          child: KeyedSubtree(
+            key: _measureKey,
+            child: widget.builder(context),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Kotatsu-style smooth zoomable page item:
 /// Uses InteractiveViewer for hardware-accelerated pinch-to-zoom (up to 4.0x).
 /// When unzoomed (scale <= 1.05), pan is disabled so PageView swiping receives
@@ -1384,13 +1545,15 @@ class _ZoomablePageItemState extends State<_ZoomablePageItem> {
 
   @override
   Widget build(BuildContext context) {
-    return InteractiveViewer(
-      transformationController: _transformationController,
-      minScale: 1.0,
-      maxScale: 4.0,
-      panEnabled: _isZoomed,
-      scaleEnabled: true,
-      child: widget.child,
+    return RepaintBoundary(
+      child: InteractiveViewer(
+        transformationController: _transformationController,
+        minScale: 1.0,
+        maxScale: 4.0,
+        panEnabled: _isZoomed,
+        scaleEnabled: true,
+        child: RepaintBoundary(child: widget.child),
+      ),
     );
   }
 }

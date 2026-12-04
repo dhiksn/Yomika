@@ -24,7 +24,7 @@ class WebtoonSafeImage extends StatefulWidget {
     required this.imageProvider,
     this.fit = BoxFit.fitWidth,
     this.width,
-    this.filterQuality = FilterQuality.medium,
+    this.filterQuality = FilterQuality.low,
     this.placeholderHeight = 0.0,
     this.onReady,
   });
@@ -36,7 +36,9 @@ class WebtoonSafeImage extends StatefulWidget {
 class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   ImageStream? _imageStream;
   ImageStreamListener? _listener;
+  ImageProvider? _resolvedProvider;
   List<ui.Image>? _slices;
+  int _generation = 0;
 
   /// Safe height threshold in pixels below standard mobile GPU texture limit (4096 px).
   static const int maxSliceHeight = 3000;
@@ -44,7 +46,9 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _resolveImage();
+    if (_resolvedProvider != widget.imageProvider) {
+      _resolveImage();
+    }
   }
 
   @override
@@ -58,6 +62,8 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
 
   void _resolveImage() {
     _stopListening();
+    _generation++;
+    _resolvedProvider = widget.imageProvider;
     final ImageStream newStream = widget.imageProvider.resolve(createLocalImageConfiguration(context));
     _listener = ImageStreamListener(
       _handleImageFrame,
@@ -94,13 +100,17 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     });
   }
 
-  void _handleImageFrame(ImageInfo info, bool synchronousCall) {
+  Future<void> _handleImageFrame(ImageInfo info, bool synchronousCall) async {
     if (!mounted) return;
     final fullImage = info.image;
 
     // Normal manga pages (<= 3000 px) require no slicing
     if (fullImage.height <= maxSliceHeight) {
       final clone = fullImage.clone();
+      if (!mounted) {
+        clone.dispose();
+        return;
+      }
       setState(() {
         _disposeSlices();
         _slices = [clone];
@@ -109,23 +119,66 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
       return;
     }
 
-    // Oversized webtoon strips that exceed GPU texture limits (causing squashed/gepeng distortion)
-    final totalH = fullImage.height;
-    final w = fullImage.width;
+    // Oversized webtoon strips that exceed GPU texture limits (causing squashed/gepeng distortion).
+    // Clone source image across async frames and use async picture.toImage so we never
+    // block the Dart UI / Android input thread with synchronous rasterization while scrolling.
+    final int gen = _generation;
+    final sourceClone = fullImage.clone();
+    final totalH = sourceClone.height;
+    final w = sourceClone.width;
     final slices = <ui.Image>[];
 
-    for (int y = 0; y < totalH; y += maxSliceHeight) {
-      final h = (y + maxSliceHeight > totalH) ? (totalH - y) : maxSliceHeight;
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
-      canvas.drawImageRect(
-        fullImage,
-        Rect.fromLTWH(0, y.toDouble(), w.toDouble(), h.toDouble()),
-        Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
-        Paint()..filterQuality = widget.filterQuality,
-      );
-      final picture = recorder.endRecording();
-      slices.add(picture.toImageSync(w, h));
+    try {
+      for (int y = 0; y < totalH; y += maxSliceHeight) {
+        if (!mounted || gen != _generation) {
+          for (final s in slices) {
+            s.dispose();
+          }
+          return;
+        }
+        if (slices.isNotEmpty) {
+          // Yield between slices so touch/scroll frames interleave smoothly
+          await Future<void>.delayed(Duration.zero);
+          if (!mounted || gen != _generation) {
+            for (final s in slices) {
+              s.dispose();
+            }
+            return;
+          }
+        }
+        final h = (y + maxSliceHeight > totalH) ? (totalH - y) : maxSliceHeight;
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
+        canvas.drawImageRect(
+          sourceClone,
+          Rect.fromLTWH(0, y.toDouble(), w.toDouble(), h.toDouble()),
+          Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+          Paint()..filterQuality = widget.filterQuality,
+        );
+        final picture = recorder.endRecording();
+        try {
+          final sliceImg = await picture.toImage(w, h);
+          if (!mounted || gen != _generation) {
+            sliceImg.dispose();
+            for (final s in slices) {
+              s.dispose();
+            }
+            return;
+          }
+          slices.add(sliceImg);
+        } finally {
+          picture.dispose();
+        }
+      }
+    } finally {
+      sourceClone.dispose();
+    }
+
+    if (!mounted || gen != _generation) {
+      for (final s in slices) {
+        s.dispose();
+      }
+      return;
     }
 
     setState(() {
@@ -137,6 +190,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
 
   @override
   void dispose() {
+    _generation++;
     _stopListening();
     _disposeSlices();
     super.dispose();

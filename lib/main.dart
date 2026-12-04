@@ -36,8 +36,8 @@ void callbackDispatcher() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 250 << 20; // 250 MB
-  PaintingBinding.instance.imageCache.maximumSize = 150;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 120 << 20; // 120 MB
+  PaintingBinding.instance.imageCache.maximumSize = 60;
   await LocalStorage.init();
   AppHttpOverrides.install();
   unawaited(ParserChannel.setDohConfig(
