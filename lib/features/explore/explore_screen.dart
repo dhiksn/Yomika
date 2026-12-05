@@ -10,6 +10,7 @@ import 'source_view_screen.dart';
 import 'favorites_by_source_screen.dart';
 import '../settings/settings_screen.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
 import '../content_mode/content_mode_dialog.dart';
 import '../details/manga_details_screen.dart';
 import '../../shared/widgets/manga_card.dart';
@@ -109,7 +110,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
             ),
             SizedBox(
               height: 185,
-              child: ListenableBuilder(
+              child: VisibleListenableBuilder(
                 listenable: Listenable.merge([
                   LocalStorage.listenFavorites(),
                   LocalStorage.listenHistory(),

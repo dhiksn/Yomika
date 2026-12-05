@@ -1,6 +1,6 @@
 ﻿part of 'manga_reader_screen.dart';
 
-extension ReaderControlsMethods on _MangaReaderScreenState {
+extension _ReaderControlsMethods on _MangaReaderScreenState {
   void _updateClock() {
     if (!mounted) return;
     _currentTimeNotifier.value = DateFormat('HH.mm').format(DateTime.now());
@@ -132,6 +132,7 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
 
     if (_readerMode == ReaderMode.webtoon) {
       _lastTickerElapsed = Duration.zero;
+      bool autoScrollAdvancedFrame = false;
       _autoScrollTicker = createTicker((Duration elapsed) {
         if (!mounted || !_autoScrollEnabled || _isAutoScrollPaused) {
           _stopAutoScroll();
@@ -145,19 +146,20 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
         _lastTickerElapsed = elapsed;
         if (dt <= 0.0 || dt > 0.1) return;
 
-        if (_scrollController.hasClients) {
-          final maxExtent = _scrollController.position.maxScrollExtent;
-          final current = _scrollController.offset;
-          // Calibrate pixels per second matching Kotatsu ScrollTimer formula
-          final pixelsPerSecond = _autoScrollSpeed * 115.0;
-          final step = pixelsPerSecond * dt;
-          if (current + step >= maxExtent) {
-            _stopAutoScroll();
-            _goToNextChapter();
-          } else {
-            _scrollController.jumpTo(current + step);
-          }
+        if (_chapterPages == null || _isLoading) return;
+
+        if (autoScrollAdvancedFrame && _isWebtoonAtBottom(tolerance: 2.0)) {
+          _stopAutoScroll();
+          _goToNextChapter();
+          return;
         }
+        autoScrollAdvancedFrame = true;
+        // Calibrate pixels per second matching Kotatsu ScrollTimer formula
+        final pixelsPerSecond = _autoScrollSpeed * 115.0;
+        final step = pixelsPerSecond * dt;
+        _mangaPageViewController.scrollBy(step);
+        // MangaPageView schedules scroll updates via addPostFrameCallback without requesting a frame.
+        WidgetsBinding.instance.ensureVisualUpdate();
       });
       _autoScrollTicker!.start();
     } else {
@@ -169,15 +171,15 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
         }
         if (_chapterPages != null && _currentPageIndex < _chapterPages!.pages.length - 1) {
           final nextIndex = _currentPageIndex + 1;
-          if (_pageController.hasClients) {
-            _pageController.animateToPage(
-              nextIndex,
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-            );
-          } else {
-            _jumpToPage(nextIndex);
-          }
+          final targetItem = _isDualPageActive
+              ? _spreadIndexForPage(nextIndex, _currentSpreads)
+              : nextIndex;
+          _mangaPageViewController.moveToPage(
+            targetItem,
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+          );
+          WidgetsBinding.instance.ensureVisualUpdate();
         } else {
           timer.cancel();
           _goToNextChapter();
@@ -277,34 +279,23 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
 
   void _navigateForward() {
     if (_readerMode == ReaderMode.webtoon) {
-      if (!_scrollController.hasClients) return;
-      final maxExtent = _scrollController.position.maxScrollExtent;
-      final current = _scrollController.offset;
+      if (_chapterPages == null || _isLoading) return;
 
       // Jika sudah berada di ujung bawah (dalam 20px), tap berikutnya membuka bab selanjutnya
-      if (current >= maxExtent - 20) {
+      if (_isWebtoonAtBottom(tolerance: 20.0)) {
         _goToNextChapter();
         return;
       }
 
-      final step = MediaQuery.of(context).size.height * 0.85;
-      final base = (_targetScrollOffset != null && (_targetScrollOffset! - current).abs() < step * 2.5)
-          ? _targetScrollOffset!
-          : current;
-      final target = (base + step).clamp(0.0, maxExtent);
-      _targetScrollOffset = target;
-
-      _scrollController.animateTo(
-        target,
-        duration: const Duration(milliseconds: 300),
+      final step = MediaQuery.sizeOf(context).height * 0.85;
+      _mangaPageViewController.scrollBy(
+        step,
+        duration: const Duration(milliseconds: 280),
         curve: Curves.decelerate,
-      ).then((_) {
-        if (_targetScrollOffset == target) {
-          _targetScrollOffset = null;
-        }
-      }).catchError((_) {});
+      );
+      // Ensure a frame runs when the reader is otherwise idle so postFrame scroll callbacks fire.
+      WidgetsBinding.instance.ensureVisualUpdate();
     } else {
-      if (!_pageController.hasClients) return;
       final totalPages = _chapterPages?.pages.length ?? 0;
       if (totalPages == 0) return;
 
@@ -319,15 +310,17 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
       if (base < totalItems - 1) {
         final target = base + 1;
         _targetPageIndex = target;
-        _pageController.animateToPage(
+        _mangaPageViewController.moveToPage(
           target,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutQuad,
-        ).then((_) {
-          if (_targetPageIndex == target) {
+        );
+        WidgetsBinding.instance.ensureVisualUpdate();
+        Future.delayed(const Duration(milliseconds: 240), () {
+          if (mounted && _targetPageIndex == target) {
             _targetPageIndex = null;
           }
-        }).catchError((_) {});
+        });
       } else {
         _goToNextChapter();
       }
@@ -336,33 +329,22 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
 
   void _navigateBackward() {
     if (_readerMode == ReaderMode.webtoon) {
-      if (!_scrollController.hasClients) return;
-      final current = _scrollController.offset;
+      if (_chapterPages == null || _isLoading) return;
 
       // Jika sudah di puncak paling atas (dalam 20px), tap backward membuka bab sebelumnya
-      if (current <= 20) {
+      if (_isWebtoonAtTop(tolerance: 20.0)) {
         _goToPreviousChapter(startAtEnd: true);
         return;
       }
 
-      final step = MediaQuery.of(context).size.height * 0.85;
-      final base = (_targetScrollOffset != null && (_targetScrollOffset! - current).abs() < step * 2.5)
-          ? _targetScrollOffset!
-          : current;
-      final target = (base - step).clamp(0.0, _scrollController.position.maxScrollExtent);
-      _targetScrollOffset = target;
-
-      _scrollController.animateTo(
-        target,
-        duration: const Duration(milliseconds: 300),
+      final step = MediaQuery.sizeOf(context).height * 0.85;
+      _mangaPageViewController.scrollBy(
+        -step,
+        duration: const Duration(milliseconds: 280),
         curve: Curves.decelerate,
-      ).then((_) {
-        if (_targetScrollOffset == target) {
-          _targetScrollOffset = null;
-        }
-      }).catchError((_) {});
+      );
+      WidgetsBinding.instance.ensureVisualUpdate();
     } else {
-      if (!_pageController.hasClients) return;
       final totalPages = _chapterPages?.pages.length ?? 0;
       if (totalPages == 0) return;
 
@@ -376,15 +358,17 @@ extension ReaderControlsMethods on _MangaReaderScreenState {
       if (base > 0) {
         final target = base - 1;
         _targetPageIndex = target;
-        _pageController.animateToPage(
+        _mangaPageViewController.moveToPage(
           target,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutQuad,
-        ).then((_) {
-          if (_targetPageIndex == target) {
+        );
+        WidgetsBinding.instance.ensureVisualUpdate();
+        Future.delayed(const Duration(milliseconds: 240), () {
+          if (mounted && _targetPageIndex == target) {
             _targetPageIndex = null;
           }
-        }).catchError((_) {});
+        });
       } else {
         _goToPreviousChapter(startAtEnd: true);
       }

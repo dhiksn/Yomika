@@ -9,9 +9,14 @@ import 'package:manga_app/core/network/api_client.dart';
 import 'package:manga_app/core/providers/app_providers.dart';
 import 'package:manga_app/core/storage/local_storage.dart';
 import 'package:manga_app/features/reader/manga_reader_screen.dart';
+import 'package:manga_app/features/settings/reader_settings_screen.dart';
+import 'package:manga_app/features/main/main_screen.dart';
+import 'package:manga_app/features/splash/splash_screen.dart';
+import 'package:manga_app/main.dart' show YomikaApp;
 import 'package:manga_app/shared/models/chapter.dart';
 import 'package:manga_app/shared/models/chapter_pages.dart';
 import 'package:manga_app/shared/models/manga_details.dart';
+import 'package:manga_app/shared/widgets/cached_cover.dart';
 import 'package:manga_app/shared/widgets/webtoon_safe_image.dart';
 import 'package:manga_page_view/manga_page_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,8 +24,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _FakeApiClient extends ApiClient {
   final int totalPages;
   final List<Chapter> allChapters;
+  int failFirstPageFetches;
+  int pageFetchCalls = 0;
 
-  _FakeApiClient({required this.totalPages, required this.allChapters});
+  _FakeApiClient({
+    required this.totalPages,
+    required this.allChapters,
+    this.failFirstPageFetches = 0,
+  });
 
   @override
   Future<MangaDetails> getDetails(String source, String slug) async {
@@ -46,6 +57,10 @@ class _FakeApiClient extends ApiClient {
     String? cdn,
     Object? server,
   }) async {
+    pageFetchCalls++;
+    if (pageFetchCalls <= failFirstPageFetches) {
+      throw const SocketException('Tidak ada koneksi internet');
+    }
     return ChapterPages(
       manga: slug,
       chapter: chapter,
@@ -339,7 +354,7 @@ void main() {
   );
 
   testWidgets(
-    'Standard paged mode enables allowImplicitScrolling so adjacent pages pre-build before swipe',
+    'Standard paged mode uses MangaPageView in paged mode so adjacent pages pre-build before swipe',
     (tester) async {
       await tester.runAsync(() => LocalStorage.setReaderMode('paged_ltr'));
       tester.view.physicalSize = const Size(540, 960);
@@ -371,8 +386,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
-      final pageView = tester.widget<PageView>(find.byType(PageView));
-      expect(pageView.allowImplicitScrolling, true);
+      final mpv = tester.widget<MangaPageView>(find.byType(MangaPageView));
+      expect(mpv.mode, MangaPageViewMode.paged);
+      expect(mpv.direction, MangaPageViewDirection.right);
 
       // Adjacent page 2 must already be built offscreen before swiping left
       expect(find.text('Gagal memuat hal. 1'), findsOneWidget);
@@ -635,6 +651,501 @@ void main() {
       }
       expect(find.text('Gagal memuat hal. 1'), findsOneWidget);
 
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Tapping Coba Lagi on ErrorView retries loading chapter pages after offline failure',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(
+        totalPages: 2,
+        allChapters: chapters,
+        failFirstPageFetches: 1,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Offline Retry Test',
+              mangaSlug: 'offline-retry-test',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(api.pageFetchCalls, 1);
+      final retryButton = find.widgetWithText(FilledButton, 'Coba Lagi');
+      expect(retryButton, findsOneWidget);
+
+      await tester.tap(retryButton);
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(api.pageFetchCalls, 2);
+      expect(find.byType(MangaPageView), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Tapping Coba Lagi on a failed page inside MangaPageView forces CachedCover key rebuild',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('paged_ltr'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: 2, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Page Retry Test',
+              mangaSlug: 'page-retry-test',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      final firstCoverBefore = tester.widget<CachedCover>(find.byType(CachedCover).first);
+      expect(firstCoverBefore.key, const ValueKey('std_page__0'));
+
+      final retryBtn = find.text('Coba Lagi').first;
+      await tester.tap(retryBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final firstCoverAfter = tester.widget<CachedCover>(find.byType(CachedCover).first);
+      expect(firstCoverAfter.key, const ValueKey('std_page__2'));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon tap navigation scrolls forward and backward via MangaPageViewController',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: 16, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Webtoon Tap Test',
+              mangaSlug: 'webtoon-tap-test',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // Wait for controls auto-hide
+      await tester.pump(const Duration(seconds: 4));
+
+      expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
+
+      // Tap right zone (forward) twice >kDoubleTapSlop (100px) apart so synthetic zero-timestamp taps don't double-tap zoom
+      await tester.tapAt(const Offset(480, 360));
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tapAt(const Offset(480, 540));
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Page index must have advanced past page 1
+      expect(find.textContaining('Hlm. 1/16'), findsNothing);
+
+      // Tap left zone (backward) twice >kDoubleTapSlop apart to scroll back to top
+      await tester.tapAt(const Offset(100, 360));
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tapAt(const Offset(100, 540));
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon auto-scroll advances pages via MangaPageViewController',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: 16, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Webtoon AutoScroll Test',
+              mangaSlug: 'webtoon-autoscroll-test',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
+
+      // Open reader settings sheet via long press -> Pengguliran otomatis
+      await tester.longPressAt(const Offset(270, 480));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.ensureVisible(find.text('Pengguliran otomatis'));
+      await tester.tap(find.text('Pengguliran otomatis'));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Enable auto-scroll switch in overlay
+      final autoSwitch = find.byType(Switch).last;
+      await tester.tap(autoSwitch);
+      for (int i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Auto-scroll must have scrolled past page 1
+      expect(find.textContaining('Hlm. 1/16'), findsNothing);
+
+      // Cleanly turn off auto-scroll before disposal
+      await tester.tap(find.byType(Switch).last);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Reader mode is stored per source in SharedPreferences independently',
+    (tester) async {
+      await tester.runAsync(() async {
+        await LocalStorage.prefs.remove('reader_mode');
+        expect(LocalStorage.getReaderMode(source: 'komiku'), 'webtoon');
+        expect(LocalStorage.getReaderMode(source: 'kiryuu'), 'webtoon');
+
+        await LocalStorage.setReaderMode('paged_rtl', source: 'komiku');
+        await LocalStorage.setReaderMode('paged_ltr', source: 'Kiryuu');
+
+        expect(LocalStorage.prefs.getString('reader_mode_komiku'), 'paged_rtl');
+        expect(LocalStorage.prefs.getString('reader_mode_kiryuu'), 'paged_ltr');
+        expect(LocalStorage.getReaderMode(source: 'Komiku'), 'paged_rtl');
+        expect(LocalStorage.getReaderMode(source: 'kiryuu'), 'paged_ltr');
+        expect(LocalStorage.getReaderMode(source: 'shinigami'), 'webtoon');
+      });
+    },
+  );
+
+  testWidgets(
+    'MangaReaderScreen persists and loads reader mode per source',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.prefs.remove('reader_mode'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: 6, allChapters: chapters);
+
+      // 1. Open komiku manga -> starts in webtoon -> switch to Kanan-ke-kiri (paged_rtl)
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Komiku Title',
+              mangaSlug: 'komiku-slug',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(
+        tester.widget<MangaPageView>(find.byType(MangaPageView)).mode,
+        MangaPageViewMode.continuous,
+      );
+
+      await tester.longPressAt(const Offset(270, 480));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.ensureVisible(find.text('Kanan-ke-kiri'));
+      await tester.tap(find.text('Kanan-ke-kiri'));
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(LocalStorage.getReaderMode(source: 'komiku'), 'paged_rtl');
+      expect(LocalStorage.getReaderMode(source: 'kiryuu'), 'webtoon');
+
+      // 2. Open kiryuu manga -> still defaults to webtoon (continuous)
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Kiryuu Title',
+              mangaSlug: 'kiryuu-slug',
+              source: 'kiryuu',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(
+        tester.widget<MangaPageView>(find.byType(MangaPageView)).mode,
+        MangaPageViewMode.continuous,
+      );
+
+      // 3. Reopen komiku manga -> restores paged_rtl (paged + left direction)
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Komiku Title',
+              mangaSlug: 'komiku-slug',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.first,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      final komikuMpv = tester.widget<MangaPageView>(find.byType(MangaPageView));
+      expect(komikuMpv.mode, MangaPageViewMode.paged);
+      expect(komikuMpv.direction, MangaPageViewDirection.left);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'ReaderSettingsScreen no longer displays standard reading mode option',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ReaderSettingsScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Orientasi Layar'), findsOneWidget);
+      expect(find.text('Mode Membaca Standar'), findsNothing);
+      expect(find.text('Mode & Tata Letak'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'hasActiveReaderSession validates isOpen, chapter data, and 2-hour expiry',
+    (tester) async {
+      await tester.runAsync(() async {
+        expect(LocalStorage.hasActiveReaderSession(), isFalse);
+
+        final now = DateTime.now().millisecondsSinceEpoch;
+        await LocalStorage.saveActiveReaderSession({
+          'source': 'komiku',
+          'mangaSlug': 'solo-leveling',
+          'chapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          'timestamp': now,
+          'isOpen': true,
+        });
+        expect(LocalStorage.hasActiveReaderSession(), isTrue);
+
+        // Closed session is not active
+        await LocalStorage.saveActiveReaderSession({
+          'source': 'komiku',
+          'mangaSlug': 'solo-leveling',
+          'chapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          'timestamp': now,
+          'isOpen': false,
+        });
+        expect(LocalStorage.hasActiveReaderSession(), isFalse);
+
+        // Expired (> 2 hours) session is not active
+        await LocalStorage.saveActiveReaderSession({
+          'source': 'komiku',
+          'mangaSlug': 'solo-leveling',
+          'chapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          'timestamp': now - const Duration(hours: 2, minutes: 1).inMilliseconds,
+          'isOpen': true,
+        });
+        expect(LocalStorage.hasActiveReaderSession(), isFalse);
+      });
+    },
+  );
+
+  testWidgets(
+    'YomikaApp skips SplashScreen and restores directly via MainScreen when reader session is active',
+    (tester) async {
+      await tester.runAsync(() async {
+        await LocalStorage.setFirstLaunchDone();
+        await LocalStorage.saveActiveReaderSession({
+          'source': 'komiku',
+          'mangaSlug': 'solo-leveling',
+          'mangaTitle': 'Solo Leveling',
+          'chapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          'chapters': [
+            Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          ],
+          'page': 1,
+          'origin': 'history',
+          'timestamp': DateTime.now().millisecondsSinceEpoch,
+          'isOpen': true,
+        });
+      });
+
+      final api = _FakeApiClient(
+        totalPages: 4,
+        allChapters: [Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1')],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: const YomikaApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.byType(SplashScreen, skipOffstage: false), findsNothing);
+      expect(find.byType(MainScreen, skipOffstage: false), findsOneWidget);
+      expect(find.byType(MangaReaderScreen), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'YomikaApp shows SplashScreen on cold launch without an active reader session',
+    (tester) async {
+      await tester.runAsync(() async {
+        await LocalStorage.setFirstLaunchDone();
+        await LocalStorage.clearActiveReaderSession();
+      });
+
+      final api = _FakeApiClient(
+        totalPages: 4,
+        allChapters: [Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1')],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: const YomikaApp(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(SplashScreen), findsOneWidget);
+
+      // Flush SplashScreen 1400ms delay + navigation so no pending timers remain
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));
     },

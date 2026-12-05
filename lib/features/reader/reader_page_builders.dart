@@ -1,6 +1,6 @@
 part of 'manga_reader_screen.dart';
 
-extension ReaderPageBuilders on _MangaReaderScreenState {
+extension _ReaderPageBuilders on _MangaReaderScreenState {
   void _onConnectivityChanged() async {
     if (!mounted) return;
     final isConnected = NetworkService.isConnectedNotifier.value;
@@ -44,16 +44,17 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
 
   void _retryPage(MangaPage page, {int? pageIndex}) {
     _evictPageCache(page.url);
+    if (page.directUrl != null && page.directUrl!.trim().isNotEmpty) {
+      _evictPageCache(page.directUrl!);
+    }
     if (pageIndex != null) {
       _loadedPages.remove(pageIndex);
       _failedPageIndices.remove(pageIndex);
+      _pageRetryCounters[pageIndex] = (_pageRetryCounters[pageIndex] ?? 0) + 1;
     }
-    _update(() {
-      if (pageIndex != null) {
-        _pageRetryCounters[pageIndex] = (_pageRetryCounters[pageIndex] ?? 0) + 1;
-      }
-      _globalRetryCounter++;
-    });
+    _globalRetryCounter++;
+    _retryTriggerNotifier.value++;
+    _update(() {});
   }
 
   void _retryAllFailedPages() {
@@ -63,13 +64,16 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
       _loadedPages.remove(idx);
       if (pages != null && idx < pages.length) {
         _evictPageCache(pages[idx].url);
+        if (pages[idx].directUrl != null && pages[idx].directUrl!.trim().isNotEmpty) {
+          _evictPageCache(pages[idx].directUrl!);
+        }
       }
       _pageRetryCounters[idx] = (_pageRetryCounters[idx] ?? 0) + 1;
     }
     _failedPageIndices.clear();
-    _update(() {
-      _globalRetryCounter++;
-    });
+    _globalRetryCounter++;
+    _retryTriggerNotifier.value++;
+    _update(() {});
   }
 
   // Webtoon page builder — MangaPageView sudah handle layout & scroll-nya
@@ -108,7 +112,6 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
   }
 
   Widget _buildPageImage(MangaPage page, {int? pageIndex}) {
-    final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
     // Gunakan proxyUrl sebagai URL utama, directUrl sebagai fallback
     // kalau proxyUrl dan semua retry-nya gagal.
     final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
@@ -118,14 +121,20 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
         ? page.directUrl!.trim()
         : null;
 
-    // ApiClient.getPageSlices selalu null untuk REST API; WebtoonSafeImage di dalam
-    // _buildLegacyPageImage sudah memotong gambar tinggi (>3000px) langsung di Flutter
-    // tanpa frame loading FutureBuilder ekstra.
-    final imageWidget = _buildLegacyPageImage(
-      page,
-      pageIndex: pageIndex,
-      retryCount: retry,
-      fallbackUrl: fallbackUrl,
+    // ValueListenableBuilder memastikan tombol "Coba Lagi" di dalam
+    // MangaPageView (PageStrip / PageCarousel) tetap memicu rebuild CachedCover
+    // meskipun widget halaman di-cache oleh MangaPageView.
+    final imageWidget = ValueListenableBuilder<int>(
+      valueListenable: _retryTriggerNotifier,
+      builder: (context, _, _) {
+        final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
+        return _buildLegacyPageImage(
+          page,
+          pageIndex: pageIndex,
+          retryCount: retry,
+          fallbackUrl: fallbackUrl,
+        );
+      },
     );
 
     return ReaderPageTranslatorWrapper(
@@ -251,7 +260,6 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
   }
 
   Widget _buildStandardPageImage(MangaPage page, {int? pageIndex}) {
-    final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
     final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
     final fallbackUrl = (page.directUrl != null &&
             page.directUrl!.trim().isNotEmpty &&
@@ -263,72 +271,78 @@ extension ReaderPageBuilders on _MangaReaderScreenState {
       ...refHeaders,
       if (_chapterPages?.referer != null) 'Referer': _chapterPages!.referer!,
     };
-    final pageWidget = CachedCover(
-      key: ValueKey('std_page_${primaryUrl}_$retry'),
-      imageUrl: primaryUrl,
-      fallbackImageUrl: fallbackUrl,
-      source: widget.source,
-      extraHeaders: headers.isNotEmpty ? headers : null,
-      fit: BoxFit.contain,
-      width: double.infinity,
-      height: double.infinity,
-      memCacheWidth: _readerMemCacheWidth(context),
-      fadeInDuration: Duration.zero,
-      fadeOutDuration: Duration.zero,
-      filterQuality: FilterQuality.low,
-      imageBuilder: (context, imageProvider) {
-        if (pageIndex != null) {
-          _failedPageIndices.remove(pageIndex);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onPageImageLoaded(pageIndex);
-          });
-        }
-        return Image(
-          image: imageProvider,
+    final pageWidget = ValueListenableBuilder<int>(
+      valueListenable: _retryTriggerNotifier,
+      builder: (context, _, _) {
+        final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
+        return CachedCover(
+          key: ValueKey('std_page_${primaryUrl}_$retry'),
+          imageUrl: primaryUrl,
+          fallbackImageUrl: fallbackUrl,
+          source: widget.source,
+          extraHeaders: headers.isNotEmpty ? headers : null,
           fit: BoxFit.contain,
           width: double.infinity,
           height: double.infinity,
-          gaplessPlayback: true,
+          memCacheWidth: _readerMemCacheWidth(context),
+          fadeInDuration: Duration.zero,
+          fadeOutDuration: Duration.zero,
           filterQuality: FilterQuality.low,
-        );
-      },
-      progressIndicatorBuilder: (context, url, progress) {
-        final percent = progress.progress != null
-            ? (progress.progress! * 100).round()
-            : null;
-        return Center(
-          child: RepaintBoundary(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: CircularProgressIndicator(
-                    value: percent != null ? percent / 100.0 : null,
-                    strokeWidth: 3,
-                    color: Colors.white70,
-                  ),
+          imageBuilder: (context, imageProvider) {
+            if (pageIndex != null) {
+              _failedPageIndices.remove(pageIndex);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _onPageImageLoaded(pageIndex);
+              });
+            }
+            return Image(
+              image: imageProvider,
+              fit: BoxFit.contain,
+              width: double.infinity,
+              height: double.infinity,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.low,
+            );
+          },
+          progressIndicatorBuilder: (context, url, progress) {
+            final percent = progress.progress != null
+                ? (progress.progress! * 100).round()
+                : null;
+            return Center(
+              child: RepaintBoundary(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 36,
+                      height: 36,
+                      child: CircularProgressIndicator(
+                        value: percent != null ? percent / 100.0 : null,
+                        strokeWidth: 3,
+                        color: Colors.white70,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      percent != null ? '$percent%' : 'Memuat...',
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  percent != null ? '$percent%' : 'Memuat...',
-                  style: const TextStyle(
-                    color: Colors.white54,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
+          errorWidget: (context, url, error) {
+            if (pageIndex != null) {
+              _failedPageIndices.add(pageIndex);
+            }
+            return _buildPageError(page, pageIndex: pageIndex);
+          },
         );
-      },
-      errorWidget: (context, url, error) {
-        if (pageIndex != null) {
-          _failedPageIndices.add(pageIndex);
-        }
-        return _buildPageError(page, pageIndex: pageIndex);
       },
     );
 

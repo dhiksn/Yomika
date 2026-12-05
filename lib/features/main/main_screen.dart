@@ -4,6 +4,7 @@ import '../../core/storage/local_storage.dart';
 import '../../shared/models/chapter.dart';
 import '../../shared/widgets/floating_navbar.dart';
 import '../../shared/widgets/search_overlay_notifier.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
 import '../auth/pin_lock_screen.dart';
 import '../details/manga_details_screen.dart';
 import '../explore/explore_screen.dart';
@@ -63,6 +64,7 @@ class _MainScreenState extends State<MainScreen>
   }
 
   bool _hasCheckedRestoration = false;
+  bool _isRestoringReaderSession = false;
 
   Future<void> _checkPendingBackgroundUpdates() async {
     await FeedUpdateNotifier.importPendingUpdates();
@@ -78,6 +80,7 @@ class _MainScreenState extends State<MainScreen>
     if (LocalStorage.isAppLockEnabled() && LocalStorage.getAppLockPin() != null) {
       _isLocked = true;
     } else {
+      _isRestoringReaderSession = LocalStorage.hasActiveReaderSession();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _checkAndRestoreActiveReaderSession();
         _checkPendingBackgroundUpdates();
@@ -100,18 +103,28 @@ class _MainScreenState extends State<MainScreen>
     }
   }
 
+  void _clearRestoringOverlay() {
+    if (_isRestoringReaderSession && mounted) {
+      setState(() => _isRestoringReaderSession = false);
+    }
+  }
+
   void _checkAndRestoreActiveReaderSession() {
     if (!mounted || _hasCheckedRestoration || _isLocked) return;
     _hasCheckedRestoration = true;
 
     final session = LocalStorage.getActiveReaderSession();
-    if (session == null || session['isOpen'] != true) return;
+    if (session == null || session['isOpen'] != true) {
+      _clearRestoringOverlay();
+      return;
+    }
 
     // Cek batas kedaluwarsa sesi (maksimal 2 jam setelah background kill)
     final ts = session['timestamp'] as int? ?? 0;
     final age = DateTime.now().millisecondsSinceEpoch - ts;
-    if (age > const Duration(hours: 2).inMilliseconds) {
+    if (age > LocalStorage.activeReaderSessionMaxAge.inMilliseconds) {
       LocalStorage.clearActiveReaderSession();
+      _clearRestoringOverlay();
       return;
     }
 
@@ -123,7 +136,10 @@ class _MainScreenState extends State<MainScreen>
     final mangaTitle = session['mangaTitle'] as String? ?? '';
     final cover = session['cover'] as String?;
     final chRaw = session['chapter'];
-    if (source == null || mangaSlug == null || chRaw == null || chRaw is! Map) return;
+    if (source == null || mangaSlug == null || chRaw == null || chRaw is! Map) {
+      _clearRestoringOverlay();
+      return;
+    }
 
     final currentChapter = Chapter.fromJson(Map<String, dynamic>.from(chRaw));
     final chaptersRaw = session['chapters'] as List?;
@@ -249,6 +265,7 @@ class _MainScreenState extends State<MainScreen>
         ),
       );
     }
+    _clearRestoringOverlay();
   }
 
   @override
@@ -298,21 +315,36 @@ class _MainScreenState extends State<MainScreen>
       );
     }
 
+    if (_isRestoringReaderSession) {
+      return const Scaffold(backgroundColor: Colors.black);
+    }
+
+    final isRouteCurrent = ModalRoute.of(context)?.isCurrent ?? true;
     final indexedStack = IndexedStack(
       index: _currentIndex,
-      children: _screens,
+      children: [
+        for (int i = 0; i < _screens.length; i++)
+          TabVisibilityScope(
+            isVisible: isRouteCurrent && _currentIndex == i,
+            child: _screens[i],
+          ),
+      ],
     );
 
     return SearchOverlayNotifier(
       notifier: _searchOpenNotifier,
-      child: ListenableBuilder(
-      listenable: Listenable.merge([
-        LocalStorage.listenSettings(),
-        LocalStorage.listenContentMode(),
-        LocalStorage.listenFeed(),
-      ]),
-      child: indexedStack,
-      builder: (context, child) {
+      child: TabVisibilityScope(
+        isVisible: isRouteCurrent,
+        child: VisibleListenableBuilder(
+          listenable: Listenable.merge([
+            LocalStorage.listenSettings(
+              keys: const ['floating_nav_enabled', 'show_nav_labels'],
+            ),
+            LocalStorage.listenContentMode(),
+            LocalStorage.listenFeed(),
+          ]),
+          child: indexedStack,
+          builder: (context, child) {
         final isFloatingNav = LocalStorage.isFloatingNavEnabled();
         final isShowLabels = LocalStorage.isShowNavLabels();
         final activeModeId = LocalStorage.getActiveContentModeId();
@@ -407,6 +439,7 @@ class _MainScreenState extends State<MainScreen>
           ),
         );
       },
+    ),
     ),
     );
   }

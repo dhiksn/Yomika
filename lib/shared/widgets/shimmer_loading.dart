@@ -27,7 +27,8 @@ class AppShimmer extends StatelessWidget {
   }
 }
 
-/// Shimmer placeholder specifically sized for poster cover images.
+/// Lightweight cover placeholder to avoid dozens of concurrent shimmer
+/// tickers and ShaderMask saveLayers while scrolling grids.
 class MangaCardCoverShimmer extends StatelessWidget {
   final double? borderRadius;
 
@@ -35,12 +36,11 @@ class MangaCardCoverShimmer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppShimmer(
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(borderRadius ?? AppTheme.cardRadius),
-        ),
+    final theme = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(borderRadius ?? AppTheme.cardRadius),
       ),
     );
   }

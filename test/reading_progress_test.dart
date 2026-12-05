@@ -495,5 +495,46 @@ void main() {
       expect(isLastChapter, isTrue);
       expect(isCompleted, isTrue);
     });
+
+    test('Last chapter not yet at last page keeps 99% (< 0.999) in getHistoryProgress instead of forcing 100% checkmark', () async {
+      const slug = 'wireless-onahole';
+      const source = 'doujindesu';
+
+      await LocalStorage.saveHistory(
+        slug: slug,
+        title: 'Wireless Onahole',
+        cover: null,
+        source: source,
+        chapterSlug: 'chapter-133',
+        chapterTitle: 'Bab 133',
+        chapterNumber: 133,
+        totalChapters: 133,
+        page: 3,
+        totalPages: 43,
+        percent: 0.99,
+      );
+
+      final unfinished = LocalStorage.getHistoryProgress(slug, source: source);
+      expect(unfinished, 0.99);
+      expect(unfinished < 0.999, isTrue);
+
+      // Once reaching the final page (43/43), getHistoryProgress returns 1.0
+      await LocalStorage.saveHistory(
+        slug: slug,
+        title: 'Wireless Onahole',
+        cover: null,
+        source: source,
+        chapterSlug: 'chapter-133',
+        chapterTitle: 'Bab 133',
+        chapterNumber: 133,
+        totalChapters: 133,
+        page: 43,
+        totalPages: 43,
+        percent: 1.0,
+      );
+
+      final completed = LocalStorage.getHistoryProgress(slug, source: source);
+      expect(completed, 1.0);
+    });
   });
 }

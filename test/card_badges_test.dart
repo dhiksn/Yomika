@@ -470,10 +470,16 @@ void main() {
         );
         await LocalStorage.addFeedItem(feedItem);
 
-        // Even if '54' was accidentally added to readChapters by old bug:
+        // Simulate stale '54' in readChapters healed when setReadChaptersUpTo runs at Chapter 53:
         await LocalStorage.markChaptersAsRead('futari-bus', ['54'], source: 'kiryuu');
+        await LocalStorage.setReadChaptersUpTo(
+          mangaSlug: 'futari-bus',
+          readSlugs: ['53'],
+          unreadSlugs: ['54'],
+          source: 'kiryuu',
+        );
 
-        // getUnreadNewChaptersCount heals it because history chapterNumber is 53 (< 54)
+        // getUnreadNewChaptersCount keeps Chapter 54 unread even though history percent is 1.0 at Chapter 53
         final unread = LocalStorage.getUnreadNewChaptersCount(feedItem);
         expect(unread, equals(1));
 

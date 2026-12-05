@@ -508,10 +508,10 @@ class _CachedCoverState extends State<CachedCover> {
     final src = widget.source;
     final active = _activeUrl;
     if (active == null || active.isEmpty) return;
+    if (LocalStorage.hasSavedCover(slug, source: src)) return;
 
     Future.microtask(() async {
       try {
-        if (LocalStorage.hasSavedCover(slug, source: src)) return;
         final fileInfo = await MangaCoverCacheManager.instance.getFileFromCache(active);
         if (fileInfo != null && fileInfo.file.existsSync() && fileInfo.file.lengthSync() > 100) {
           final bytes = await fileInfo.file.readAsBytes();
@@ -521,62 +521,36 @@ class _CachedCoverState extends State<CachedCover> {
     });
   }
 
+  Widget _buildDiskImage(
+    BuildContext context,
+    File file,
+    ThemeData theme,
+    int? memCacheWidth,
+    int? memCacheHeight,
+  ) {
+    if (widget.imageBuilder != null) {
+      final provider = ResizeImage.resizeIfNeeded(
+        memCacheWidth,
+        memCacheHeight,
+        FileImage(file),
+      );
+      return widget.imageBuilder!(context, provider);
+    }
+    return Image.file(
+      file,
+      fit: widget.fit,
+      width: widget.width,
+      height: widget.height,
+      cacheWidth: memCacheWidth,
+      cacheHeight: memCacheHeight,
+      filterQuality: widget.filterQuality,
+      errorBuilder: (context, error, stackTrace) => _fallback(theme),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
-    // 1. Check for custom replaced cover from local storage
-    final customPath = widget.customCoverPath ??
-        (widget.slug != null
-            ? LocalStorage.getCustomCover(widget.slug!, source: widget.source)
-            : null);
-
-    if (customPath != null && customPath.isNotEmpty) {
-      final file = File(customPath);
-      if (file.existsSync()) {
-        if (widget.imageBuilder != null) {
-          return widget.imageBuilder!(context, FileImage(file));
-        }
-        return Image.file(
-          file,
-          fit: widget.fit,
-          width: widget.width,
-          height: widget.height,
-          filterQuality: widget.filterQuality,
-          errorBuilder: (context, error, stackTrace) => _fallback(theme),
-        );
-      }
-    }
-
-    final url = _activeUrl;
-
-    if (url == null || url.isEmpty || _isTerminalError) {
-      final savedPath = (widget.slug != null && widget.slug!.isNotEmpty)
-          ? LocalStorage.getSavedCoverPath(widget.slug!, source: widget.source)
-          : null;
-      if (savedPath != null) {
-        final file = File(savedPath);
-        if (file.existsSync()) {
-          if (widget.imageBuilder != null) {
-            return widget.imageBuilder!(context, FileImage(file));
-          }
-          return Image.file(
-            file,
-            fit: widget.fit,
-            width: widget.width,
-            height: widget.height,
-            filterQuality: widget.filterQuality,
-            errorBuilder: (context, error, stackTrace) => _fallback(theme),
-          );
-        }
-      }
-      return widget.errorWidget != null
-          ? widget.errorWidget!(context, url ?? '', 'Failed after retries')
-          : _fallback(theme);
-    }
-
-    final headers = {...refererFor(url, source: widget.source), ...?widget.extraHeaders};
-
     final hasBoundedWidth = widget.width != null && widget.width!.isFinite && widget.width! > 0;
     final hasBoundedHeight = widget.height != null && widget.height!.isFinite && widget.height! > 0;
 
@@ -601,6 +575,55 @@ class _CachedCoverState extends State<CachedCover> {
     } else {
       effectiveMemCacheHeight = null;
     }
+
+    // 1. Check for custom replaced cover from local storage
+    String? customPath;
+    if (widget.customCoverPath != null && widget.customCoverPath!.isNotEmpty) {
+      final file = File(widget.customCoverPath!);
+      if (file.existsSync()) {
+        return _buildDiskImage(
+          context,
+          file,
+          theme,
+          effectiveMemCacheWidth,
+          effectiveMemCacheHeight,
+        );
+      }
+    } else if (widget.slug != null) {
+      customPath = LocalStorage.getCustomCover(widget.slug!, source: widget.source);
+    }
+
+    if (customPath != null && customPath.isNotEmpty) {
+      return _buildDiskImage(
+        context,
+        File(customPath),
+        theme,
+        effectiveMemCacheWidth,
+        effectiveMemCacheHeight,
+      );
+    }
+
+    final url = _activeUrl;
+
+    if (url == null || url.isEmpty || _isTerminalError) {
+      final savedPath = (widget.slug != null && widget.slug!.isNotEmpty)
+          ? LocalStorage.getSavedCoverPath(widget.slug!, source: widget.source)
+          : null;
+      if (savedPath != null) {
+        return _buildDiskImage(
+          context,
+          File(savedPath),
+          theme,
+          effectiveMemCacheWidth,
+          effectiveMemCacheHeight,
+        );
+      }
+      return widget.errorWidget != null
+          ? widget.errorWidget!(context, url ?? '', 'Failed after retries')
+          : _fallback(theme);
+    }
+
+    final headers = {...refererFor(url, source: widget.source), ...?widget.extraHeaders};
 
     return CachedNetworkImage(
       key: ValueKey('$url-$_retryAttempt'),

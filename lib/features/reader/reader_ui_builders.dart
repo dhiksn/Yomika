@@ -1,6 +1,6 @@
 part of 'manga_reader_screen.dart';
 
-extension ReaderUiBuilders on _MangaReaderScreenState {
+extension _ReaderUiBuilders on _MangaReaderScreenState {
   Widget _buildReaderBody() {
     if (_isLoading) {
       return const Center(
@@ -150,251 +150,109 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
 
     final isRtl = _readerMode == ReaderMode.pagedRtl;
     final isVertical = _readerMode == ReaderMode.verticalPager;
-
-    final IconData prevIcon = isVertical
-        ? Icons.arrow_upward_rounded
-        : (isRtl ? Icons.arrow_forward_rounded : Icons.arrow_back_rounded);
-    final IconData nextIcon = isVertical
-        ? Icons.arrow_downward_rounded
-        : (isRtl ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded);
+    final direction = switch (_readerMode) {
+      ReaderMode.pagedRtl => MangaPageViewDirection.left,
+      ReaderMode.verticalPager => MangaPageViewDirection.down,
+      _ => MangaPageViewDirection.right,
+    };
 
     final bool isDualActive = _isDualPageActive;
     final List<_PageSpread> spreads = isVertical
         ? List.generate(pages.length, (i) => _PageSpread(i))
         : _buildSpreads(pages.length, isDualActive, _shiftFirstPageCover);
 
-    return Stack(
-      children: [
-        Listener(
-          onPointerDown: (_) => _isUserDragging = true,
-          onPointerUp: (_) {
-            _isUserDragging = false;
-            _handlePullRelease();
-          },
-          onPointerCancel: (_) {
-            _isUserDragging = false;
-            _resetPullState();
-          },
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _handleWebtoonScrollNotification,
-            child: PageView.builder(
-              controller: _pageController,
-              reverse: isRtl,
-              allowImplicitScrolling: true,
-              scrollDirection: isVertical ? Axis.vertical : Axis.horizontal,
-              physics: const PageScrollPhysics(parent: ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics())),
-              itemCount: spreads.length,
-              onPageChanged: (index) {
-                if (isDualActive && !isVertical) {
-                  final spread = spreads[index.clamp(0, spreads.length - 1)];
-                  _currentPageIndex = spread.firstIndex;
-                  _currentPageNotifier.value = spread.firstIndex;
-                } else {
-                  _currentPageIndex = index;
-                  _currentPageNotifier.value = index;
-                }
-                _targetPageIndex = null;
-                _scheduleSaveProgress();
-                _scheduleSurroundingPrecache(_currentPageIndex);
-              },
-              itemBuilder: (context, index) {
-                final spread = spreads[index];
-                if (!spread.isDual) {
-                  final p = spread.firstIndex;
-                  return _ZoomablePageItem(
-                    key: ValueKey('zoom_page_${pages[p].url}'),
-                    onLongPress: _showReaderSettingsSheet,
-                    child: Center(
-                      child: _buildStandardPageImage(pages[p], pageIndex: p),
-                    ),
-                  );
-                } else {
-                  final p1 = spread.firstIndex;
-                  final p2 = spread.secondIndex!;
-                  // Kotatsu Redo Dual Page:
-                  // For RTL (Japanese Manga): right page is p1 (earlier), left page is p2 (later)
-                  // For LTR (Western/Korean): left page is p1 (earlier), right page is p2 (later)
-                  final leftIndex = isRtl ? p2 : p1;
-                  final rightIndex = isRtl ? p1 : p2;
-
-                  return _ZoomablePageItem(
-                    key: ValueKey('zoom_spread_${pages[leftIndex].url}_${pages[rightIndex].url}'),
-                    onLongPress: _showReaderSettingsSheet,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: _buildStandardPageImage(pages[leftIndex], pageIndex: leftIndex),
-                          ),
-                        ),
-                        Container(
-                          width: 1,
-                          color: Colors.black.withValues(alpha: 0.6),
-                        ),
-                        Expanded(
-                          child: Center(
-                            child: _buildStandardPageImage(pages[rightIndex], pageIndex: rightIndex),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-              },
-            ),
-          ),
-        ),
-
-        // Floating Feedback Prev Chapter (Kotatsu Redo)
-        Positioned(
-          top: MediaQuery.paddingOf(context).top + 16,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: _buildPullFeedbackPill(
-              progressNotifier: _pullTopNotifier,
-              hasTarget: _hasPreviousChapter,
-              readyText: 'Lepas untuk membuka bab sebelumnya',
-              emptyText: 'Tidak ada bab sebelumnya',
-              isTop: true,
-              customIcon: prevIcon,
-            ),
-          ),
-        ),
-
-        // Floating Feedback Next Chapter (Kotatsu Redo)
-        Positioned(
-          bottom: MediaQuery.paddingOf(context).bottom + 24,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: _buildPullFeedbackPill(
-              progressNotifier: _pullBottomNotifier,
-              hasTarget: _hasNextChapter,
-              readyText: 'Lepas untuk membuka bab selanjutnya',
-              emptyText: 'Tidak ada bab berikutnya',
-              isTop: false,
-              customIcon: nextIcon,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWebtoonEndTransition() {
-    final next = _nextChapter;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(top: 16),
-      padding: const EdgeInsets.symmetric(vertical: 42, horizontal: 24),
-      decoration: const BoxDecoration(
-        color: Color(0xFF16151A),
-        border: Border(top: BorderSide(color: Color(0xFF2C2A34), width: 1)),
+    return MangaPageView(
+      key: ValueKey('mpv_paged_${_currentChapter.slug}_${_readerMode.name}_$isDualActive'),
+      controller: _mangaPageViewController,
+      mode: MangaPageViewMode.paged,
+      direction: direction,
+      pageCount: spreads.length,
+      options: const MangaPageViewOptions(
+        mainAxisOverscroll: false,
+        crossAxisOverscroll: false,
+        spacing: 0,
+        padding: EdgeInsets.zero,
+        minZoomLevel: 1.0,
+        maxZoomLevel: 4.0,
+        edgeIndicatorContainerSize: 100.0,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF8AB4F8).withValues(alpha: 0.15),
-              shape: BoxShape.circle,
+      pageBuilder: (context, index) {
+        final spread = spreads[index];
+        if (!spread.isDual) {
+          final p = spread.firstIndex;
+          return RepaintBoundary(
+            key: ValueKey('paged_item_${pages[p].url}_$p'),
+            child: Center(
+              child: _buildStandardPageImage(pages[p], pageIndex: p),
             ),
-            child: const Icon(
-              Icons.check_circle_outline_rounded,
-              color: Color(0xFF8AB4F8),
-              size: 32,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Selesai: ${_currentChapter.title}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (next != null) ...[
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF201F26),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF2E2C38)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.menu_book_rounded, size: 16, color: Color(0xFF8AB4F8)),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      'Selanjutnya: ${next.title}',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF8AB4F8),
-                foregroundColor: const Color(0xFF16151A),
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              ),
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-              label: const Text(
-                'Buka Bab Berikutnya',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-              ),
-              onPressed: _goToNextChapter,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+          );
+        } else {
+          final p1 = spread.firstIndex;
+          final p2 = spread.secondIndex!;
+          // Kotatsu Redo Dual Page:
+          // For RTL (Japanese Manga): right page is p1 (earlier), left page is p2 (later)
+          // For LTR (Western/Korean): left page is p1 (earlier), right page is p2 (later)
+          final leftIndex = isRtl ? p2 : p1;
+          final rightIndex = isRtl ? p1 : p2;
+
+          return RepaintBoundary(
+            key: ValueKey('paged_spread_${pages[leftIndex].url}_${pages[rightIndex].url}_$index'),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.swipe_up_rounded, size: 16, color: Colors.white38),
-                const SizedBox(width: 6),
-                Text(
-                  _pullGestureEnabled
-                      ? 'Tarik ke atas untuk memuat bab selanjutnya'
-                      : 'Tekan tombol di atas untuk bab berikutnya',
-                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                Expanded(
+                  child: Center(
+                    child: _buildStandardPageImage(pages[leftIndex], pageIndex: leftIndex),
+                  ),
+                ),
+                Container(
+                  width: 1,
+                  color: Colors.black.withValues(alpha: 0.6),
+                ),
+                Expanded(
+                  child: Center(
+                    child: _buildStandardPageImage(pages[rightIndex], pageIndex: rightIndex),
+                  ),
                 ),
               ],
             ),
-          ] else ...[
-            const Text(
-              'Kamu telah membaca bab paling baru!',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: Color(0xFF363C48)),
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 11),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              ),
-              icon: const Icon(Icons.arrow_back_rounded, size: 18),
-              label: const Text('Kembali ke Detail', style: TextStyle(fontSize: 13)),
-              onPressed: _exitReader,
-            ),
-          ],
-        ],
-      ),
+          );
+        }
+      },
+      onPageChange: (index) {
+        if (!mounted) return;
+        if (isDualActive && !isVertical) {
+          final spread = spreads[index.clamp(0, spreads.length - 1)];
+          _currentPageIndex = spread.firstIndex;
+          _currentPageNotifier.value = spread.firstIndex;
+        } else {
+          _currentPageIndex = index;
+          _currentPageNotifier.value = index;
+        }
+        _targetPageIndex = null;
+        _scheduleSaveProgress();
+        _scheduleSurroundingPrecache(_currentPageIndex);
+      },
+      startEdgeDragIndicatorBuilder: _pullGestureEnabled && _hasPreviousChapter
+          ? (ctx, info) => _buildWebtoonEdgeToast(
+                info: info,
+                readyText: 'Lepas untuk membuka bab sebelumnya',
+                isTop: true,
+              )
+          : null,
+      endEdgeDragIndicatorBuilder: _pullGestureEnabled && _hasNextChapter
+          ? (ctx, info) => _buildWebtoonEdgeToast(
+                info: info,
+                readyText: 'Lepas untuk membuka bab selanjutnya',
+                isTop: false,
+              )
+          : null,
+      onStartEdgeDrag: _pullGestureEnabled && _hasPreviousChapter
+          ? () => _goToPreviousChapter(startAtEnd: true)
+          : null,
+      onEndEdgeDrag: _pullGestureEnabled && _hasNextChapter
+          ? _goToNextChapter
+          : null,
     );
   }
 
@@ -405,10 +263,26 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
   }) {
     if (!_pullGestureEnabled) return const SizedBox.shrink();
     final progress = info.isTriggered ? 1.0 : info.progress.clamp(0.0, 0.99);
+    final edge = info.edge;
+    final Alignment alignment = switch (edge) {
+      MangaPageViewEdge.top => Alignment.bottomCenter,
+      MangaPageViewEdge.bottom => Alignment.topCenter,
+      MangaPageViewEdge.left => Alignment.centerRight,
+      MangaPageViewEdge.right => Alignment.centerLeft,
+    };
+    final IconData edgeIcon = switch (edge) {
+      MangaPageViewEdge.top => Icons.arrow_upward_rounded,
+      MangaPageViewEdge.bottom => Icons.arrow_downward_rounded,
+      MangaPageViewEdge.left => Icons.arrow_back_rounded,
+      MangaPageViewEdge.right => Icons.arrow_forward_rounded,
+    };
+
     return Align(
-      alignment: isTop ? Alignment.bottomCenter : Alignment.topCenter,
+      alignment: alignment,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: edge.isHorizontal
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 16)
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: _buildPullToastContent(
           progress: progress,
           isReady: info.isTriggered,
@@ -416,37 +290,10 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
           readyText: readyText,
           emptyText: '',
           isTop: isTop,
+          isHorizontalEdge: edge.isHorizontal,
+          customIcon: edgeIcon,
         ),
       ),
-    );
-  }
-
-  Widget _buildPullFeedbackPill({
-    required ValueNotifier<double> progressNotifier,
-    required bool hasTarget,
-    required String readyText,
-    required String emptyText,
-    required bool isTop,
-    IconData? customIcon,
-  }) {
-    if (!_pullGestureEnabled) return const SizedBox.shrink();
-
-    return ValueListenableBuilder<double>(
-      valueListenable: progressNotifier,
-      builder: (context, progress, child) {
-        final clamped = progress.clamp(0.0, 1.2);
-        if (clamped <= 0.0) return const SizedBox.shrink();
-
-        return _buildPullToastContent(
-          progress: clamped,
-          isReady: clamped >= 1.0,
-          hasTarget: hasTarget,
-          readyText: readyText,
-          emptyText: emptyText,
-          isTop: isTop,
-          customIcon: customIcon,
-        );
-      },
     );
   }
 
@@ -457,6 +304,7 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
     required String readyText,
     required String emptyText,
     required bool isTop,
+    bool isHorizontalEdge = false,
     IconData? customIcon,
   }) {
     final clamped = progress.clamp(0.0, 1.0);
@@ -484,10 +332,13 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
           opacity: alpha,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            constraints: isHorizontalEdge ? const BoxConstraints(maxWidth: 88) : null,
+            padding: isHorizontalEdge
+                ? const EdgeInsets.symmetric(horizontal: 8, vertical: 10)
+                : const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             decoration: BoxDecoration(
               color: const Color(0xCC1E1D24),
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(isHorizontalEdge ? 18 : 24),
               border: Border.all(
                 color: isReady && hasTarget
                     ? primaryAccent
@@ -502,29 +353,53 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
                 ),
               ],
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: isReady && hasTarget ? primaryAccent : Colors.white70,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    displayText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isReady && hasTarget ? primaryAccent : Colors.white,
-                      fontSize: 13,
-                      fontWeight: isReady && hasTarget ? FontWeight.w600 : FontWeight.w500,
-                    ),
+            child: isHorizontalEdge
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: isReady && hasTarget ? primaryAccent : Colors.white70,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        displayText,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: isReady && hasTarget ? primaryAccent : Colors.white,
+                          fontSize: 11.5,
+                          height: 1.2,
+                          fontWeight: isReady && hasTarget ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: isReady && hasTarget ? primaryAccent : Colors.white70,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          displayText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isReady && hasTarget ? primaryAccent : Colors.white,
+                            fontSize: 13,
+                            fontWeight: isReady && hasTarget ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -818,7 +693,10 @@ extension ReaderUiBuilders on _MangaReaderScreenState {
           }
           _update(() => _readerMode = mode);
           setSheetState(() {});
-          LocalStorage.setReaderMode(_serializeReaderMode(mode));
+          LocalStorage.setReaderMode(
+            _serializeReaderMode(mode),
+            source: widget.source,
+          );
           if (_autoScrollEnabled) _startAutoScroll();
           // Jump back to same page after mode change rebuild
           WidgetsBinding.instance.addPostFrameCallback((_) {

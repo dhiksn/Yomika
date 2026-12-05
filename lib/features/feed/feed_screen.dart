@@ -8,6 +8,7 @@ import '../details/manga_details_screen.dart';
 import '../settings/settings_screen.dart';
 import 'feed_provider.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
 import '../content_mode/content_mode_dialog.dart';
 import '../../core/services/network_service.dart';
 import '../../core/services/tracker_notification_service.dart';
@@ -121,7 +122,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
             // Body content
             Expanded(
-              child: ListenableBuilder(
+              child: VisibleListenableBuilder(
                 listenable: Listenable.merge([
                   LocalStorage.listenContentMode(),
                   LocalStorage.listenFeed(),

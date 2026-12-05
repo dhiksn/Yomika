@@ -2289,7 +2289,76 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
             if (coverUrl != null && coverUrl.trim().isNotEmpty)
               AnimatedBuilder(
                 animation: _scrollController,
-                builder: (context, _) {
+                child: SizedBox(
+                  height: 450,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Soft blurred poster cover image (stops at 375px, blending cleanly at card bottom)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 375,
+                        child: Opacity(
+                          opacity: 0.38,
+                          child: RepaintBoundary(
+                            child: ImageFiltered(
+                              imageFilter: ImageFilter.blur(
+                                sigmaX: 8,
+                                sigmaY: 8,
+                              ),
+                              child: Transform.scale(
+                                scale: 1.10,
+                                child: CachedCover(
+                                  imageUrl: coverUrl,
+                                  source: widget.source,
+                                  slug: widget.slug,
+                                  memCacheWidth: 240,
+                                  fit: BoxFit.cover,
+                                  errorWidget: (context, url, error) =>
+                                      const SizedBox.shrink(),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ), // Multi-stop gradient overlay: reaches solid background at 0.84, then fades to 0 alpha
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              theme.scaffoldBackgroundColor,
+                              theme.scaffoldBackgroundColor.withValues(
+                                alpha: 0.3,
+                              ),
+                              Colors.transparent,
+                              theme.scaffoldBackgroundColor.withValues(
+                                alpha: 0.65,
+                              ),
+                              theme.scaffoldBackgroundColor,
+                              theme.scaffoldBackgroundColor.withValues(
+                                alpha: 0.0,
+                              ),
+                            ],
+                            stops: const [
+                              0.0,
+                              0.10,
+                              0.38,
+                              0.70,
+                              0.84,
+                              1.0,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                builder: (context, heroChild) {
                   final scrollY = _scrollController.hasClients
                       ? _scrollController.offset
                       : 0.0;
@@ -2299,74 +2368,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                     opacity: fade,
                     child: Transform.translate(
                       offset: Offset(0, -scrollY),
-                      child: SizedBox(
-                        height: 450,
-                        width: double.infinity,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // Soft blurred poster cover image (stops at 375px, blending cleanly at card bottom)
-                            Positioned(
-                              top: 0,
-                              left: 0,
-                              right: 0,
-                              height: 375,
-                              child: Opacity(
-                                opacity: 0.38,
-                                child: RepaintBoundary(
-                                  child: ImageFiltered(
-                                    imageFilter: ImageFilter.blur(
-                                      sigmaX: 8,
-                                      sigmaY: 8,
-                                    ),
-                                    child: Transform.scale(
-                                      scale: 1.10,
-                                      child: CachedCover(
-                                        imageUrl: coverUrl,
-                                        source: widget.source,
-                                        slug: widget.slug,
-                                        fit: BoxFit.cover,
-                                        errorWidget: (context, url, error) =>
-                                            const SizedBox.shrink(),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ), // Multi-stop gradient overlay: reaches solid background at 0.84, then fades to 0 alpha
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    theme.scaffoldBackgroundColor,
-                                    theme.scaffoldBackgroundColor.withValues(
-                                      alpha: 0.3,
-                                    ),
-                                    Colors.transparent,
-                                    theme.scaffoldBackgroundColor.withValues(
-                                      alpha: 0.65,
-                                    ),
-                                    theme.scaffoldBackgroundColor,
-                                    theme.scaffoldBackgroundColor.withValues(
-                                      alpha: 0.0,
-                                    ),
-                                  ],
-                                  stops: const [
-                                    0.0,
-                                    0.10,
-                                    0.38,
-                                    0.70,
-                                    0.84,
-                                    1.0,
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: heroChild,
                     ),
                   );
                 },

@@ -9,43 +9,6 @@ class ReaderSettingsScreen extends StatefulWidget {
 }
 
 class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
-  void _showReaderModeDialog() {
-    final currentMode = LocalStorage.getReaderMode();
-    final modeOptions = [
-      {'label': 'Webtoon (Continuous Vertical)', 'value': 'webtoon', 'desc': 'Bergulir mulus ke bawah, ideal untuk Manhwa/Webtoon'},
-      {'label': 'RTL Manga (Kanan ke Kiri)', 'value': 'paged_rtl', 'desc': 'Mode tradisional komik Jepang per halaman'},
-      {'label': 'LTR (Kiri ke Kanan)', 'value': 'paged_ltr', 'desc': 'Mode membaca barat/manhua per halaman'},
-      {'label': 'Vertikal Paged', 'value': 'vertical', 'desc': 'Satu halaman per slide dari atas ke bawah'},
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Mode Membaca Standar', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: modeOptions.map((opt) {
-          final isSelected = currentMode == opt['value'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(opt['label']!, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setReaderMode(opt['value']!);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
-    );
-  }
-
   void _showOrientationDialog() {
     final current = LocalStorage.getReaderOrientation();
     final options = [
@@ -187,7 +150,6 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final currentMode = LocalStorage.getReaderMode();
     final currentOrientation = LocalStorage.getReaderOrientation();
     final isKeepScreenOn = LocalStorage.isKeepScreenOn();
     final currentCdn = LocalStorage.getReaderCdn();
@@ -234,36 +196,6 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
               await LocalStorage.setKeepScreenOn(val);
               setState(() {});
             },
-          ),
-
-          const Divider(height: 24),
-
-          // Format Pembaca
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Mode & Tata Letak',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.chrome_reader_mode_outlined),
-            title: const Text('Mode Membaca Standar'),
-            subtitle: Text(
-              currentMode == 'webtoon'
-                  ? 'Webtoon (Vertikal Mulus)'
-                  : currentMode == 'paged_rtl'
-                      ? 'RTL (Manga Kanan-Kiri)'
-                      : currentMode == 'paged_ltr'
-                          ? 'LTR (Kiri-Kanan)'
-                          : 'Vertikal Paged',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showReaderModeDialog,
           ),
 
           const Divider(height: 24),

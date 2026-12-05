@@ -38,6 +38,7 @@ class LocalStorage {
   static final Map<String, bool> _isFavoriteCache = {};
   static final Map<String, Map<String, dynamic>?> _favoriteEntryCache = {};
   static final Map<String, String?> _customCoverCache = {};
+  static final Map<String, String?> _savedCoverPathCache = {};
 
   static void invalidateUnreadCountsCache() {
     _unreadNewChaptersCountCache.clear();
@@ -900,12 +901,31 @@ class LocalStorage {
     await _settingsBox.put(_keyThemeMode, mode);
   }
 
-  static String getReaderMode() {
-    return _settingsBox.get(_keyReaderMode, defaultValue: 'webtoon') as String;
+  static String _readerModeKey({String? source}) {
+    final normSource = (source ?? '')
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
+    if (normSource.isEmpty) return _keyReaderMode;
+    return '${_keyReaderMode}_$normSource';
   }
 
-  static Future<void> setReaderMode(String mode) async {
-    await _settingsBox.put(_keyReaderMode, mode);
+  /// Gets the preferred reading mode for [source] from SharedPreferences.
+  /// Defaults to `'webtoon'` when neither the source key nor fallback key is set.
+  static String getReaderMode({String? source}) {
+    final key = _readerModeKey(source: source);
+    if (key != _keyReaderMode) {
+      return _prefs.getString(key) ??
+          _prefs.getString(_keyReaderMode) ??
+          'webtoon';
+    }
+    return _prefs.getString(_keyReaderMode) ?? 'webtoon';
+  }
+
+  /// Persists the preferred reading mode for [source] in SharedPreferences.
+  static Future<void> setReaderMode(String mode, {String? source}) async {
+    final key = _readerModeKey(source: source);
+    await _prefs.setString(key, mode);
   }
 
   static String getReaderCdn() {
@@ -2538,8 +2558,10 @@ class LocalStorage {
           // Bab terakhir telah dicapai (remaining <= 0)
           final page = (item['page'] as num?)?.toInt() ?? 1;
           final totalPages = (item['totalPages'] as num?)?.toInt() ?? 1;
-          if (p >= 0.979 || (totalPages > 0 && page >= totalPages)) {
+          if (p >= 0.999 || (totalPages > 1 && page >= totalPages)) {
             p = 1.0;
+          } else {
+            p = p.clamp(0.0, 0.99);
           }
         }
       }
@@ -2842,6 +2864,7 @@ class LocalStorage {
 
   // --- Active Reader Session (State Restoration persis seperti Kotatsu) ---
   static const _keyActiveReaderSession = 'active_reader_session';
+  static const Duration activeReaderSessionMaxAge = Duration(hours: 2);
 
   static Map<String, dynamic>? getActiveReaderSession() {
     final raw = _settingsBox.get(_keyActiveReaderSession);
@@ -2849,6 +2872,19 @@ class LocalStorage {
       return Map<String, dynamic>.from(raw);
     }
     return null;
+  }
+
+  /// Returns true when an unexpired, restorable reader session is active.
+  static bool hasActiveReaderSession() {
+    final session = getActiveReaderSession();
+    if (session == null || session['isOpen'] != true) return false;
+    final ts = session['timestamp'] as int? ?? 0;
+    final age = DateTime.now().millisecondsSinceEpoch - ts;
+    if (age > activeReaderSessionMaxAge.inMilliseconds) return false;
+    final source = session['source'] as String?;
+    final mangaSlug = session['mangaSlug'] as String?;
+    final chRaw = session['chapter'];
+    return source != null && mangaSlug != null && chRaw is Map;
   }
 
   static Future<void> saveActiveReaderSession(Map<String, dynamic> session) async {
@@ -3134,6 +3170,8 @@ class LocalStorage {
     final toDeleteKeys = <dynamic>[];
 
     for (var key in _feedBox.keys) {
+      final keyStr = key.toString();
+      if (keyStr.contains('track_')) continue;
       final raw = _feedBox.get(key);
       if (!_isFeedItem(key, raw)) continue;
       try {
@@ -3305,6 +3343,8 @@ class LocalStorage {
   static Future<void> markAllFeedItemsAsRead({String? modeId}) async {
     final targetMode = modeId ?? getActiveContentModeId();
     for (var key in _feedBox.keys) {
+      final keyStr = key.toString();
+      if (keyStr.contains('track_')) continue;
       final raw = _feedBox.get(key);
       if (!_isFeedItem(key, raw)) continue;
       if (raw is Map && raw['isNew'] == true) {
@@ -3540,6 +3580,8 @@ class LocalStorage {
     final countedSlugs = <String>{};
 
     for (var key in _feedBox.keys) {
+      final keyStr = key.toString();
+      if (keyStr.contains('track_')) continue;
       final raw = _feedBox.get(key);
       if (!_isFeedItem(key, raw)) continue;
       if (raw is Map) {
@@ -3703,6 +3745,8 @@ class LocalStorage {
     final targetMode = modeId ?? getActiveContentModeId();
     int count = 0;
     for (var key in _feedBox.keys) {
+      final keyStr = key.toString();
+      if (keyStr.contains('track_')) continue;
       final raw = _feedBox.get(key);
       if (!_isFeedItem(key, raw)) continue;
       if (raw is Map && raw['isNew'] == true) {
@@ -3727,6 +3771,8 @@ class LocalStorage {
     final targetMode = modeId ?? getActiveContentModeId();
     int count = 0;
     for (var key in _feedBox.keys) {
+      final keyStr = key.toString();
+      if (keyStr.contains('track_')) continue;
       final raw = _feedBox.get(key);
       if (!_isFeedItem(key, raw)) continue;
       if (raw is Map && raw['isNew'] == true) {
@@ -4129,25 +4175,33 @@ class LocalStorage {
 
   static String? getSavedCoverPath(String slug, {String? source}) {
     if (slug.isEmpty) return null;
+    final cacheKey = '${source ?? ''}::$slug';
+    if (_savedCoverPathCache.containsKey(cacheKey)) {
+      return _savedCoverPathCache[cacheKey];
+    }
+    String? foundPath;
     final baseName = _cleanCoverFileName(slug, source: source);
-    final extensions = ['.jpg', '.webp', '.png', '.jpeg'];
+    const extensions = ['.jpg', '.webp', '.png', '.jpeg'];
     for (final ext in extensions) {
       final file = File('${_cachedCoversDir.path}/$baseName$ext');
       if (file.existsSync() && file.lengthSync() > 100) {
-        return file.path;
+        foundPath = file.path;
+        break;
       }
     }
     // Also try without source if source was provided
-    if (source != null && source.isNotEmpty) {
+    if (foundPath == null && source != null && source.isNotEmpty) {
       final slugOnly = _cleanCoverFileName(slug);
       for (final ext in extensions) {
         final file = File('${_cachedCoversDir.path}/$slugOnly$ext');
         if (file.existsSync() && file.lengthSync() > 100) {
-          return file.path;
+          foundPath = file.path;
+          break;
         }
       }
     }
-    return null;
+    _savedCoverPathCache[cacheKey] = foundPath;
+    return foundPath;
   }
 
   static bool hasSavedCover(String slug, {String? source}) =>
@@ -4164,7 +4218,9 @@ class LocalStorage {
       final baseName = _cleanCoverFileName(slug, source: source);
       final safeExt = ext.startsWith('.') ? ext : '.$ext';
       final targetFile = File('${_cachedCoversDir.path}/$baseName$safeExt');
-      await targetFile.writeAsBytes(bytes, flush: true);
+      await targetFile.writeAsBytes(bytes);
+      _savedCoverPathCache.removeWhere((k, _) => k.endsWith('::$slug'));
+      _savedCoverPathCache['${source ?? ''}::$slug'] = targetFile.path;
       return targetFile;
     } catch (e) {
       debugPrint('[LocalStorage] Error saving persistent cover: $e');

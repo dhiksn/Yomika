@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/models/chapter.dart';
@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
 import '../details/manga_details_screen.dart';
 import '../reader/manga_reader_screen.dart';
 import '../settings/settings_screen.dart';
@@ -352,7 +353,7 @@ class HistoryScreenState extends State<HistoryScreen> {
       );
 
       final String label;
-      if (pct >= 0.99) {
+      if (pct >= 0.999) {
         label = 'Selesai';
       } else if (pct > 0.01) {
         label = 'Dibaca';
@@ -697,7 +698,7 @@ class HistoryScreenState extends State<HistoryScreen> {
           _exitSelectionMode();
         }
       },
-      child: ListenableBuilder(
+      child: VisibleListenableBuilder(
         listenable: Listenable.merge([
           LocalStorage.listenHistory(),
           LocalStorage.listenFavorites(),

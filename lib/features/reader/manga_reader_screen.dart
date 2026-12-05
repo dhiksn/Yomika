@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -104,8 +103,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   bool _showControls = true;
   int _currentPageIndex = 0; // 0-indexed
   final ValueNotifier<int> _currentPageNotifier = ValueNotifier<int>(0);
-  final TransformationController _webtoonTransformController = TransformationController();
-  final ValueNotifier<bool> _isWebtoonZoomedNotifier = ValueNotifier<bool>(false);
 
   Timer? _statusBarAutoHideTimer;
 
@@ -127,17 +124,14 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     });
   }
 
-  // Per-page item heights — tidak dipakai di webtoon (MangaPageView handle sendiri)
-  // Dipertahankan sebagai field kosong agar kode paged mode yang masih referensikannya tidak error.
-  final Map<int, double> _pageHeights = {};
-
-  // Controller untuk MangaPageView (webtoon mode)
+  // Controller untuk MangaPageView (webtoon & paged mode)
   final MangaPageViewController _mangaPageViewController = MangaPageViewController();
 
   /// Track which pages failed to load so they can be reloaded automatically when internet reconnects.
   final Set<int> _failedPageIndices = {};
   /// Per-page retry counter to force fresh widget state when retrying.
   final Map<int, int> _pageRetryCounters = {};
+  final ValueNotifier<int> _retryTriggerNotifier = ValueNotifier<int>(0);
   int _globalRetryCounter = 0;
 
   /// Keys for the viewport and page items, so save/resume can anchor on the
@@ -155,9 +149,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   double? _lastWebtoonPageRatio;
   int _webtoonRawPageIndex = 0;
   bool _savedOnExit = false;
-
-  late final PageController _pageController;
-  final ScrollController _scrollController = ScrollController();
 
   // Battery & Clock HUD
   Timer? _clockTimer;
@@ -190,11 +181,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
 
   // Slider drag & jump state
   bool _isSliderDragging = false;
-  int? _webtoonJumpTargetIndex;
-  Timer? _webtoonJumpTimer;
-  Timer? _webtoonJumpFollowTimer;
-  bool _jumpAnchorScheduled = false;
-  int _jumpStableFrames = 0;
 
   // Precise resume (webtoon)
   bool _resumePending = false;
@@ -216,45 +202,17 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   String? _lastSyncedReadKey;
   List<Map<String, dynamic>>? _cachedChaptersJson;
   int _resumeFrameTries = 0;
-  bool _isChangingChapter = false;
   bool _targetInitialPageAtEnd = false;
   bool _isExiting = false;
-  double _lastKnownScrollOffset = 0.0;
-  bool _isAtEndKnown = false;
   bool _resumeToEnd = false;
-
-  // Kotatsu Redo: directional cacheExtent ΓÇö only pre-layout in the scroll direction
-  double _webtoonScrollDirection = 1.0; // +1 = down, -1 = up
-
-  // Throttle flag: skip _onWebtoonScroll jika handler sebelumnya belum selesai.
-  // Tidak dipakai lagi sejak scroll handler sudah O(log n) tanpa throttle.
-  // Dibiarkan untuk kompatibilitas ΓÇö akan dihapus di refactor berikutnya.
-
-  // Cached cumulative page-height array: sekarang didelegasikan ke _pageMetrics
-  // via getter/setter _cumulativeHeights di atas.
 
   // Lebar layout terakhir yang digunakan untuk pengukuran halaman.
   // Dipakai untuk mendeteksi perubahan orientasi/ukuran layar di didChangeMetrics.
   double _lastLayoutWidth = 0.0;
 
-  // Set halaman yang sudah pernah di-repin (placeholder ΓåÆ gambar asli settle).
-  // Halaman yang sudah di-repin tidak akan diproses repinPage lagi sehingga
-  // scroll ke atas tidak terkena koreksi yang melawan arah scroll.
-  final Set<int> _repinnedPages = {};
-
-  // Kotatsu-style Pull-to-Chapter Gestures
-  static const double _pullThreshold = 85.0;
-  final ValueNotifier<double> _pullTopNotifier = ValueNotifier<double>(0.0);
-  final ValueNotifier<double> _pullBottomNotifier = ValueNotifier<double>(0.0);
-  bool _isUserDragging = false;
-  bool _isHapticTriggeredTop = false;
-  bool _isHapticTriggeredBottom = false;
-  double _accumulatedOverscrollTop = 0.0;
-  double _accumulatedOverscrollBottom = 0.0;
   bool _pullGestureEnabled = true;
 
   // Smooth Tap Navigation Chaining (Kotatsu-Redo)
-  double? _targetScrollOffset;
   int? _targetPageIndex;
 
   // Kotatsu-style Chapter Announcement Toast (ReaderToastView)
@@ -289,9 +247,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     if (_chapters.length <= 1) {
       _fetchFullChapterList();
     }
-    _pageController = PageController();
 
-    final savedMode = LocalStorage.getReaderMode();
+    final savedMode = LocalStorage.getReaderMode(source: widget.source);
     _readerMode = _parseReaderMode(savedMode);
     _activeCdn = LocalStorage.getReaderCdn();
     _activeServer = LocalStorage.getShinigamiServer();
@@ -373,8 +330,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     NetworkService.isConnectedNotifier.addListener(_onConnectivityChanged);
     _targetInitialPageAtEnd = widget.startAtEnd;
     _loadChapterPages(isInitial: true);
-    _scrollController.addListener(_onWebtoonScroll);
-    _webtoonTransformController.addListener(_onWebtoonTransformChanged);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _lastLayoutWidth = MediaQuery.sizeOf(context).width;
@@ -382,14 +337,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
 
     // Auto-hide controls setelah 3 detik saat masuk ke manga reader
     _scheduleAutoHideControls(duration: const Duration(seconds: 3));
-  }
-
-  void _onWebtoonTransformChanged() {
-    final scale = _webtoonTransformController.value.getMaxScaleOnAxis();
-    final isZoomed = scale > 1.02;
-    if (_isWebtoonZoomedNotifier.value != isZoomed) {
-      _isWebtoonZoomedNotifier.value = isZoomed;
-    }
   }
 
   Future<void> _exitReader() async {
@@ -432,36 +379,17 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
         } catch (_) {}
       }
 
-      // Saat orientasi layar berubah, semua ukuran halaman yang tersimpan
-      // sudah tidak valid karena layout width berubah. Reset agar
-      // WebtoonPageFrame mengukur ulang dengan constraint yang baru, dan
-      // _cumulativeHeights dibangun dari data segar.
-      //
-      // Gunakan LayoutWidth sebagai sinyal perubahan: jika lebar layar berubah
-      // signifikan (> 10px), anggap rotasi dan bersihkan metrics.
+      // Sinkronkan lebar layout & posisi MangaPageView saat orientasi layar berganti antara Potret dan Lanskap
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final newWidth = MediaQuery.sizeOf(context).width;
         if ((_lastLayoutWidth - newWidth).abs() > 10) {
           _lastLayoutWidth = newWidth;
-          _repinnedPages.clear();
-        }
-      });
-
-      // Sinkronkan halaman PageView saat orientasi layar berganti antara Potret dan Lanskap
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_readerMode != ReaderMode.webtoon && _pageController.hasClients) {
-          if (_isDualPageActive) {
-            final spreads = _currentSpreads;
-            final targetSpread = _spreadIndexForPage(_currentPageIndex, spreads);
-            if (_pageController.hasClients && _pageController.page?.round() != targetSpread) {
-              _pageController.jumpToPage(targetSpread);
-            }
-          } else {
-            if (_pageController.hasClients && _pageController.page?.round() != _currentPageIndex) {
-              _pageController.jumpToPage(_currentPageIndex);
-            }
+          if (_readerMode != ReaderMode.webtoon && _chapterPages != null && !_isLoading) {
+            final target = _isDualPageActive
+                ? _spreadIndexForPage(_currentPageIndex, _currentSpreads)
+                : _currentPageIndex;
+            _mangaPageViewController.moveToPage(target);
           }
         }
       });
@@ -473,12 +401,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   // ignore: use_setstate_synchronously
   void _update(VoidCallback fn) => setState(fn);
 
-  // ─── Stubs: method yang dihapus bersama reader_scroll_mixin ────────────────
-  // Method berikut hanya dipanggil dari paged mode / kode lama yang dipertahankan.
-  // Untuk webtoon, MangaPageView menggantikan seluruh scroll engine.
-
-  void _onWebtoonScroll() {}
-  void _onPageHeightMeasured(int index, double height) {}
   void _onPageImageLoaded(int index) {
     _loadedPages.add(index);
     if (_resumeFollowAnchor && !_isExiting && (index <= _resumePageIndex + 2 || _resumeToEnd)) {
@@ -508,140 +430,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       _prefetchNextPages(index + 1);
       _precacheSurroundingPages(index);
     });
-  }
-  double _currentScrollOffset() => 0.0;
-  double _offsetForPage(int index) => 0.0;
-  bool _computeWebtoonIsAtEnd({double? scrollOffset}) => false;
-  void _handlePullRelease() {
-    final topProg = _pullTopNotifier.value;
-    final bottomProg = _pullBottomNotifier.value;
-
-    _resetPullState();
-
-    if (!_isLoading && !_isChangingChapter) {
-      if (topProg >= 1.0) {
-        if (_hasPreviousChapter) {
-          HapticFeedback.mediumImpact();
-          _isChangingChapter = true;
-          _goToPreviousChapter(startAtEnd: true);
-        }
-      } else if (bottomProg >= 1.0) {
-        if (_hasNextChapter) {
-          HapticFeedback.mediumImpact();
-          _isChangingChapter = true;
-          _goToNextChapter();
-        }
-      }
-    }
-  }
-
-  void _resetPullState() {
-    _accumulatedOverscrollTop = 0.0;
-    _accumulatedOverscrollBottom = 0.0;
-    _isHapticTriggeredTop = false;
-    _isHapticTriggeredBottom = false;
-    if (_pullTopNotifier.value != 0.0) _pullTopNotifier.value = 0.0;
-    if (_pullBottomNotifier.value != 0.0) _pullBottomNotifier.value = 0.0;
-  }
-
-  void _updatePullProgress({required bool isTop, required double amount}) {
-    final progress = (amount / _MangaReaderScreenState._pullThreshold).clamp(0.0, 1.2);
-    if (isTop) {
-      _pullTopNotifier.value = progress;
-      _pullBottomNotifier.value = 0.0;
-      _isHapticTriggeredBottom = false;
-      if (progress >= 1.0 && !_isHapticTriggeredTop) {
-        HapticFeedback.lightImpact();
-        _isHapticTriggeredTop = true;
-      } else if (progress < 1.0) {
-        _isHapticTriggeredTop = false;
-      }
-    } else {
-      _pullBottomNotifier.value = progress;
-      _pullTopNotifier.value = 0.0;
-      _isHapticTriggeredTop = false;
-      if (progress >= 1.0 && !_isHapticTriggeredBottom) {
-        HapticFeedback.lightImpact();
-        _isHapticTriggeredBottom = true;
-      } else if (progress < 1.0) {
-        _isHapticTriggeredBottom = false;
-      }
-    }
-  }
-
-  bool _handleWebtoonScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-
-    if (_isSliderDragging &&
-        notification is! ScrollEndNotification &&
-        notification is! UserScrollNotification) {
-      return false;
-    }
-
-    if (notification is ScrollStartNotification) {
-      if (_showControls && !_isSliderDragging && !_showAutoScrollPanel && !_applyingResume) {
-        _hideControls();
-      } else if (!_showControls) {
-        _hideStatusBarNow();
-      }
-      if (notification.dragDetails != null) {
-        _isUserDragging = true;
-        _isSliderDragging = false;
-        _targetScrollOffset = null;
-        _targetPageIndex = null;
-        _cancelWebtoonResume();
-      }
-    }
-
-    if (!_pullGestureEnabled || _isWebtoonZoomedNotifier.value) return false;
-
-    if (notification is ScrollUpdateNotification) {
-      final pixels = notification.metrics.pixels;
-      final maxExtent = notification.metrics.maxScrollExtent;
-      _lastKnownScrollOffset = pixels;
-
-      if (_isUserDragging && !_isLoading && !_isChangingChapter) {
-        if (pixels < 0) {
-          _updatePullProgress(isTop: true, amount: -pixels);
-        } else if (maxExtent > 0 && pixels > maxExtent) {
-          _updatePullProgress(isTop: false, amount: pixels - maxExtent);
-        } else if (pixels > 0 && maxExtent > 0 && pixels < maxExtent) {
-          _resetPullState();
-        }
-      }
-    } else if (notification is OverscrollNotification) {
-      if (_isUserDragging &&
-          notification.dragDetails != null &&
-          !_isLoading &&
-          !_isChangingChapter) {
-        if (notification.overscroll < 0) {
-          final delta = -notification.overscroll;
-          if (_accumulatedOverscrollBottom > 0) {
-            _accumulatedOverscrollBottom =
-                (_accumulatedOverscrollBottom - delta).clamp(0.0, double.infinity);
-            _updatePullProgress(isTop: false, amount: _accumulatedOverscrollBottom);
-          } else {
-            _accumulatedOverscrollTop += delta;
-            _updatePullProgress(isTop: true, amount: _accumulatedOverscrollTop);
-          }
-        } else if (notification.overscroll > 0) {
-          final delta = notification.overscroll;
-          if (_accumulatedOverscrollTop > 0) {
-            _accumulatedOverscrollTop =
-                (_accumulatedOverscrollTop - delta).clamp(0.0, double.infinity);
-            _updatePullProgress(isTop: true, amount: _accumulatedOverscrollTop);
-          } else {
-            _accumulatedOverscrollBottom += delta;
-            _updatePullProgress(isTop: false, amount: _accumulatedOverscrollBottom);
-          }
-        }
-      }
-    } else if (notification is ScrollEndNotification) {
-      if (!_isUserDragging && !_isSliderDragging) {
-        _handlePullRelease();
-      }
-    }
-    return false;
   }
 
   String? _resolvedPageUrl(MangaPage page) {
@@ -767,20 +555,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   }
   void _tryApplyPagedResume() {
     if (!_resumePending || !mounted) return;
-    if (_pageController.hasClients) {
-      if (_isDualPageActive) {
-        final spreads = _currentSpreads;
-        final spreadIdx = _spreadIndexForPage(_resumePageIndex, spreads);
-        _pageController.jumpToPage(spreadIdx);
-      } else {
-        _pageController.jumpToPage(_resumePageIndex);
-      }
-      _resumePending = false;
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _tryApplyPagedResume();
-      });
-    }
+    final targetItem = _isDualPageActive
+        ? _spreadIndexForPage(_resumePageIndex, _currentSpreads)
+        : _resumePageIndex;
+    _mangaPageViewController.moveToPage(targetItem);
+    _resumePending = false;
   }
   double? _computeResumeRatio(int pageIndex) {
     final ratio = widget.initialPageOffsetRatio;
@@ -797,8 +576,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _currentTimeNotifier.dispose();
     _batteryLevelNotifier.dispose();
     _controlsAutoHideTimer?.cancel();
-    _webtoonJumpTimer?.cancel();
-    _webtoonJumpFollowTimer?.cancel();
     _toastHideTimer?.cancel();
     _toastAnimController?.dispose();
     _cancelWebtoonResume();
@@ -816,14 +593,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     LocalStorage.clearActiveReaderSession();
     _recordSessionStats();
     NetworkService.isConnectedNotifier.removeListener(_onConnectivityChanged);
-    _webtoonTransformController.removeListener(_onWebtoonTransformChanged);
-    _webtoonTransformController.dispose();
-    _isWebtoonZoomedNotifier.dispose();
-    _pullTopNotifier.dispose();
-    _pullBottomNotifier.dispose();
+    _retryTriggerNotifier.dispose();
     _currentPageNotifier.dispose();
-    _pageController.dispose();
-    _scrollController.dispose();
     // Kembalikan orientasi layar ke Potret standar aplikasi
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
@@ -884,8 +655,12 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
             // Reader content
             GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onTapUp: _handleReaderTap,
-              onLongPress: _showReaderSettingsSheet,
+              onTapUp: (!_isLoading && _error == null && _chapterPages != null)
+                  ? _handleReaderTap
+                  : null,
+              onLongPress: (!_isLoading && _error == null && _chapterPages != null)
+                  ? _showReaderSettingsSheet
+                  : null,
               child: RepaintBoundary(
                 child: _buildReaderBody(),
               ),
@@ -1274,10 +1049,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
                                       _resumePending = false;
                                       _applyingResume = false;
                                       _resumeToEnd = false;
-                                      _webtoonJumpTargetIndex = null;
-                                      _webtoonJumpTimer?.cancel();
-                                      _webtoonJumpFollowTimer?.cancel();
-                                      _isAtEndKnown = false;
                                       setState(() => _isSliderDragging = true);
                                     },
                                     onChanged: isSinglePage ? (_) {} : (val) {
@@ -1491,68 +1262,6 @@ class _WebtoonWindowPageState extends State<_WebtoonWindowPage> {
             child: widget.builder(context),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Kotatsu-style smooth zoomable page item:
-/// Uses InteractiveViewer for hardware-accelerated pinch-to-zoom (up to 4.0x).
-/// When unzoomed (scale <= 1.05), pan is disabled so PageView swiping receives
-/// gestures with zero lag and 120fps tracking.
-/// Double-tap recognizer is omitted so tap navigation operates with 0ms arena latency.
-class _ZoomablePageItem extends StatefulWidget {
-  final Widget child;
-  final VoidCallback? onLongPress;
-
-  const _ZoomablePageItem({
-    super.key,
-    required this.child,
-    this.onLongPress,
-  });
-
-  @override
-  State<_ZoomablePageItem> createState() => _ZoomablePageItemState();
-}
-
-class _ZoomablePageItemState extends State<_ZoomablePageItem> {
-  late final TransformationController _transformationController;
-  bool _isZoomed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _transformationController = TransformationController();
-    _transformationController.addListener(_onTransformationChanged);
-  }
-
-  void _onTransformationChanged() {
-    final scale = _transformationController.value.getMaxScaleOnAxis();
-    final zoomed = scale > 1.05;
-    if (zoomed != _isZoomed) {
-      setState(() {
-        _isZoomed = zoomed;
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _transformationController.removeListener(_onTransformationChanged);
-    _transformationController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RepaintBoundary(
-      child: InteractiveViewer(
-        transformationController: _transformationController,
-        minScale: 1.0,
-        maxScale: 4.0,
-        panEnabled: _isZoomed,
-        scaleEnabled: true,
-        child: RepaintBoundary(child: widget.child),
       ),
     );
   }

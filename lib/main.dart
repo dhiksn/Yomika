@@ -11,6 +11,7 @@ import 'core/network/app_http_overrides.dart';
 import 'core/network/parser_channel.dart';
 import 'features/security/security_service.dart';
 import 'features/security/app_lock_screen.dart';
+import 'features/main/main_screen.dart';
 import 'features/splash/splash_screen.dart';
 
 const String trackerPeriodicTaskKey = "org.dhiksn.yomika.tracker_periodic_task";
@@ -84,11 +85,17 @@ class YomikaApp extends ConsumerStatefulWidget {
 }
 
 class _YomikaAppState extends ConsumerState<YomikaApp> with WidgetsBindingObserver {
+  late final Widget _initialHome;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SecurityService.init();
+    _initialHome = (!LocalStorage.isFirstLaunch() &&
+            LocalStorage.hasActiveReaderSession())
+        ? const MainScreen()
+        : const SplashScreen();
   }
 
   @override
@@ -151,7 +158,7 @@ class _YomikaAppState extends ConsumerState<YomikaApp> with WidgetsBindingObserv
           },
         );
       },
-      home: const SplashScreen(),
+      home: _initialHome,
     );
   }
 }

@@ -13,6 +13,7 @@ import '../details/manga_details_screen.dart';
 import '../settings/settings_screen.dart';
 import 'manage_categories_screen.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
 import '../../shared/widgets/predictive_back_bottom_sheet.dart';
 import '../content_mode/content_mode_dialog.dart';
 import '../content_mode/transfer_manga_dialog.dart';
@@ -1695,7 +1696,7 @@ class FavoritesScreenState extends State<FavoritesScreen>
 
               // Kotatsu Category Tabs & Content
               Expanded(
-                child: ListenableBuilder(
+                child: VisibleListenableBuilder(
                   listenable: Listenable.merge([
                     LocalStorage.listenFavorites(),
                     LocalStorage.listenHistory(),
