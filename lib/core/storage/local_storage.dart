@@ -2287,13 +2287,19 @@ class LocalStorage {
     }
     for (final s in unreadSlugs) {
       final clean = s.trim();
-      if (clean.isNotEmpty) {
-        current.remove(clean);
-        final cleanTrimmed = clean.replaceAll(RegExp(r'^/+|/+$'), '');
-        if (cleanTrimmed.isNotEmpty) {
-          current.remove(cleanTrimmed);
-        }
-      }
+      if (clean.isEmpty) continue;
+
+      final cleanTrimmed = clean.replaceAll(
+        RegExp(r'^/+|/+$'),
+        '',
+      );
+
+      current.remove(clean);
+      current.remove(cleanTrimmed);
+
+      // Hapus hash agar status lama tidak membuat chapter tetap READ.
+      current.remove(SyncService.hashSlug(clean).toString());
+      current.remove(SyncService.hashSlug(cleanTrimmed).toString());
     }
     if (src != null && src.isNotEmpty) {
       await _historyBox.put('$m::read_${src}_$mangaSlug', current.toList());

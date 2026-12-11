@@ -78,6 +78,10 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
 
   // Webtoon page builder — MangaPageView sudah handle layout & scroll-nya
   Widget _buildWebtoonPageImage(MangaPage page, int index) {
+    final mediaW = MediaQuery.sizeOf(context).width;
+    // Estimasi tinggi placeholder = 3x lebar, mendekati rata-rata webtoon.
+    // Ini mengurangi layout shift saat gambar asli selesai dimuat.
+    final defaultPlaceholderH = mediaW > 0 ? mediaW * 3.0 : 1200.0;
     final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     return NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
@@ -85,6 +89,12 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
           _lastResumeObservedTop = null;
           _lastResumeAppliedDelta = null;
           _scheduleWebtoonResumeAnchor();
+        } else if (!_resumeFollowAnchor &&
+            !_applyingResume &&
+            !_isLoading &&
+            !_isSliderDragging &&
+            !_isExiting) {
+          _onWebtoonPageResized(index, defaultPlaceholderH);
         }
         return false;
       },
@@ -101,8 +111,12 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
                 index: index,
                 currentPageListenable: _currentPageNotifier,
                 shouldKeepMounted: () => _resumeFollowAnchor || _applyingResume,
-                windowRadius: 8,
-                builder: (_) => _buildPageImage(page, pageIndex: index),
+                windowRadius: 6,
+                builder: (_, knownHeight) => _buildPageImage(
+                  page,
+                  pageIndex: index,
+                  placeholderHeight: knownHeight ?? defaultPlaceholderH,
+                ),
               ),
             ),
           ),
@@ -111,7 +125,11 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     );
   }
 
-  Widget _buildPageImage(MangaPage page, {int? pageIndex}) {
+  Widget _buildPageImage(
+    MangaPage page, {
+    int? pageIndex,
+    double placeholderHeight = 700.0,
+  }) {
     // Gunakan proxyUrl sebagai URL utama, directUrl sebagai fallback
     // kalau proxyUrl dan semua retry-nya gagal.
     final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
@@ -133,6 +151,7 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
           pageIndex: pageIndex,
           retryCount: retry,
           fallbackUrl: fallbackUrl,
+          placeholderHeight: placeholderHeight,
         );
       },
     );
@@ -145,7 +164,13 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     );
   }
 
-  Widget _buildLegacyPageImage(MangaPage page, {int? pageIndex, int retryCount = 0, String? fallbackUrl}) {
+  Widget _buildLegacyPageImage(
+    MangaPage page, {
+    int? pageIndex,
+    int retryCount = 0,
+    String? fallbackUrl,
+    double placeholderHeight = 700.0,
+  }) {
     final primaryUrl = (page.url.trim().isNotEmpty) ? page.url : (page.directUrl ?? '');
     return CachedCover(
       key: ValueKey('cover_${primaryUrl}_$retryCount'),
@@ -167,7 +192,7 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
           imageProvider: imageProvider,
           fit: BoxFit.fitWidth,
           width: double.infinity,
-          placeholderHeight: 800.0,
+          placeholderHeight: placeholderHeight,
           onReady: pageIndex != null ? () {
             if (mounted) _onPageImageLoaded(pageIndex);
           } : null,
@@ -177,7 +202,11 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
         final percent = progress.progress != null
             ? (progress.progress! * 100).round()
             : null;
-        return _buildPageLoading(percent: percent, pageIndex: pageIndex);
+        return _buildPageLoading(
+          percent: percent,
+          pageIndex: pageIndex,
+          placeholderHeight: placeholderHeight,
+        );
       },
       errorWidget: (context, url, error) {
         if (pageIndex != null) {
@@ -193,10 +222,15 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     );
   }
 
-  Widget _buildPageLoading({int? percent, int? pageIndex}) {
-    const placeholderHeight = 800.0;
-    return SizedBox(
+  Widget _buildPageLoading({
+    int? percent,
+    int? pageIndex,
+    double placeholderHeight = 1200.0,
+  }) {
+    final pageLabel = pageIndex != null ? ' hal. ${pageIndex + 1}' : '';
+    return Container(
       height: placeholderHeight,
+      color: const Color(0xFF101010),
       child: Center(
         child: RepaintBoundary(
           child: Column(
@@ -213,7 +247,7 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
               ),
               const SizedBox(height: 10),
               Text(
-                percent != null ? '$percent%' : 'Memuat...',
+                percent != null ? 'Memuat$pageLabel... $percent%' : 'Memuat$pageLabel...',
                 style: const TextStyle(
                   color: Colors.white54,
                   fontSize: 13,

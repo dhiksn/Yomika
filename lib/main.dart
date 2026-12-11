@@ -40,11 +40,11 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 120 << 20; // 120 MB
   PaintingBinding.instance.imageCache.maximumSize = 60;
   await LocalStorage.init();
-  AppHttpOverrides.install();
-  unawaited(ParserChannel.setDohConfig(
+  await ParserChannel.setDohConfig(
     LocalStorage.getDohProvider(),
     customUrl: LocalStorage.getCustomDohUrl(),
-  ));
+  );
+  AppHttpOverrides.install();
   await TrackerNotificationService.initLocalNotifications();
   TrackerNotificationService.initNavigation(rootNavigatorKey);
 

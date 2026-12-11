@@ -74,12 +74,14 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   int _cachedReadChapterNumber = 0;
   double _cachedProgressPercent = 0.0;
   bool _feedUnreadLoaded = false;
+  bool _hasActiveFeedUnreadItem = false;
   final Set<String> _feedUnreadSlugs = {};
   final Set<String> _feedUnreadTitles = {};
   final Set<double> _feedUnreadNums = {};
   void _loadFeedUnreadChapters({bool force = false}) {
     if (_feedUnreadLoaded && !force) return;
     _feedUnreadLoaded = true;
+    _hasActiveFeedUnreadItem = false;
     _feedUnreadSlugs.clear();
     _feedUnreadTitles.clear();
     _feedUnreadNums.clear();
@@ -94,14 +96,6 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       widget.slug,
       source: widget.source,
     ).toSet();
-    final histNum =
-        (historyItem?['chapterNumber'] as num?)?.toDouble() ??
-        LocalStorage.extractChapterNum(
-          historyItem?['chapterTitle']?.toString() ?? '',
-        ) ??
-        LocalStorage.extractChapterNum(
-          historyItem?['chapterSlug']?.toString() ?? '',
-        );
     final histSlug = historyItem?['chapterSlug']?.toString().trim() ?? '';
     final cleanHistSlug = histSlug.replaceAll(RegExp(r'^/+|/+$'), '');
     for (final item in feedItems) {
@@ -117,6 +111,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
           normItemSource.isEmpty ||
           normItemSource == normWidgetSource;
       if (slugMatch && sourceMatch) {
+        _hasActiveFeedUnreadItem = true;
         final chaptersCount = item.newChapters.isNotEmpty
             ? item.newChapters.length
             : item.newChapterSlugs.length;
@@ -140,12 +135,13 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
               (t.isNotEmpty &&
                   (readSlugs.contains(t) ||
                       readSlugs.contains(SyncService.hashSlug(t).toString())));
-          final isHistoryRead =
-              (histSlug.isNotEmpty &&
-                  (s == histSlug ||
-                      cleanS == cleanHistSlug ||
-                      hashS == cleanHistSlug)) ||
-              (num != null && histNum != null && num <= histNum);
+          // Cocokkan hanya berdasarkan slug history (jangan pakai num <= histNum
+          // karena historyItem['chapterNumber'] adalah posisi 1-based dalam list,
+          // bukan nomor chapter asli).
+          final isHistoryRead = histSlug.isNotEmpty &&
+              (s == histSlug ||
+                  cleanS == cleanHistSlug ||
+                  hashS == cleanHistSlug);
           if (isExplicitlyRead || isHistoryRead) {
             // Bab ini sudah dibaca, jangan masukkan ke daftar unread feed!
             continue;
@@ -187,31 +183,18 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         readSlugs.contains(c.slug) ||
         readSlugs.contains(cleanSlug) ||
         readSlugs.contains(c.chapter) ||
-        readSlugs.contains(hashSlug) ||
-        readSlugs.contains(c.title);
+        readSlugs.contains(hashSlug);
     final hist =
         _lastHistoryItem ??
         LocalStorage.getHistoryItem(widget.slug, source: widget.source);
     if (hist != null) {
-      final histNum =
-          (hist['chapterNumber'] as num?)?.toDouble() ??
-          LocalStorage.extractChapterNum(
-            hist['chapterTitle']?.toString() ?? '',
-          ) ??
-          LocalStorage.extractChapterNum(hist['chapterSlug']?.toString() ?? '');
-      final cNum =
-          c.chapterNumber ??
-          LocalStorage.extractChapterNum(c.title) ??
-          LocalStorage.extractChapterNum(c.slug);
       final histSlug = hist['chapterSlug']?.toString().trim() ?? '';
-      final cleanHistSlug = histSlug.replaceAll(RegExp(r'^/+|/+$'), ''); // Jika bab ini adalah bab yang sedang/sudah dibaca di history atau bab sebelumnya
-      if (cNum != null && histNum != null && cNum <= histNum) {
-        return false;
-      }
+      final cleanHistSlug = histSlug.replaceAll(RegExp(r'^/+|/+$'), '');
       if (histSlug.isNotEmpty &&
           (histSlug == c.slug ||
               cleanHistSlug == cleanSlug ||
-              histSlug == c.chapter)) {
+              histSlug == c.chapter ||
+              hashSlug == cleanHistSlug)) {
         return false;
       }
     }
@@ -339,11 +322,13 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final totalPages = (historyItem?['totalPages'] as num?)?.toInt() ?? 1; // Jika ada chapter unread di feed atau chapter bertambah dari total history sebelumnya, ada chapter baru
     final bool hasNewChaptersSinceLastRead =
         hasAnyUnreadInFeed ||
+        _hasActiveFeedUnreadItem ||
         (prevTotal != null &&
             prevTotal > 0 &&
             chronoChapters.length > prevTotal);
     final bool isCompleted =
         !hasAnyUnreadInFeed &&
+        !_hasActiveFeedUnreadItem &&
         !hasNewChaptersSinceLastRead &&
         ((savedPercent >= 0.999 &&
                 (isLastChapter || lastReadChronoIndex == -1)) ||
@@ -655,6 +640,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     }
     final bool hasNewChaptersSinceLastRead =
         hasAnyUnreadInFeed ||
+        _hasActiveFeedUnreadItem ||
         (savedTotalChapters > 0 && chronoChapters.length > savedTotalChapters);
     final bool isLastChapter =
         (lastReadIndex >= 0 && lastReadIndex == chronoChapters.length - 1);
@@ -662,6 +648,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final totalPages = (historyItem['totalPages'] as num?)?.toInt() ?? 1;
     final bool isCompleted =
         !hasAnyUnreadInFeed &&
+        !_hasActiveFeedUnreadItem &&
         !hasNewChaptersSinceLastRead &&
         ((savedPercent >= 0.999 && (isLastChapter || lastReadIndex == -1)) ||
             (isLastChapter &&
@@ -725,8 +712,14 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       for (int i = 0; i < endIdx; i++) {
         final c = chronoChapters[i];
         if (_isChapterInFeedUnread(c)) {
-          toMarkUnread.add(c.slug);
-          if (c.chapter.isNotEmpty) toMarkUnread.add(c.chapter);
+          if (c.slug.isNotEmpty) {
+            toMarkUnread.add(c.slug);
+            toMarkUnread.add(SyncService.hashSlug(c.slug).toString());
+          }
+          if (c.chapter.isNotEmpty) {
+            toMarkUnread.add(c.chapter);
+            toMarkUnread.add(SyncService.hashSlug(c.chapter).toString());
+          }
           continue;
         }
         if (c.slug.isNotEmpty) {
@@ -1738,9 +1731,11 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       if (_isExactSlugMatch(chronoChapters[i], historyItem)) return i;
     }
     for (int i = chronoChapters.length - 1; i >= 0; i--) {
+      if (_isChapterInFeedUnread(chronoChapters[i])) continue;
       if (_isExactTitleMatch(chronoChapters[i], historyItem)) return i;
     }
     for (int i = chronoChapters.length - 1; i >= 0; i--) {
+      if (_isChapterInFeedUnread(chronoChapters[i])) continue;
       if (_isChapterNumberFallbackMatch(chronoChapters[i], historyItem))
         return i;
     }

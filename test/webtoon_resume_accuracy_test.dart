@@ -8,6 +8,9 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:manga_app/core/network/api_client.dart';
 import 'package:manga_app/core/providers/app_providers.dart';
 import 'package:manga_app/core/storage/local_storage.dart';
+import 'package:manga_app/features/details/manga_details_screen.dart';
+import 'package:manga_app/features/history/history_screen.dart';
+import 'package:manga_app/shared/models/feed_item.dart';
 import 'package:manga_app/features/reader/manga_reader_screen.dart';
 import 'package:manga_app/features/settings/reader_settings_screen.dart';
 import 'package:manga_app/features/main/main_screen.dart';
@@ -1146,6 +1149,474 @@ void main() {
       // Flush SplashScreen 1400ms delay + navigation so no pending timers remain
       await tester.pump(const Duration(milliseconds: 1500));
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon pull-to-previous chapter clamps overscroll, opens at bottom (16/16), and scrolls up without negative bounce',
+    (tester) async {
+      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+        Chapter(chapter: 'ch-2', title: 'Bab 2', slug: 'ch-2'),
+      ];
+      final api = _FakeApiClient(totalPages: 16, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              mangaTitle: 'Prev Pull Test',
+              mangaSlug: 'prev-pull-test',
+              source: 'komiku',
+              chapters: chapters,
+              initialChapter: chapters.last,
+              initialPage: 1,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.textContaining('Bab 2/2'), findsOneWidget);
+
+      // Pull down at the very top of Bab 2 (pointer events < edgeCheckThreshold=16px)
+      final pullGesture = await tester.startGesture(const Offset(270, 300));
+      for (int i = 0; i < 14; i++) {
+        await pullGesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final panel = tester.state(
+        find.byWidgetPredicate((w) => w.runtimeType.toString() == 'InteractivePanel'),
+      ) as dynamic;
+      expect(panel.offset.dy, greaterThanOrEqualTo(0.0));
+      expect(find.textContaining('Lepas untuk membuka bab sebelumnya'), findsOneWidget);
+
+      await pullGesture.up();
+      for (int i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Should open Bab 1 at the bottom (page 16/16)
+      expect(find.textContaining('Bab 1/2'), findsOneWidget);
+      expect(find.textContaining('Hlm. 16/16'), findsOneWidget);
+
+      // Now scroll upward smoothly inside Bab 1 and ensure offset moves up cleanly (>= 0)
+      final scrollUpGesture = await tester.startGesture(const Offset(270, 200));
+      for (int i = 0; i < 8; i++) {
+        await scrollUpGesture.moveBy(const Offset(0, 80));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await scrollUpGesture.up();
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(find.textContaining('Hlm. 16/16'), findsNothing);
+      final afterScrollPanel = tester.state(
+        find.byWidgetPredicate((w) => w.runtimeType.toString() == 'InteractivePanel'),
+      ) as dynamic;
+      expect(afterScrollPanel.offset.dy, greaterThanOrEqualTo(0.0));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon slider release keeps slider and viewport pinned to released page without drifting',
+    (tester) async {
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: 20, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+          ],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              source: 'komiku',
+              mangaSlug: 'test-manga',
+              mangaTitle: 'Test Manga',
+              initialChapter: chapters.first,
+              chapters: chapters,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // Ensure controls & slider are visible
+      if (find.byType(Slider).evaluate().isEmpty) {
+        await tester.tapAt(const Offset(270, 480));
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(find.byType(Slider), findsOneWidget);
+
+      final slider = tester.widget<Slider>(find.byType(Slider));
+      slider.onChangeStart?.call(0.0);
+      slider.onChanged?.call(13.0);
+      slider.onChangeEnd?.call(13.0);
+
+      await tester.pump();
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 13.0);
+
+      // Pump past initial post-frame callbacks and settle timer; slider must stay pinned on 13.0 (page 14)
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 13.0);
+
+      // Let controls auto-hide and verify HUD shows Hlm. 14/20
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Hlm. 14/20'), findsOneWidget);
+
+      // Show controls and drag slider to the very last page (19.0 -> 20/20):
+      // viewport must align to the end/bottom of the last page.
+      await tester.tapAt(const Offset(270, 480));
+      await tester.pump(const Duration(milliseconds: 250));
+      final sliderEnd = tester.widget<Slider>(find.byType(Slider));
+      sliderEnd.onChangeStart?.call(13.0);
+      sliderEnd.onChanged?.call(19.0);
+      sliderEnd.onChangeEnd?.call(19.0);
+      await tester.pump();
+      for (int i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(tester.widget<Slider>(find.byType(Slider)).value, 19.0);
+
+      final panel = tester.state(
+        find.byWidgetPredicate((w) => w.runtimeType.toString() == 'InteractivePanel'),
+      ) as dynamic;
+      expect(panel.offset.dy, closeTo(panel.scrollableRegion.bottom as double, 2.0));
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Hlm. 20/20'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Long-pressing History item shows Add to Category toolbar button and adds manga to selected category',
+    (tester) async {
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.runAsync(() async {
+        await LocalStorage.addFavoriteCategory('Action');
+        await LocalStorage.addFavoriteCategory('Drama');
+
+        await LocalStorage.saveHistory(
+          slug: 'solo-leveling',
+          title: 'Solo Leveling',
+          cover: null,
+          chapterSlug: 'ch-1',
+          chapterTitle: 'Chapter 1',
+          source: 'komiku',
+          page: 1,
+          totalPages: 10,
+        );
+      });
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: HistoryScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Solo Leveling'), findsOneWidget);
+      expect(find.byTooltip('Tambahkan ke kategori'), findsNothing);
+
+      await tester.longPress(find.text('Solo Leveling'));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('1 dipilih'), findsOneWidget);
+      expect(find.byTooltip('Tambahkan ke kategori'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Tambahkan ke kategori'));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Tambahkan ke Kategori'), findsOneWidget);
+      await tester.tap(find.text('Drama'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Tambahkan'));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final fav = LocalStorage.getFavorite('solo-leveling', source: 'komiku');
+      expect(fav, isNotNull);
+      expect(fav!['categories'], contains('Drama'));
+      expect(find.text('1 dipilih'), findsNothing);
+
+      // Adding again to another category preserves existing categories
+      await tester.longPress(find.text('Solo Leveling'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byTooltip('Tambahkan ke kategori'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Action'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(find.text('Tambahkan'));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final updatedFav =
+          LocalStorage.getFavorite('solo-leveling', source: 'komiku');
+      expect(updatedFav, isNotNull);
+      expect(updatedFav!['categories'], containsAll(['Drama', 'Action']));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Opening MangaDetailsScreen from Feed keeps new unread feed chapter unread even when history chapterNumber is a higher 1-based index',
+    (tester) async {
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // 13 chapters in chronological order: Ch 0, Ch 1..10, Ch 10.5 (12 chapters read -> index 11 -> chapterNumber=12), plus new Ch 11
+      final chapters = [
+        Chapter(chapter: 'ch-11', title: 'Chapter 11', slug: 'ch-11'),
+        Chapter(chapter: 'ch-10-5', title: 'Chapter 10.5', slug: 'ch-10-5'),
+        for (int i = 10; i >= 0; i--)
+          Chapter(chapter: 'ch-$i', title: 'Chapter $i', slug: 'ch-$i'),
+      ];
+      final api = _FakeApiClient(totalPages: 5, allChapters: chapters);
+
+      final feedItem = FeedItem(
+        id: 'komiku::test-feed-manga::ch-11',
+        mangaSlug: 'test-feed-manga',
+        mangaTitle: 'Test Feed Manga',
+        mangaSource: 'komiku',
+        newChaptersCount: 1,
+        newChapters: const ['Chapter 11'],
+        newChapterSlugs: const ['ch-11'],
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        isNew: true,
+      );
+
+      await tester.runAsync(() async {
+        await LocalStorage.saveHistory(
+          slug: 'test-feed-manga',
+          title: 'Test Feed Manga',
+          cover: null,
+          chapterSlug: 'ch-10-5',
+          chapterTitle: 'Chapter 10.5',
+          source: 'komiku',
+          page: 5,
+          totalPages: 5,
+          chapterNumber: 12, // 1-based index (> 11!)
+          percent: 1.0,
+          totalChapters: 12,
+        );
+        await LocalStorage.addFeedItem(feedItem);
+      });
+
+      expect(LocalStorage.getUnreadNewChaptersCount(feedItem), 1);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+          ],
+          child: const MaterialApp(
+            home: MangaDetailsScreen(
+              slug: 'test-feed-manga',
+              source: 'komiku',
+              title: 'Test Feed Manga',
+              origin: 'feed',
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      // New chapter 'ch-11' must NOT be marked read, and FeedItem must remain unread
+      final readSlugs =
+          LocalStorage.getReadChapters('test-feed-manga', source: 'komiku');
+      expect(readSlugs.contains('ch-11'), isFalse);
+      expect(LocalStorage.getUnreadNewChaptersCount(feedItem), 1);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Webtoon downward scroll remains responsive after PointerCancelEvent and quick tap-then-drag',
+    (tester) async {
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final chapters = [
+        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
+      ];
+      final api = _FakeApiClient(totalPages: 15, allChapters: chapters);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+          ],
+          child: MaterialApp(
+            home: MangaReaderScreen(
+              source: 'komiku',
+              mangaSlug: 'test-scroll-manga',
+              mangaTitle: 'Test Scroll Manga',
+              initialChapter: chapters.first,
+              chapters: chapters,
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      final panel = tester.state(
+        find.byWidgetPredicate((w) => w.runtimeType.toString() == 'InteractivePanel'),
+      ) as dynamic;
+      expect(panel.offset.dy, 0.0);
+
+      // Simulate a touch that gets cancelled by the system/gesture arena
+      final cancelledTouch = await tester.startGesture(const Offset(270, 500));
+      await tester.pump(const Duration(milliseconds: 16));
+      await cancelledTouch.cancel();
+      await tester.pump(const Duration(milliseconds: 16));
+
+      // Quick tap followed immediately by downward scroll (must not lock into zoom-drag)
+      await tester.tapAt(const Offset(270, 500));
+      await tester.pump(const Duration(milliseconds: 60));
+
+      final scrollGesture = await tester.startGesture(const Offset(270, 600));
+      for (int i = 0; i < 6; i++) {
+        await scrollGesture.moveBy(const Offset(0, -60));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await scrollGesture.up();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(panel.offset.dy, greaterThan(200.0));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Opening MangaDetailsScreen does not dismiss active unread FeedItem when details chapter list is stale/cached',
+    (tester) async {
+      tester.view.physicalSize = const Size(540, 960);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // Details still returns only 5 chapters (stale cache before Ch 6 appears)
+      final chapters = [
+        for (int i = 5; i >= 1; i--)
+          Chapter(chapter: 'ch-$i', title: 'Chapter $i', slug: 'ch-$i'),
+      ];
+      final api = _FakeApiClient(totalPages: 5, allChapters: chapters);
+
+      final feedItem = FeedItem(
+        id: 'komiku::stale-feed-manga::ch-6',
+        mangaSlug: 'stale-feed-manga',
+        mangaTitle: 'Stale Feed Manga',
+        mangaSource: 'komiku',
+        newChaptersCount: 1,
+        newChapters: const ['Chapter 6'],
+        newChapterSlugs: const ['ch-6'],
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+        isNew: true,
+      );
+
+      await tester.runAsync(() async {
+        await LocalStorage.saveHistory(
+          slug: 'stale-feed-manga',
+          title: 'Stale Feed Manga',
+          cover: null,
+          chapterSlug: 'ch-5',
+          chapterTitle: 'Chapter 5',
+          source: 'komiku',
+          page: 5,
+          totalPages: 5,
+          chapterNumber: 5,
+          percent: 1.0,
+          totalChapters: 5,
+        );
+        await LocalStorage.addFeedItem(feedItem);
+      });
+
+      expect(LocalStorage.getUnreadNewChaptersCount(feedItem), 1);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiClientProvider.overrideWithValue(api),
+          ],
+          child: const MaterialApp(
+            home: MangaDetailsScreen(
+              slug: 'stale-feed-manga',
+              source: 'komiku',
+              title: 'Stale Feed Manga',
+              origin: 'feed',
+            ),
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      final storedItems = LocalStorage.getFeedItems(modeId: 'all')
+          .where((e) => e.mangaSlug == 'stale-feed-manga')
+          .toList();
+      expect(storedItems, isNotEmpty);
+      expect(storedItems.first.isNew, isTrue);
+      expect(LocalStorage.getUnreadNewChaptersCount(storedItems.first), 1);
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));
     },

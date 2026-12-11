@@ -48,6 +48,14 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
           Listener(
             behavior: HitTestBehavior.translucent,
             onPointerDown: (_) => _cancelWebtoonResume(),
+            onPointerMove: (event) {
+              if (_resumeFollowAnchor && event.localDelta.dy.abs() > 2.0) {
+                _cancelWebtoonResume();
+              }
+              if (event.localDelta.dy.abs() > 0.5) {
+                _isScrollingUp = event.localDelta.dy > 0;
+              }
+            },
             child: KeyedSubtree(
               key: _webtoonViewportKey,
               child: MangaPageView(
@@ -57,18 +65,22 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
                 direction: direction,
                 pageCount: pages.length,
                 options: MangaPageViewOptions(
+                  // Webtoon rata-rata ~3x lebih tinggi dari lebar layar.
+                  // Placeholder yang mendekati ukuran asli mengurangi layout shift
+                  // saat gambar selesai dimuat.
                   initialPageSize: Size(
                     MediaQuery.sizeOf(context).width,
-                    MediaQuery.sizeOf(context).width * 1.4,
+                    MediaQuery.sizeOf(context).width * 3.0,
                   ),
-                  precacheAhead: 2,
-                  precacheBehind: 1,
+                  precacheAhead: 6,
+                  precacheBehind: 2,
                   mainAxisOverscroll: _pullGestureEnabled && (_hasPreviousChapter || _hasNextChapter),
                   crossAxisOverscroll: false,
                   spacing: 0,
                   padding: EdgeInsets.zero,
                   minZoomLevel: 1.0,
                   maxZoomLevel: 3.5,
+                  initialFadeInDuration: Duration.zero,
                   edgeIndicatorContainerSize: 100.0,
                 ),
                 pageBuilder: (context, index) =>
@@ -96,6 +108,7 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
                 },
                 onProgressChange: (progress) {
                   if (!mounted) return;
+                  _lastWebtoonProgress = progress;
                   if (_resumePending || _applyingResume || _isSliderDragging || _isExiting) {
                     return;
                   }
@@ -174,6 +187,7 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
         padding: EdgeInsets.zero,
         minZoomLevel: 1.0,
         maxZoomLevel: 4.0,
+        initialFadeInDuration: Duration.zero,
         edgeIndicatorContainerSize: 100.0,
       ),
       pageBuilder: (context, index) {

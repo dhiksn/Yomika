@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 /// A widget that safely renders exceptionally tall webtoon/manga images.
 ///
@@ -38,6 +39,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   ImageStreamListener? _listener;
   ImageProvider? _resolvedProvider;
   List<ui.Image>? _slices;
+  bool _hasError = false;
   int _generation = 0;
 
   /// Safe height threshold in pixels below standard mobile GPU texture limit (4096 px).
@@ -55,7 +57,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   void didUpdateWidget(covariant WebtoonSafeImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageProvider != widget.imageProvider) {
-      _disposeSlices();
+      // Keep existing slices visible while resolving replacement image to avoid height collapse/flicker.
       _resolveImage();
     }
   }
@@ -63,12 +65,16 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   void _resolveImage() {
     _stopListening();
     _generation++;
+    _hasError = false;
     _resolvedProvider = widget.imageProvider;
     final ImageStream newStream = widget.imageProvider.resolve(createLocalImageConfiguration(context));
     _listener = ImageStreamListener(
       _handleImageFrame,
       onError: (exception, stackTrace) {
         debugPrint('[WebtoonSafeImage] Error resolving image: $exception');
+        if (mounted) {
+          setState(() => _hasError = true);
+        }
         _notifyReady();
       },
     );
@@ -111,10 +117,15 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
         clone.dispose();
         return;
       }
-      setState(() {
+      if (synchronousCall) {
         _disposeSlices();
         _slices = [clone];
-      });
+      } else {
+        setState(() {
+          _disposeSlices();
+          _slices = [clone];
+        });
+      }
       _notifyReady();
       return;
     }
@@ -127,6 +138,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     final totalH = sourceClone.height;
     final w = sourceClone.width;
     final slices = <ui.Image>[];
+    bool slicingFailed = false;
 
     try {
       for (int y = 0; y < totalH; y += maxSliceHeight) {
@@ -137,8 +149,8 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
           return;
         }
         if (slices.isNotEmpty) {
-          // Yield between slices so touch/scroll frames interleave smoothly
-          await Future<void>.delayed(Duration.zero);
+          // Yield to next frame so touch/scroll frames always get priority over slicing
+          await SchedulerBinding.instance.endOfFrame;
           if (!mounted || gen != _generation) {
             for (final s in slices) {
               s.dispose();
@@ -166,9 +178,20 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
             return;
           }
           slices.add(sliceImg);
+        } catch (e) {
+          debugPrint('[WebtoonSafeImage] Slice toImage failed ($w x $h): $e');
+          slicingFailed = true;
+          for (final s in slices) {
+            s.dispose();
+          }
+          slices.clear();
+          break;
         } finally {
           picture.dispose();
         }
+      }
+      if (slicingFailed || slices.isEmpty) {
+        slices.add(sourceClone.clone());
       }
     } finally {
       sourceClone.dispose();
@@ -198,11 +221,33 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_hasError) {
+      return Container(
+        width: widget.width,
+        height: widget.placeholderHeight > 0 ? widget.placeholderHeight : 280,
+        color: const Color(0xFF101010),
+        child: const Center(
+          child: Icon(Icons.broken_image_outlined, color: Colors.white38, size: 36),
+        ),
+      );
+    }
+
     final slices = _slices;
     if (slices == null || slices.isEmpty) {
-      return SizedBox(
+      return Container(
         width: widget.width,
-        height: widget.placeholderHeight,
+        height: widget.placeholderHeight > 0 ? widget.placeholderHeight : 700.0,
+        color: const Color(0xFF101010),
+        child: const Center(
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: Colors.white54,
+            ),
+          ),
+        ),
       );
     }
 

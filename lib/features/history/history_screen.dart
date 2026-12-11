@@ -616,6 +616,287 @@ class HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  Future<String?> _promptNewCategory(BuildContext context) async {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Kategori Baru',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        ),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Nama Kategori',
+            hintText: 'Misal: Manhwa, Favorit...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final text = controller.text.trim();
+              Navigator.pop(ctx, text.isNotEmpty ? text : null);
+            },
+            child: const Text('Buat'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddToCategoryDialog(BuildContext context) {
+    if (_selectedSlugs.isEmpty) return;
+    final theme = Theme.of(context);
+    final categories = LocalStorage.getFavoriteCategories();
+    String selectedCategory = categories.isNotEmpty ? categories.first : '';
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final allCats = LocalStorage.getFavoriteCategories();
+
+            return AlertDialog(
+              title: Text(
+                'Tambahkan ke Kategori',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${_selectedSlugs.length} komik dipilih',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (allCats.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Belum ada kategori tujuan. Silakan buat kategori baru terlebih dahulu.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.sizeOf(ctx).height * 0.4,
+                        ),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: allCats.map((cat) {
+                              final isSelected = selectedCategory == cat;
+                              final count = LocalStorage.getFavorites(
+                                category: cat,
+                              ).length;
+                              // ignore: deprecated_member_use
+                              return RadioListTile<String>(
+                                value: cat,
+                                // ignore: deprecated_member_use
+                                groupValue: selectedCategory,
+                                dense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                title: Text(
+                                  cat,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                                secondary: count > 0
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme
+                                              .colorScheme
+                                              .surfaceContainerHighest,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '$count',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
+                                // ignore: deprecated_member_use
+                                onChanged: (val) {
+                                  if (val != null) {
+                                    setDialogState(
+                                      () => selectedCategory = val,
+                                    );
+                                  }
+                                },
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
+                    const Divider(height: 16),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text(
+                        'Buat Kategori Baru',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      onPressed: () async {
+                        final newCat = await _promptNewCategory(ctx);
+                        if (newCat != null && newCat.isNotEmpty) {
+                          await LocalStorage.addFavoriteCategory(newCat);
+                          setDialogState(() {
+                            selectedCategory = newCat;
+                          });
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: (selectedCategory.isEmpty ||
+                          !allCats.contains(selectedCategory))
+                      ? null
+                      : () async {
+                          Navigator.pop(ctx);
+                          final toAdd = Set<String>.from(_selectedSlugs);
+                          final historyByKey = <String, Map<String, dynamic>>{
+                            for (final item in LocalStorage.getHistory())
+                              _itemKey(item): item,
+                          };
+                          _exitSelectionMode();
+
+                          for (final rawKey in toAdd) {
+                            final item = historyByKey[rawKey];
+                            String slug = item?['slug'] as String? ?? rawKey;
+                            String source = item?['source'] as String? ?? '';
+                            if (item == null && rawKey.contains('::')) {
+                              final parts = rawKey.split('::');
+                              source = parts[0];
+                              slug = parts.sublist(1).join('::');
+                            }
+                            if (slug.isEmpty) continue;
+
+                            final existingFav = LocalStorage.getFavorite(
+                              slug,
+                              source: source.isNotEmpty ? source : null,
+                            );
+                            if (existingFav != null) {
+                              final existingCats = <String>[];
+                              if (existingFav['categories'] is List) {
+                                existingCats.addAll(
+                                  (existingFav['categories'] as List)
+                                      .map((e) => e.toString())
+                                      .where((s) => s.isNotEmpty),
+                                );
+                              } else if (existingFav['category'] is String &&
+                                  (existingFav['category'] as String)
+                                      .isNotEmpty &&
+                                  existingFav['category'] != 'Semua' &&
+                                  existingFav['category'] != 'Semua kesukaan') {
+                                existingCats.add(
+                                  existingFav['category'] as String,
+                                );
+                              }
+                              if (!existingCats.contains(selectedCategory)) {
+                                existingCats.add(selectedCategory);
+                              }
+                              await LocalStorage.updateFavoriteCategories(
+                                slug,
+                                existingCats,
+                                source: source.isNotEmpty ? source : null,
+                              );
+                            } else {
+                              await LocalStorage.saveFavorite(
+                                slug: slug,
+                                title: (item?['title'] as String?) ?? slug,
+                                cover: item?['cover'] as String?,
+                                source: source,
+                                category: selectedCategory,
+                                categories: [selectedCategory],
+                                type: item?['type'] as String?,
+                                latestChapter:
+                                    item?['lastChapterTitle'] as String?,
+                              );
+                            }
+                          }
+
+                          final currentModeId =
+                              LocalStorage.getActiveContentModeId();
+                          if (LocalStorage.isSyncEnabled(
+                            modeId: currentModeId,
+                          )) {
+                            await SyncService.syncNow(modeId: currentModeId);
+                          }
+
+                          if (mounted && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  '${toAdd.length} komik ditambahkan ke kategori "$selectedCategory"',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                                duration: const Duration(seconds: 3),
+                              ),
+                            );
+                          }
+                        },
+                  child: const Text('Tambahkan'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   Widget _buildSelectionHeader(
       BuildContext context, List<Map<String, dynamic>> all, ThemeData theme) {
     final allSelected = _isAllSelected(all);
@@ -658,28 +939,40 @@ class HistoryScreenState extends State<HistoryScreen> {
                 allSelected
                     ? Icons.deselect_rounded
                     : Icons.select_all_rounded,
-              size: 22,
+                size: 22,
+              ),
+              visualDensity: VisualDensity.compact,
+              tooltip: allSelected ? 'Batal pilih semua' : 'Pilih semua',
+              onPressed: () => _toggleSelectAll(all),
             ),
-            tooltip: allSelected ? 'Batal pilih semua' : 'Pilih semua',
-            onPressed: () => _toggleSelectAll(all),
-          ),
-          IconButton(
-            icon: const Icon(
-              Icons.drive_file_move_outlined,
-              size: 22,
+            IconButton(
+              icon: const Icon(
+                Icons.folder_outlined,
+                size: 22,
+              ),
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Tambahkan ke kategori',
+              onPressed: () => _showAddToCategoryDialog(context),
             ),
-            tooltip: 'Pindahkan ke mode lain',
-            onPressed: () => _transferSelected(context),
-          ),
-          IconButton(
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              size: 22,
-              color: theme.colorScheme.error,
+            IconButton(
+              icon: const Icon(
+                Icons.drive_file_move_outlined,
+                size: 22,
+              ),
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Pindahkan ke mode lain',
+              onPressed: () => _transferSelected(context),
             ),
-            tooltip: 'Hapus dari riwayat',
-            onPressed: () => _confirmDeleteSelected(context),
-          ),
+            IconButton(
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                size: 22,
+                color: theme.colorScheme.error,
+              ),
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Hapus dari riwayat',
+              onPressed: () => _confirmDeleteSelected(context),
+            ),
           const SizedBox(width: 6),
         ],
       ),

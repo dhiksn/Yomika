@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../network/doh_resolver.dart';
+import '../../shared/widgets/cached_cover.dart';
 import '../storage/local_storage.dart';
 
 /// Layanan pendeteksi koneksi internet secara real-time dan penyedia SnackBar/info saat offline.
@@ -35,6 +37,8 @@ class NetworkService {
   static void _updateConnectionState(bool connected) {
     if (_isConnected != connected) {
       _isConnected = connected;
+      DohResolver.clearCache();
+      CachedCover.clearHostProxyCache();
       isConnectedNotifier.value = connected;
     }
   }

@@ -324,8 +324,32 @@ class CachedCover extends StatefulWidget {
     this.memCacheHeight,
   });
 
+  /// Session-level cache of hosts whose direct TLS/DNS connection failed on the
+  /// current network (e.g. Indosat DPI) and succeeded via a fallback proxy.
+  /// Cleared automatically when network connectivity changes.
+  static final Map<String, String> _hostProxyCache = {};
+
+  static void clearHostProxyCache() => _hostProxyCache.clear();
+
+  static String? getRememberedHostProxy(String rawUrl) {
+    final host = Uri.tryParse(rawUrl)?.host.toLowerCase();
+    if (host == null || host.isEmpty) return null;
+    return _hostProxyCache[host];
+  }
+
+  static void rememberHostProxy(String rawUrl, String proxyType) {
+    final host = Uri.tryParse(rawUrl)?.host.toLowerCase();
+    if (host == null ||
+        host.isEmpty ||
+        host.contains('wp.com') ||
+        host.contains('wsrv.nl')) {
+      return;
+    }
+    _hostProxyCache[host] = proxyType;
+  }
+
   /// Normalizes a raw image URL using the exact same rules (HTTPS upgrade,
-  /// space encoding, and wsrv proxy rewrite) used by [CachedCover] when
+  /// space encoding, and wsrv/wp proxy rewrite) used by [CachedCover] when
   /// reading/writing [MangaCoverCacheManager].
   static String? normalizeUrl(String? raw) {
     if (raw == null) return null;
@@ -343,11 +367,31 @@ class CachedCover extends StatefulWidget {
       url = url.replaceFirst('http://', 'https://');
     }
 
-    final proxyMode = LocalStorage.getImageProxy();
+    String proxyMode = 'default';
+    try {
+      proxyMode = LocalStorage.getImageProxy();
+    } catch (_) {}
+
     if (proxyMode == 'wsrv' && !url.contains('wsrv.nl')) {
       final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
       final cleanMaster = url.replaceFirst(dimRegex, '');
       return 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
+    }
+
+    if (proxyMode == 'default' &&
+        !url.contains('wsrv.nl') &&
+        !url.contains('.wp.com')) {
+      final remembered = getRememberedHostProxy(url);
+      if (remembered == 'wp') {
+        final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
+        final clean = url.replaceFirst(dimRegex, '');
+        final noScheme = clean.replaceFirst(RegExp(r'^https?://'), '');
+        return 'https://i0.wp.com/$noScheme';
+      } else if (remembered == 'wsrv') {
+        final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
+        final cleanMaster = url.replaceFirst(dimRegex, '');
+        return 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
+      }
     }
 
     return url;
@@ -359,6 +403,7 @@ class CachedCover extends StatefulWidget {
 
 class _CachedCoverState extends State<CachedCover> {
   String? _activeUrl;
+  String? _failedOriginalUrl;
   int _retryAttempt = 0;
   bool _isTerminalError = false;
   File? _cachedFile;
@@ -387,6 +432,7 @@ class _CachedCoverState extends State<CachedCover> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageUrl != widget.imageUrl) {
       _retryAttempt = 0;
+      _failedOriginalUrl = null;
       _isTerminalError = false;
       _activeUrl = _normalizeUrl(widget.imageUrl);
       _checkCachedFile();
@@ -421,6 +467,10 @@ class _CachedCoverState extends State<CachedCover> {
         setState(() => _isTerminalError = true);
         return;
       }
+      if (_retryAttempt == 0) {
+        final rawHttps = CachedCover.normalizeUrl(widget.imageUrl) ?? widget.imageUrl;
+        _failedOriginalUrl = rawHttps?.trim();
+      }
 
       String? nextCandidate;
       final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
@@ -440,12 +490,17 @@ class _CachedCoverState extends State<CachedCover> {
           nextCandidate = 'https://i0.wp.com/$noScheme?resize=285,425';
         }
       } else if (_retryAttempt == 0) {
-        // Attempt 1 (Anti-ISP Block): Gunakan WordPress Photon CDN (i0.wp.com)
-        // Photon CDN tidak pernah diblokir ISP Indonesia (Indosat, Telkomsel, dsb) dan tidak memblokir domain NSFW
+        // Attempt 1 (Anti-ISP Block): Gunakan WordPress Photon CDN (i0.wp.com),
+        // atau langsung ke wsrv.nl jika URL sudah berasal dari Photon CDN.
         if (!errorUrl.contains('.wp.com') && !errorUrl.contains('wsrv.nl')) {
           final clean = originalUrl.replaceFirst(dimRegex, '');
           final noScheme = clean.replaceFirst(RegExp(r'^https?://'), '');
           nextCandidate = 'https://i0.wp.com/$noScheme';
+        } else if (errorUrl.contains('.wp.com') && proxyMode != 'none') {
+          final rawSource = (_failedOriginalUrl ?? originalUrl)
+              .replaceFirst(RegExp(r'^https?://i\d+\.wp\.com/'), 'https://');
+          final cleanMaster = rawSource.replaceFirst(dimRegex, '');
+          nextCandidate = 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
         } else if (dimRegex.hasMatch(errorUrl)) {
           final unscaled = errorUrl.replaceFirst(dimRegex, '');
           if (unscaled != errorUrl) {
@@ -636,9 +691,23 @@ class _CachedCoverState extends State<CachedCover> {
       fadeInDuration: widget.fadeInDuration,
       fadeOutDuration: widget.fadeOutDuration,
       imageBuilder: (context, imageProvider) {
+        if (_retryAttempt > 0 &&
+            _failedOriginalUrl != null &&
+            LocalStorage.getImageProxy() == 'default') {
+          if (url.contains('.wp.com')) {
+            CachedCover.rememberHostProxy(_failedOriginalUrl!, 'wp');
+          } else if (url.contains('wsrv.nl')) {
+            CachedCover.rememberHostProxy(_failedOriginalUrl!, 'wsrv');
+          }
+        }
         _syncToPersistentStorage();
         if (widget.imageBuilder != null) {
-          return widget.imageBuilder!(context, imageProvider);
+          final resizedProvider = ResizeImage.resizeIfNeeded(
+            effectiveMemCacheWidth,
+            effectiveMemCacheHeight,
+            imageProvider,
+          );
+          return widget.imageBuilder!(context, resizedProvider);
         }
         return Image(
           image: imageProvider,
@@ -663,8 +732,13 @@ class _CachedCoverState extends State<CachedCover> {
         if (diskCover != null) {
           final file = File(diskCover);
           if (file.existsSync()) {
+            final resized = ResizeImage.resizeIfNeeded(
+              effectiveMemCacheWidth,
+              effectiveMemCacheHeight,
+              FileImage(file),
+            );
             if (widget.imageBuilder != null) {
-              return widget.imageBuilder!(context, FileImage(file));
+              return widget.imageBuilder!(context, resized);
             }
             return Image.file(
               file,
@@ -676,8 +750,13 @@ class _CachedCoverState extends State<CachedCover> {
           }
         }
         if (_cachedFile != null && _cachedFile!.existsSync()) {
+          final resized = ResizeImage.resizeIfNeeded(
+            effectiveMemCacheWidth,
+            effectiveMemCacheHeight,
+            FileImage(_cachedFile!),
+          );
           if (widget.imageBuilder != null) {
-            return widget.imageBuilder!(context, FileImage(_cachedFile!));
+            return widget.imageBuilder!(context, resized);
           }
           return Image.file(
             _cachedFile!,

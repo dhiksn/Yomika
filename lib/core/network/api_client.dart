@@ -7,6 +7,7 @@ import '../../shared/models/genre.dart';
 import '../../shared/models/page_slices.dart';
 import '../../shared/models/pagination.dart';
 import '../storage/local_storage.dart';
+import 'doh_resolver.dart';
 
 /// REST API client for manga reader consuming https://manga.dhiksn.my.id/api
 class ApiClient {
@@ -464,7 +465,9 @@ class ApiClient {
 
   Future<void> clearPageSliceCache() async {}
 
-  static Future<void> setDohConfig(String provider, {String? customUrl}) async {}
+  static Future<void> setDohConfig(String provider, {String? customUrl}) async {
+    DohResolver.configure(provider, customUrl: customUrl);
+  }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 

@@ -13,6 +13,7 @@ import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/shimmer_loading.dart';
+import '../../shared/widgets/visible_listenable_builder.dart';
 import '../details/manga_details_screen.dart';
 import '../../shared/widgets/predictive_back_bottom_sheet.dart';
 import '../../shared/widgets/in_app_browser_screen.dart';
@@ -85,10 +86,36 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
   final List<MangaItem> _items = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  final ValueNotifier<bool> _isLoadingMoreNotifier = ValueNotifier<bool>(false);
   String? _error;
   int _currentPage = 1;
   bool _hasNextPage = true;
   int _fetchId = 0;
+
+  final Map<String, ({bool isFav, double progress, int unread})> _metaCache = {};
+
+  ({bool isFav, double progress, int unread}) _metaFor(MangaItem item) {
+    final effectiveSource = (item.source != null && item.source!.trim().isNotEmpty)
+        ? item.source!.trim()
+        : widget.sourceId;
+    final key = '$effectiveSource::${item.slug}::${item.latestChapter ?? ''}';
+    final cached = _metaCache[key];
+    if (cached != null) return cached;
+    final meta = (
+      isFav: LocalStorage.isFavorite(item.slug, source: effectiveSource),
+      progress: LocalStorage.getHistoryProgress(
+        item.slug,
+        source: effectiveSource,
+        latestChapter: item.latestChapter,
+      ),
+      unread: LocalStorage.getMangaUnreadNewChaptersCount(
+        item.slug,
+        source: effectiveSource,
+      ),
+    );
+    _metaCache[key] = meta;
+    return meta;
+  }
 
   int get _maxSelectableGenres => MangaSource.getMaxSelectableGenres(widget.sourceId);
   bool get _hasGenreFilter => widget.sourceId.toLowerCase() != 'lepoytl';
@@ -120,6 +147,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     _searchDebounce?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _isLoadingMoreNotifier.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -220,7 +248,8 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
       }
     } else {
       if (!mounted) return;
-      setState(() => _isLoadingMore = true);
+      _isLoadingMore = true;
+      _isLoadingMoreNotifier.value = true;
     }
 
     try {
@@ -256,6 +285,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
           _hasNextPage = (result.pagination?.hasNextPage ?? (result.data.length >= 8)) && result.data.isNotEmpty;
           _isLoading = false;
           _isLoadingMore = false;
+          _isLoadingMoreNotifier.value = false;
         });
 
         // Kotatsu behavior: if the initial page doesn't fill enough scroll buffer (<= 800px),
@@ -280,6 +310,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
         setState(() {
           _isLoading = false;
           _isLoadingMore = false;
+          _isLoadingMoreNotifier.value = false;
           if (_items.isEmpty) {
             _error = e.toString();
           }
@@ -1623,18 +1654,13 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
 
   Widget _buildCompactItem(MangaItem item) {
     final theme = Theme.of(context);
-    final effectiveSource = (item.source != null && item.source!.trim().isNotEmpty)
-        ? item.source!.trim()
-        : widget.sourceId;
-    final isFav = LocalStorage.isFavorite(item.slug, source: effectiveSource);
-    final progress = LocalStorage.getHistoryProgress(
-      item.slug,
-      source: effectiveSource,
-      latestChapter: item.latestChapter,
-    );
-    final unreadUpdates = LocalStorage.getMangaUnreadNewChaptersCount(item.slug, source: effectiveSource);
+    final meta = _metaFor(item);
+    final isFav = meta.isFav;
+    final progress = meta.progress;
+    final unreadUpdates = meta.unread;
 
-    return InkWell(
+    return RepaintBoundary(
+      child: InkWell(
       onTap: () => _openDetails(item),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
@@ -1656,6 +1682,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                             slug: item.slug,
                             width: 40,
                             height: 40,
+                            memCacheWidth: 120,
                             fit: BoxFit.cover,
                             fadeInDuration: const Duration(milliseconds: 150),
                             errorWidget: (context, url, err) => const Icon(Icons.broken_image, size: 20),
@@ -1726,6 +1753,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -1734,15 +1762,13 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     final effectiveSource = (item.source != null && item.source!.trim().isNotEmpty)
         ? item.source!.trim()
         : widget.sourceId;
-    final isFav = LocalStorage.isFavorite(item.slug, source: effectiveSource);
-    final progress = LocalStorage.getHistoryProgress(
-      item.slug,
-      source: effectiveSource,
-      latestChapter: item.latestChapter,
-    );
-    final unreadUpdates = LocalStorage.getMangaUnreadNewChaptersCount(item.slug, source: effectiveSource);
+    final meta = _metaFor(item);
+    final isFav = meta.isFav;
+    final progress = meta.progress;
+    final unreadUpdates = meta.unread;
 
-    return InkWell(
+    return RepaintBoundary(
+      child: InkWell(
       onTap: () => _openDetails(item),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
@@ -1765,6 +1791,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                             slug: item.slug,
                             width: 78,
                             height: 114,
+                            memCacheWidth: 234,
                             fit: BoxFit.cover,
                             fadeInDuration: const Duration(milliseconds: 150),
                             errorWidget: (context, url, err) => const Icon(Icons.broken_image, size: 24),
@@ -1845,6 +1872,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -1854,13 +1882,14 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     final displayGenres = _getOrderedGenres();
     final isSearching = _isSearchVisible && _searchQuery.isNotEmpty;
 
-    return ListenableBuilder(
+    return VisibleListenableBuilder(
       listenable: Listenable.merge([
         LocalStorage.listenFavorites(),
         LocalStorage.listenHistory(),
         LocalStorage.listenFeed(),
       ]),
       builder: (context, _) {
+        _metaCache.clear();
         return PopScope(
           canPop: !_isSearchVisible,
           onPopInvokedWithResult: (didPop, result) {
@@ -1884,6 +1913,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                 },
                 child: CustomScrollView(
                   controller: _scrollController,
+                  cacheExtent: 600,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     // 1. Collapsing App Bar matching Kotatsu ActivityMangaList CollapsingToolbarLayout
@@ -2152,6 +2182,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               SliverPersistentHeader(
               pinned: true,
               delegate: _SliverGenreHeaderDelegate(
+                signature: '${_selectedGenres.join(",")}_${displayGenres.length}_${theme.brightness.name}',
                 child: Container(
                   height: 46,
                   color: theme.scaffoldBackgroundColor,
@@ -2640,9 +2671,13 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
                           final item = _items[index];
+                          final meta = _metaFor(item);
                           return MangaCard(
                             item: item,
                             fallbackSource: widget.sourceId,
+                            isFavorite: meta.isFav,
+                            readProgress: meta.progress,
+                            unreadCount: meta.unread,
                             onTap: () => _openDetails(item),
                           );
                         },
@@ -2677,19 +2712,24 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                     ),
                   ),
 
-                if (_isLoadingMore)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                SliverToBoxAdapter(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _isLoadingMoreNotifier,
+                    builder: (context, isLoadingMore, _) {
+                      if (!isLoadingMore) return const SizedBox.shrink();
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
+                ),
               ],
             ],
             ],
@@ -2706,8 +2746,9 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
 
 class _SliverGenreHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Widget child;
+  final String signature;
 
-  _SliverGenreHeaderDelegate({required this.child});
+  _SliverGenreHeaderDelegate({required this.child, required this.signature});
 
   @override
   double get minExtent => 46.0;
@@ -2721,5 +2762,6 @@ class _SliverGenreHeaderDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  bool shouldRebuild(covariant _SliverGenreHeaderDelegate oldDelegate) => true;
+  bool shouldRebuild(covariant _SliverGenreHeaderDelegate oldDelegate) =>
+      oldDelegate.signature != signature;
 }

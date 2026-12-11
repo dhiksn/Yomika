@@ -139,9 +139,16 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   /// global strip progress (which drifts as unloaded pages change height).
   final GlobalKey _webtoonViewportKey = GlobalKey();
   final Map<int, GlobalKey> _pageKeys = {};
+  final Map<int, double> _knownPageHeights = {};
+  double _pendingAboveViewportHeightDelta = 0.0;
+  bool _aboveViewportCompScheduled = false;
+  double _lastWebtoonProgress = 0.0;
+  bool _isScrollingUp = false;
   bool _resumeFollowAnchor = false;
+  bool _resumeFromSlider = false;
   bool _resumeAnchorScheduled = false;
   Timer? _resumeFollowTimer;
+  Timer? _prefetchAllTimer;
   double? _lastResumeObservedTop;
   double? _lastResumeAppliedDelta;
   int? _lastWebtoonAnchorPage;
@@ -306,8 +313,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       _deviceChannel.invokeMethod('setKeepScreenOn', {'enable': true});
     }
 
-    // Registrasi sesi reader aktif agar bisa dipulihkan jika aplikasi tertutup/di-background
-    LocalStorage.saveActiveReaderSession({
+    // Registrasi sesi reader aktif di post-frame agar initState tidak memblokir transisi buka halaman
+    final sessionPayload = {
       'source': widget.source,
       'mangaSlug': widget.mangaSlug,
       'mangaTitle': widget.mangaTitle,
@@ -324,6 +331,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       'sourceName': widget.sourceName,
       'timestamp': DateTime.now().millisecondsSinceEpoch,
       'isOpen': true,
+    };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isExiting) {
+        LocalStorage.saveActiveReaderSession(sessionPayload);
+      }
     });
 
     WidgetsBinding.instance.addObserver(this);
@@ -420,7 +432,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     final size = MediaQuery.sizeOf(context);
     final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final logicalWidth = isLandscape && size.width > 720 ? 720.0 : size.width;
-    return (logicalWidth * 2.0).round().clamp(360, 1440);
+    // Clamp ke 720px max — cukup tajam di layar HP, decode lebih cepat dari 1080px.
+    // Ini yang paling berdampak pada freeze saat scroll karena decode jadi ~2x lebih cepat.
+    return (logicalWidth * 1.5).round().clamp(360, 720);
   }
 
   void _scheduleSurroundingPrecache(int index) {
@@ -483,11 +497,12 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   }
 
   void _prefetchNextPages(int start) {
-    const lookahead = 4;
+    const lookahead = 8;
+    const lookbehind = 1;
     final pages = _chapterPages?.pages;
     if (pages == null || pages.isEmpty) return;
-    final safeStart = start.clamp(0, pages.length);
-    final end = (safeStart + lookahead).clamp(0, pages.length);
+    final safeStart = (start - lookbehind).clamp(0, pages.length);
+    final end = (start + lookahead).clamp(0, pages.length);
     for (int i = safeStart; i < end; i++) {
       unawaited(_downloadPageToCache(pages[i]));
     }
@@ -500,7 +515,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
 
     final memCacheWidth = _readerMemCacheWidth(context);
     final targets = _readerMode == ReaderMode.webtoon
-        ? <int>{index + 1, index + 2}
+        ? <int>{index - 1, index + 1, index + 2, index + 3, index + 4}
         : <int>{
             index + 1,
             index - 1,
@@ -583,6 +598,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     WidgetsBinding.instance.removeObserver(this);
     _progressSaveDebounce?.cancel();
     _precacheDebounceTimer?.cancel();
+    _prefetchAllTimer?.cancel();
     _resumeSettleTimer?.cancel();
     PaintingBinding.instance.imageCache.clear();
     _resumeFollowTimer?.cancel();
@@ -1057,28 +1073,16 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
                                       _currentPageNotifier.value = target;
                                       if (_readerMode == ReaderMode.webtoon) {
                                         _mangaPageViewController.moveToPage(target);
+                                        WidgetsBinding.instance.ensureVisualUpdate();
                                       }
                                     },
                                     onChangeEnd: isSinglePage ? null : (val) {
                                       final targetPage = val.round();
-                                      _currentPageIndex = targetPage;
-                                      _currentPageNotifier.value = targetPage;
                                       if (_readerMode == ReaderMode.webtoon) {
-                                        // MangaPageView: pakai controller untuk jump
-                                        _lastWebtoonAnchorPage = null;
-                                        _lastWebtoonPageRatio = null;
-                                        _lastWebtoonPageOffset = 0.0;
-                                        _mangaPageViewController.moveToPage(targetPage);
-                                        _isSliderDragging = false;
-                                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                                          if (mounted && !_isExiting) {
-                                            _captureWebtoonAnchor();
-                                            _scheduleSaveProgress();
-                                          }
-                                        });
+                                        _scrollToWebtoonPage(targetPage);
                                       } else {
-                                        _jumpToPage(targetPage);
                                         _isSliderDragging = false;
+                                        _jumpToPage(targetPage);
                                       }
                                       _scheduleAutoHideControls(duration: const Duration(seconds: 3));
                                     },
@@ -1152,14 +1156,14 @@ class _WebtoonWindowPage extends StatefulWidget {
   final ValueNotifier<int> currentPageListenable;
   final bool Function() shouldKeepMounted;
   final int windowRadius;
-  final WidgetBuilder builder;
+  final Widget Function(BuildContext context, double? knownHeight) builder;
 
   const _WebtoonWindowPage({
     super.key,
     required this.index,
     required this.currentPageListenable,
     required this.shouldKeepMounted,
-    this.windowRadius = 8,
+    this.windowRadius = 6,
     required this.builder,
   });
 
@@ -1259,7 +1263,7 @@ class _WebtoonWindowPageState extends State<_WebtoonWindowPage> {
         child: SizeChangedLayoutNotifier(
           child: KeyedSubtree(
             key: _measureKey,
-            child: widget.builder(context),
+            child: widget.builder(context, _measuredHeight),
           ),
         ),
       ),
