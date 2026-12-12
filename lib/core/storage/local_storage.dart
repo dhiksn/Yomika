@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Size;
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -4849,5 +4850,47 @@ class LocalStorage {
   static Future<void> saveCachedMangaGenres(String source, String slug, List<String> genres) async {
     final key = 'manga_genres_${source}_$slug';
     await _settingsBox.put(key, genres);
+  }
+
+  // --- Ukuran asli gambar halaman (untuk placeholder reader) ---
+
+  /// Cache dimensi halaman yang sudah pernah dibaca agar placeholder webtoon
+  /// langsung memakai rasio yang benar pada frame pertama, tanpa perlu membuka
+  /// header file gambar lagi.
+  static final Map<String, Size?> _pagePixelSizeCache = {};
+  static const _pageSizePrefix = 'page_size::';
+
+  /// Dimensi piksel gambar halaman yang tersimpan, atau `null` jika belum ada.
+  static Size? getPagePixelSize(String url) {
+    if (url.isEmpty) return null;
+    if (_pagePixelSizeCache.containsKey(url)) return _pagePixelSizeCache[url];
+
+    Size? size;
+    try {
+      final raw = _settingsBox.get('$_pageSizePrefix$url');
+      if (raw is String) {
+        final comma = raw.indexOf(',');
+        if (comma > 0) {
+          final w = double.tryParse(raw.substring(0, comma));
+          final h = double.tryParse(raw.substring(comma + 1));
+          if (w != null && h != null && w > 0 && h > 0) size = Size(w, h);
+        }
+      }
+    } catch (_) {}
+    _pagePixelSizeCache[url] = size;
+    return size;
+  }
+
+  static Future<void> savePagePixelSize(String url, double width, double height) async {
+    if (url.isEmpty || width <= 0 || height <= 0) return;
+    final size = Size(width, height);
+    if (_pagePixelSizeCache[url] == size) return;
+    _pagePixelSizeCache[url] = size;
+    try {
+      await _settingsBox.put(
+        '$_pageSizePrefix$url',
+        '${width.round()},${height.round()}',
+      );
+    } catch (_) {}
   }
 }

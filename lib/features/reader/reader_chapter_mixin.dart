@@ -244,6 +244,9 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
     _prefetchedUrls.clear();
     _pageKeys.clear();
     _knownPageHeights.clear();
+    _pagePixelSizes.clear();
+    _pendingPageSizeProbes.clear();
+    _lastKnownPagePixelSize = null;
     _pendingAboveViewportHeightDelta = 0.0;
     _aboveViewportCompScheduled = false;
     _lastWebtoonProgress = 0.0;

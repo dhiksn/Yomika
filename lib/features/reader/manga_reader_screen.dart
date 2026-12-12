@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -133,6 +134,27 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   final Map<int, int> _pageRetryCounters = {};
   final ValueNotifier<int> _retryTriggerNotifier = ValueNotifier<int>(0);
   int _globalRetryCounter = 0;
+
+  /// Pixel dimensions of page images, resolved from the encoded file header
+  /// (cheap: no full bitmap decode). The webtoon reader uses these to size the
+  /// loading placeholder with the *real* aspect ratio, so a page keeps the same
+  /// height when its bitmap finally decodes — no layout shift/glitch.
+  final Map<String, Size> _pagePixelSizes = {};
+  final Set<String> _pendingPageSizeProbes = {};
+
+  /// Bumped whenever a new page dimension is discovered so already-built pages
+  /// rebuild their placeholder with the exact ratio before the image lands.
+  final ValueNotifier<int> _pagePixelSizeNotifier = ValueNotifier<int>(0);
+
+  /// Rasio halaman terakhir yang ukurannya berhasil dibaca. Dipakai sebagai
+  /// tebakan untuk halaman lain di bab yang sama (halaman satu bab hampir selalu
+  /// identik), tanpa perlu memindai semua halaman.
+  Size? _lastKnownPagePixelSize;
+
+  /// Stable merged listenable for page widgets: a page rebuilds both on retry
+  /// and when its exact dimensions become known.
+  late final Listenable _pageRenderListenable =
+      Listenable.merge([_retryTriggerNotifier, _pagePixelSizeNotifier]);
 
   /// Keys for the viewport and page items, so save/resume can anchor on the
   /// real rendered position of a page inside the viewport instead of relying on
@@ -437,6 +459,86 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     return (logicalWidth * 1.5).round().clamp(360, 720);
   }
 
+  /// Logical width a webtoon page is rendered at (matches the maxWidth cap used
+  /// by [_buildWebtoonPageImage]).
+  double _webtoonDisplayWidth(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    if (size.width <= 0) return 0;
+    return (isLandscape && size.width > 720) ? 720.0 : size.width;
+  }
+
+  /// Reads the pixel size of a page image straight from its encoded file header.
+  ///
+  /// [ui.ImageDescriptor.encoded] parses only the header, so this is orders of
+  /// magnitude cheaper than decoding the bitmap — cheap enough to run for every
+  /// prefetched page. Knowing the size lets the reader reserve the exact height
+  /// of a page up-front, which is what removes the "image jumps when it finally
+  /// finishes loading" glitch.
+  Future<void> _ensurePagePixelSize(String url) async {
+    if (url.isEmpty || _pagePixelSizes.containsKey(url)) return;
+    // Jalur sinkron: dimensi yang sudah pernah tersimpan (sesi/bab sebelumnya)
+    // langsung dipakai sebelum builder halaman berjalan di frame yang sama,
+    // jadi placeholder sudah pas sejak frame pertama.
+    final remembered = LocalStorage.getPagePixelSize(url);
+    if (remembered != null) {
+      _pagePixelSizes[url] = remembered;
+      _lastKnownPagePixelSize = remembered;
+      return;
+    }
+    if (!_pendingPageSizeProbes.add(url)) return;
+    try {
+      final info = await MangaCoverCacheManager.instance.getFileFromCache(url);
+      final file = info?.file;
+      if (file == null || !file.existsSync() || file.lengthSync() <= 0) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.isEmpty) return;
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      ui.ImageDescriptor? descriptor;
+      try {
+        descriptor = await ui.ImageDescriptor.encoded(buffer);
+        final w = descriptor.width;
+        final h = descriptor.height;
+        if (w <= 0 || h <= 0) return;
+        final size = Size(w.toDouble(), h.toDouble());
+        _pagePixelSizes[url] = size;
+        _lastKnownPagePixelSize = size;
+        unawaited(LocalStorage.savePagePixelSize(url, size.width, size.height));
+      } finally {
+        descriptor?.dispose();
+        buffer.dispose();
+      }
+      if (mounted) _pagePixelSizeNotifier.value++;
+    } catch (_) {
+      // Header unreadable (unsupported format / partial file): keep the
+      // aspect-ratio heuristic as the fallback.
+    } finally {
+      _pendingPageSizeProbes.remove(url);
+    }
+  }
+
+  /// Height the placeholder of page [index] must occupy so the layout does not
+  /// change once the bitmap decodes.
+  ///
+  /// Priority: exact pixel size of this page → size of a sibling page already
+  /// measured in this chapter → [fallbackHeight] (previously measured height, or
+  /// the 3x-width guess).
+  double _webtoonPlaceholderHeight(int index, double fallbackHeight) {
+    final displayWidth = _webtoonDisplayWidth(context);
+    if (displayWidth <= 0) return fallbackHeight;
+
+    Size? size;
+    final pages = _chapterPages?.pages;
+    if (pages != null && index >= 0 && index < pages.length) {
+      size = _pagePixelSizes[_resolvedPageUrl(pages[index]) ?? ''];
+    }
+    return webtoonPlaceholderHeight(
+      displayWidth: displayWidth,
+      fallbackHeight: fallbackHeight,
+      pixelSize: size ?? _lastKnownPagePixelSize,
+    );
+  }
+
   void _scheduleSurroundingPrecache(int index) {
     _precacheDebounceTimer?.cancel();
     _precacheDebounceTimer = Timer(const Duration(milliseconds: 180), () {
@@ -464,15 +566,26 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   Future<void> _downloadPageToCache(MangaPage page) async {
     final url = _resolvedPageUrl(page);
     if (url == null || url.isEmpty) return;
-    if (!_prefetchedUrls.add(url)) return;
+    if (!_prefetchedUrls.add(url)) {
+      // Already prefetched: still make sure we learned the page dimensions so
+      // the placeholder can be sized exactly.
+      unawaited(_ensurePagePixelSize(url));
+      return;
+    }
     try {
       final existing = await MangaCoverCacheManager.instance.getFileFromCache(url);
-      if (existing != null && existing.file.existsSync()) return;
+      if (existing != null && existing.file.existsSync()) {
+        unawaited(_ensurePagePixelSize(url));
+        return;
+      }
       if (!mounted || _isExiting) return;
       await MangaCoverCacheManager.instance.downloadFile(
         url,
         authHeaders: _pageHeadersFor(url),
       );
+      // Bytes are on disk now: read the header so the reader knows the exact
+      // height to reserve before this page scrolls into view.
+      unawaited(_ensurePagePixelSize(url));
     } catch (_) {
       // Fallback ke directUrl jika primaryUrl (mis. proxyUrl) gagal di-prefetch
       final directRaw = page.directUrl?.trim() ?? '';
@@ -488,6 +601,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
               );
             }
           }
+          unawaited(_ensurePagePixelSize(directNorm));
           return;
         } catch (_) {}
       }
@@ -610,6 +724,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _recordSessionStats();
     NetworkService.isConnectedNotifier.removeListener(_onConnectivityChanged);
     _retryTriggerNotifier.dispose();
+    _pagePixelSizeNotifier.dispose();
     _currentPageNotifier.dispose();
     // Kembalikan orientasi layar ke Potret standar aplikasi
     SystemChrome.setPreferredOrientations([
@@ -1525,6 +1640,23 @@ class M3ExpressiveTickMarkShape extends SliderTickMarkShape {
 
     context.canvas.drawCircle(center, tickRadius, paint);
   }
+}
+
+/// Tinggi placeholder halaman webtoon.
+///
+/// Kalau dimensi asli gambar sudah diketahui, tinggi dihitung dari rasio aslinya
+/// sehingga gambar yang selesai dimuat menempati tinggi yang sama persis dan
+/// tidak menggeser posisi konten (penyebab "glitch" saat scroll).
+double webtoonPlaceholderHeight({
+  required double displayWidth,
+  required double fallbackHeight,
+  Size? pixelSize,
+}) {
+  if (displayWidth <= 0) return fallbackHeight;
+  if (pixelSize == null || pixelSize.width <= 0 || pixelSize.height <= 0) {
+    return fallbackHeight;
+  }
+  return displayWidth * pixelSize.height / pixelSize.width;
 }
 
 // WebtoonSmoothScrollPhysics has been moved to webtoon_scroll_physics.dart

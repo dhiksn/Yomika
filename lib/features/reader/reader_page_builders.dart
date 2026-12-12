@@ -78,11 +78,17 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
 
   // Webtoon page builder — MangaPageView sudah handle layout & scroll-nya
   Widget _buildWebtoonPageImage(MangaPage page, int index) {
-    final mediaW = MediaQuery.sizeOf(context).width;
-    // Estimasi tinggi placeholder = 3x lebar, mendekati rata-rata webtoon.
-    // Ini mengurangi layout shift saat gambar asli selesai dimuat.
-    final defaultPlaceholderH = mediaW > 0 ? mediaW * 3.0 : 1200.0;
+    // Estimasi tinggi placeholder = 3x lebar, hanya dipakai sebagai last resort
+    // kalau ukuran gambar aslinya belum diketahui.
+    final displayWidth = _webtoonDisplayWidth(context);
+    final defaultPlaceholderH = displayWidth > 0 ? displayWidth * 3.0 : 1200.0;
     final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+
+    // Baca header file-nya di background supaya placeholder bisa memakai rasio
+    // asli halaman (mencegah layout shift saat gambar selesai dimuat).
+    final pageUrl = _resolvedPageUrl(page);
+    if (pageUrl != null) unawaited(_ensurePagePixelSize(pageUrl));
+
     return NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
         if (_resumeFollowAnchor && !_isExiting && (index <= _resumePageIndex + 2 || _resumeToEnd)) {
@@ -115,7 +121,10 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
                 builder: (_, knownHeight) => _buildPageImage(
                   page,
                   pageIndex: index,
-                  placeholderHeight: knownHeight ?? defaultPlaceholderH,
+                  placeholderHeight: _webtoonPlaceholderHeight(
+                    index,
+                    knownHeight ?? defaultPlaceholderH,
+                  ),
                 ),
               ),
             ),
@@ -142,16 +151,22 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     // ValueListenableBuilder memastikan tombol "Coba Lagi" di dalam
     // MangaPageView (PageStrip / PageCarousel) tetap memicu rebuild CachedCover
     // meskipun widget halaman di-cache oleh MangaPageView.
-    final imageWidget = ValueListenableBuilder<int>(
-      valueListenable: _retryTriggerNotifier,
-      builder: (context, _, _) {
+    final imageWidget = ListenableBuilder(
+      listenable: _pageRenderListenable,
+      builder: (context, _) {
         final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
+        // Ukuran asli halaman bisa baru terbaca setelah widget ini dibangun;
+        // hitung ulang di sini supaya placeholder langsung memakai rasio yang
+        // benar sebelum bitmapnya datang (tidak ada layout shift).
+        final resolvedPlaceholderHeight = pageIndex != null
+            ? _webtoonPlaceholderHeight(pageIndex, placeholderHeight)
+            : placeholderHeight;
         return _buildLegacyPageImage(
           page,
           pageIndex: pageIndex,
           retryCount: retry,
           fallbackUrl: fallbackUrl,
-          placeholderHeight: placeholderHeight,
+          placeholderHeight: resolvedPlaceholderHeight,
         );
       },
     );

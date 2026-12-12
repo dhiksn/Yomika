@@ -100,6 +100,21 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
 
   final Map<String, ({bool isFav, double progress, int unread})> _metaCache = {};
 
+  /// Favorit/history/feed berubah → badge pada kartu harus ikut segar. Cache-nya
+  /// dibersihkan di sini, bukan di tiap build, supaya scroll tidak menghitung
+  /// ulang metadata untuk tiap kartu yang muncul.
+  late final Listenable _metaListenable = Listenable.merge([
+    LocalStorage.listenFavorites(),
+    LocalStorage.listenHistory(),
+    LocalStorage.listenFeed(),
+  ]);
+
+  void _onMetaStorageChanged() {
+    _metaCache.clear();
+    if (!mounted) return;
+    setState(() {});
+  }
+
   ({bool isFav, double progress, int unread}) _metaFor(MangaItem item) {
     final effectiveSource = (item.source != null && item.source!.trim().isNotEmpty)
         ? item.source!.trim()
@@ -139,6 +154,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
       _selectedGenres.add(widget.initialGenre!);
     }
     _loadGenres();
+    _metaListenable.addListener(_onMetaStorageChanged);
     if (widget.initialQuery != null && widget.initialQuery!.isNotEmpty) {
       _isSearchVisible = true;
       _searchController.text = widget.initialQuery!;
@@ -151,6 +167,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _metaListenable.removeListener(_onMetaStorageChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _isLoadingMoreNotifier.dispose();
@@ -1945,7 +1962,6 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
         LocalStorage.listenFeed(),
       ]),
       builder: (context, _) {
-        _metaCache.clear();
         return PopScope(
           canPop: !_isSearchVisible,
           onPopInvokedWithResult: (didPop, result) {
@@ -2147,6 +2163,10 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   final minH = topPadding + kToolbarHeight;
                   final maxH = topPadding + 112.0;
                   final expandRatio = ((currentH - minH) / (maxH - minH)).clamp(0.0, 1.0);
+                  // Pakai alpha warna, bukan widget Opacity: Opacity < 1 memaksa
+                  // saveLayer di tiap frame scroll pada app bar yang collapsible.
+                  final collapsedAlpha = (1.0 - expandRatio * 2.0).clamp(0.0, 1.0);
+                  final expandedAlpha = ((expandRatio - 0.25).clamp(0.0, 1.0) / 0.75);
 
                   return Container(
                     color: theme.scaffoldBackgroundColor,
@@ -2160,14 +2180,12 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                           bottom: 0,
                           child: Align(
                             alignment: Alignment.centerLeft,
-                            child: Opacity(
-                              opacity: (1.0 - expandRatio * 2.0).clamp(0.0, 1.0),
-                              child: Text(
-                                widget.sourceName,
-                                style: const TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            child: Text(
+                              widget.sourceName,
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.bold,
+                                color: theme.colorScheme.onSurface.withValues(alpha: collapsedAlpha),
                               ),
                             ),
                           ),
@@ -2178,9 +2196,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                           left: 16,
                           right: 16,
                           bottom: 10,
-                          child: Opacity(
-                            opacity: (expandRatio - 0.25).clamp(0.0, 1.0) / 0.75,
-                            child: Row(
+                          child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Expanded(
@@ -2188,10 +2204,11 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                                     widget.sourceName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 28,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: -0.5,
+                                      color: theme.colorScheme.onSurface.withValues(alpha: expandedAlpha),
                                     ),
                                   ),
                                 ),
@@ -2207,13 +2224,13 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                                         Icon(
                                           Icons.filter_list_rounded,
                                           size: 18,
-                                          color: theme.colorScheme.primary,
+                                          color: theme.colorScheme.primary.withValues(alpha: expandedAlpha),
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
                                           _getSortLabel(_selectedSort),
                                           style: TextStyle(
-                                            color: theme.colorScheme.primary,
+                                            color: theme.colorScheme.primary.withValues(alpha: expandedAlpha),
                                             fontSize: 14.5,
                                             fontWeight: FontWeight.w600,
                                           ),
@@ -2224,7 +2241,6 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                                 ),
                               ],
                             ),
-                          ),
                         ),
                       ],
                     ),
