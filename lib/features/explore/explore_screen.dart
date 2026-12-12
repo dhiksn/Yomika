@@ -168,6 +168,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         child: CachedCover(
           imageUrl: src.icon as String,
           fit: BoxFit.contain,
+          memCacheWidth: (size * 2.5).clamp(72, 160).round(),
           placeholder: (context, url) => const SizedBox.shrink(),
           errorWidget: (context, url, error) =>
               _buildFallbackIcon(initial, color, borderRadius, fontSize),

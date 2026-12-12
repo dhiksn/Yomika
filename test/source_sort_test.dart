@@ -127,5 +127,14 @@ void main() {
       expect(types.any((t) => t['val'] == 'pornhwa'), isTrue);
       expect(MangaSource.formatTypeLabel('pornhwa'), equals('Pornhwa'));
     });
+
+    test('Softkomik supports latest categories (all, normal, sensitive+nsfw)', () {
+      final categories = MangaSource.getLatestCategoriesForSource('softkomik');
+      expect(categories.map((c) => c['val']).toList(), equals(['all', 'normal', 'sensitive+nsfw']));
+      expect(MangaSource.getLatestCategoriesForSource('komikindo'), isEmpty);
+      expect(MangaSource.formatCategoryLabel('all'), equals('Semua'));
+      expect(MangaSource.formatCategoryLabel('normal'), equals('Normal'));
+      expect(MangaSource.formatCategoryLabel('sensitive+nsfw'), equals('Sensitive & NSFW'));
+    });
   });
 }

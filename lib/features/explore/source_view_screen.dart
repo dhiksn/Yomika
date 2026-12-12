@@ -45,8 +45,14 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
   String? _selectedStatus;
   String? _selectedTema;
   String? _selectedDemografis;
+  String _selectedCategory = 'normal';
   List<Genre> _availableTema = [];
   List<Genre> _availableDemografis = [];
+
+  List<Map<String, String>> get _availableCategories =>
+      MangaSource.getLatestCategoriesForSource(widget.sourceId);
+  bool get _supportsLatestCategory =>
+      _availableCategories.isNotEmpty && _selectedSort.id.toLowerCase() == 'latest';
 
   String _listMode = 'grid'; // 'compact', 'details', 'grid'
   int _gridColumns = 3; // 2, 3, 4
@@ -261,6 +267,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
         status: _selectedStatus,
         genre: _selectedGenres.isNotEmpty ? _selectedGenres.join(',') : null,
         type: _selectedType,
+        category: _supportsLatestCategory ? _selectedCategory : null,
         tema: _selectedTema,
         demografis: _selectedDemografis,
       );
@@ -555,6 +562,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     String? tempStatus = _selectedStatus;
     String? tempTema = _selectedTema;
     String? tempDemografis = _selectedDemografis;
+    String tempCategory = _selectedCategory;
 
     showModalBottomSheet(
       context: context,
@@ -660,6 +668,53 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                         ),
 
                         const SizedBox(height: 16),
+
+                        if (_availableCategories.isNotEmpty && tempSort.id.toLowerCase() == 'latest') ...[
+                          Text(
+                            'Kategori',
+                            style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: _availableCategories.map((c) {
+                              final isSelected = tempCategory == c['val'];
+                              return ChoiceChip(
+                                label: Text(c['label']!),
+                                labelStyle: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                  color: isSelected
+                                      ? theme.colorScheme.onPrimaryContainer
+                                      : theme.colorScheme.onSurface,
+                                ),
+                                selected: isSelected,
+                                showCheckmark: false,
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.outline.withValues(alpha: 0.2),
+                                    width: 1,
+                                  ),
+                                ),
+                                backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                                selectedColor: theme.colorScheme.primaryContainer,
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                onSelected: (_) {
+                                  setSheetState(() {
+                                    tempCategory = c['val']!;
+                                  });
+                                },
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
 
                         // Bahasa
                         Text(
@@ -1024,6 +1079,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                                       _selectedStatus = tempStatus;
                                       _selectedTema = tempTema;
                                       _selectedDemografis = tempDemografis;
+                                      _selectedCategory = tempCategory;
                                     });
                                     _fetchManga(1);
                                   },
@@ -2182,7 +2238,8 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               SliverPersistentHeader(
               pinned: true,
               delegate: _SliverGenreHeaderDelegate(
-                signature: '${_selectedGenres.join(",")}_${displayGenres.length}_${theme.brightness.name}',
+                signature:
+                    '${_selectedGenres.join(",")}_${displayGenres.length}_${_selectedSort.id}_${_selectedCategory}_${_selectedType ?? ""}_${_selectedStatus ?? ""}_${theme.brightness.name}',
                 child: Container(
                   height: 46,
                   color: theme.scaffoldBackgroundColor,
@@ -2233,6 +2290,93 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                         ),
                       ),
                       const SizedBox(width: 4),
+
+                      // Softkomik Latest Category selector chip
+                      if (_supportsLatestCategory)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
+                          child: PopupMenuButton<String>(
+                            initialValue: _selectedCategory,
+                            tooltip: 'Ganti kategori',
+                            onSelected: (val) {
+                              if (val == _selectedCategory) return;
+                              setState(() => _selectedCategory = val);
+                              _fetchManga(1);
+                            },
+                            itemBuilder: (context) => _availableCategories.map((c) {
+                              final val = c['val']!;
+                              final isSelected = val == _selectedCategory;
+                              return PopupMenuItem<String>(
+                                value: val,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      isSelected ? Icons.check_rounded : Icons.label_outline_rounded,
+                                      size: 18,
+                                      color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      c['label']!,
+                                      style: TextStyle(
+                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                        color: isSelected ? theme.colorScheme.primary : null,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                            child: Material(
+                              color: _selectedCategory != 'normal'
+                                  ? theme.colorScheme.primaryContainer
+                                  : theme.colorScheme.surfaceContainerHigh,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                side: BorderSide(
+                                  color: _selectedCategory != 'normal'
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.outline.withValues(alpha: 0.25),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 10, right: 6, top: 4, bottom: 4),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.category_outlined,
+                                      size: 15,
+                                      color: _selectedCategory != 'normal'
+                                          ? theme.colorScheme.onPrimaryContainer
+                                          : theme.colorScheme.onSurface,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Kategori: ${MangaSource.formatCategoryLabel(_selectedCategory)}',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: _selectedCategory != 'normal'
+                                            ? theme.colorScheme.onPrimaryContainer
+                                            : theme.colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Icon(
+                                      Icons.arrow_drop_down_rounded,
+                                      size: 18,
+                                      color: _selectedCategory != 'normal'
+                                          ? theme.colorScheme.onPrimaryContainer
+                                          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
 
                       // Active type chip with dismiss
                       if (_selectedType != null)

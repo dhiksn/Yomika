@@ -587,6 +587,34 @@ class MangaSource {
     }
   }
 
+  /// Returns available `category` options for `latest` sort on sources that support it.
+  static List<Map<String, String>> getLatestCategoriesForSource(String sourceId) {
+    switch (sourceId.toLowerCase()) {
+      case 'softkomik':
+        return const [
+          {'label': 'Semua', 'val': 'all'},
+          {'label': 'Normal', 'val': 'normal'},
+          {'label': 'Sensitive & NSFW', 'val': 'sensitive+nsfw'},
+        ];
+      default:
+        return const [];
+    }
+  }
+
+  static String formatCategoryLabel(String? category) {
+    switch (category?.toLowerCase()) {
+      case 'all':
+        return 'Semua';
+      case 'sensitive+nsfw':
+      case 'sensitive':
+      case 'nsfw':
+        return 'Sensitive & NSFW';
+      case 'normal':
+      default:
+        return 'Normal';
+    }
+  }
+
   static String formatTypeLabel(String? type) {
     if (type == null) return '';
     switch (type.toLowerCase()) {

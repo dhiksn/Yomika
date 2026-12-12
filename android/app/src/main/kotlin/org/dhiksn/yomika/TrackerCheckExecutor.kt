@@ -2,13 +2,18 @@ package org.dhiksn.yomika
 
 import android.content.Context
 import kotlinx.coroutines.*
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 object TrackerCheckExecutor {
 
@@ -19,9 +24,40 @@ object TrackerCheckExecutor {
     private const val API_BASE_URL = "https://manga.dhiksn.my.id/api"
 
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(ITEM_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
+
+    private suspend fun executeCancellable(request: Request): String? =
+        suspendCancellableCoroutine { continuation ->
+            val call = httpClient.newCall(request)
+            continuation.invokeOnCancellation {
+                try {
+                    call.cancel()
+                } catch (_: Exception) {}
+            }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) {
+                        continuation.resume(null)
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val body = try {
+                        response.use { res ->
+                            if (res.isSuccessful) res.body?.string() else null
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (continuation.isActive) {
+                        continuation.resume(body)
+                    }
+                }
+            })
+        }
 
     data class TrackerChapter(
         val title: String,
@@ -120,16 +156,7 @@ object TrackerCheckExecutor {
                     .build()
 
                 val responseBodyStr = withTimeoutOrNull(ITEM_TIMEOUT_MS) {
-                    try {
-                        val response = httpClient.newCall(request).execute()
-                        if (response.isSuccessful) {
-                            response.body?.string()
-                        } else {
-                            null
-                        }
-                    } catch (_: Exception) {
-                        null
-                    }
+                    executeCancellable(request)
                 }
 
                 if (responseBodyStr.isNullOrBlank()) {

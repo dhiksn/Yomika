@@ -97,7 +97,9 @@ class TrackerForegroundService : Service() {
                         val result = checkResult
                         if (result != null && result.pendingNotificationItems.isNotEmpty()) {
                             try {
-                                notificationManager.showBatchUpdateNotifications(result.pendingNotificationItems)
+                                withTimeoutOrNull(20_000L) {
+                                    notificationManager.showBatchUpdateNotifications(result.pendingNotificationItems)
+                                }
                             } catch (e: Exception) {
                                 android.util.Log.e("TrackerService", "Failed posting batch notifications: ${e.message}")
                             }

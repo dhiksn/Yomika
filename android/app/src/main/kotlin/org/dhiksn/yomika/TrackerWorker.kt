@@ -10,7 +10,9 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
@@ -96,7 +98,9 @@ class TrackerWorker(
 
             if (checkResult.pendingNotificationItems.isNotEmpty()) {
                 try {
-                    notificationManager.showBatchUpdateNotifications(checkResult.pendingNotificationItems)
+                    withTimeoutOrNull(20_000L) {
+                        notificationManager.showBatchUpdateNotifications(checkResult.pendingNotificationItems)
+                    }
                 } catch (e: Exception) {
                     Log.e(LOG_TAG, "Failed posting batch notifications: ${e.message}")
                 }
@@ -118,14 +122,16 @@ class TrackerWorker(
                 Result.failure()
             }
         } finally {
-            try {
-                if (wakeLock?.isHeld == true) {
-                    wakeLock.release()
-                }
-            } catch (_: Exception) {}
-            try {
-                notificationManager.cancelProgressNotification()
-            } catch (_: Exception) {}
+            withContext(NonCancellable) {
+                try {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
+                    }
+                } catch (_: Exception) {}
+                try {
+                    notificationManager.cancelProgressNotification()
+                } catch (_: Exception) {}
+            }
         }
     }
 }
