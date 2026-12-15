@@ -448,9 +448,13 @@ class HistoryScreenState extends State<HistoryScreen> {
     final savedRatio = (item['pageOffsetRatio'] as num?)?.toDouble();
     final savedPage = (item['page'] as num?)?.toInt() ?? 1;
     final savedTotalPages = (item['totalPages'] as num?)?.toInt() ?? 1;
+    final savedPercent = (item['percent'] as num?)?.toDouble() ?? 0.0;
     // startAtEnd hanya kalau chapter ini benar-benar selesai (page >= totalPages),
-    // bukan berdasarkan percent manga keseluruhan yang bisa menyesatkan.
-    final isCompleted = savedTotalPages > 1 && savedPage >= savedTotalPages;
+    // bukan berdasarkan percent manga keseluruhan yang bisa menyesatkan. Percent
+    // 1.0 tetap dipakai: record lama bisa menyimpan percent 1.0 dengan page yang
+    // tertinggal beberapa halaman, dan "Lanjut" harus tetap mendarat di ujung.
+    final isCompleted = savedTotalPages > 1 &&
+        (savedPage >= savedTotalPages || savedPercent >= 0.999);
 
     Navigator.push(
       context,

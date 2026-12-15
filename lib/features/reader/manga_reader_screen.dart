@@ -373,16 +373,36 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _scheduleAutoHideControls(duration: const Duration(seconds: 3));
   }
 
-  Future<void> _exitReader() async {
-    _isExiting = true;
-    _captureWebtoonAnchor();
+  /// Commits the final reading position exactly once, no matter how the reader is
+  /// dismissed: the app-bar back button, the Android back gesture (PopScope) or a
+  /// programmatic pop all end up here, so every exit path agrees on whether the
+  /// chapter was finished. Saving "not completed" from one path and "completed"
+  /// from another is what left the last chapter at 99% with a stale page.
+  Future<void> _commitReadingPosition() async {
+    if (_savedOnExit) return;
+    // Resume/jump yang belum selesai bukan alasan untuk melewatkan commit:
+    // posisi tujuan sudah dipegang _currentPageIndex, jadi itulah yang disimpan.
+    // Melewatkannya membuat record tertinggal di posisi lama (mis. halaman 11/13,
+    // percent 0.99) sehingga badge tidak pernah centang dan "Lanjut" mendarat
+    // sebelum ujung bab.
+    final resumeInFlight = _resumePending || _applyingResume;
+    if (!resumeInFlight) _captureWebtoonAnchor();
     _cancelWebtoonResume();
-    if (!_resumePending && !_applyingResume && !_savedOnExit) {
-      _savedOnExit = true;
-      final isLastChapterAndAtEnd = _nextChapter == null &&
-          (_currentPageIndex >= (_chapterPages?.pages.length ?? 1) - 1);
-      await _saveProgress(isClosing: true, markAsCompleted: isLastChapterAndAtEnd);
-    }
+    _isExiting = true;
+    _savedOnExit = true;
+    final pagesCount = _chapterPages?.pages.length ?? 0;
+    final atChapterEnd = pagesCount > 0 &&
+        (_currentPageIndex >= pagesCount - 1 ||
+            (_readerMode == ReaderMode.webtoon && _lastWebtoonProgress >= 0.998));
+    await _saveProgress(
+      isClosing: true,
+      markAsCompleted: _nextChapter == null && atChapterEnd,
+      trustCurrentIndex: resumeInFlight,
+    );
+  }
+
+  Future<void> _exitReader() async {
+    await _commitReadingPosition();
     LocalStorage.clearActiveReaderSession();
     if (mounted) Navigator.pop(context);
   }
@@ -765,13 +785,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       canPop: !_showAutoScrollPanel,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
-          _isExiting = true;
-          _captureWebtoonAnchor();
-          _cancelWebtoonResume();
-          if (!_resumePending && !_applyingResume && !_savedOnExit) {
-            _savedOnExit = true;
-            _saveProgress(isClosing: true);
-          }
+          _commitReadingPosition();
           LocalStorage.clearActiveReaderSession();
           return;
         }

@@ -58,6 +58,18 @@ class LocalStorage {
     _customCoverCache.clear();
   }
 
+  static Future<Box> _openBoxSafe(String name) async {
+    try {
+      return await Hive.openBox(name);
+    } catch (e) {
+      debugPrint('[LocalStorage] Box "$name" corrupt ($e), recreating box...');
+      try {
+        await Hive.deleteBoxFromDisk(name);
+      } catch (_) {}
+      return await Hive.openBox(name);
+    }
+  }
+
   static Future<void> init([String? customPath]) async {
     _prefs = await SharedPreferences.getInstance();
     if (customPath != null) {
@@ -81,10 +93,10 @@ class LocalStorage {
         }
       }
     }
-    _favoritesBox = await Hive.openBox('favorites');
-    _historyBox   = await Hive.openBox('history');
-    _settingsBox  = await Hive.openBox('settings');
-    _feedBox      = await Hive.openBox('feed');
+    _favoritesBox = await _openBoxSafe('favorites');
+    _historyBox   = await _openBoxSafe('history');
+    _settingsBox  = await _openBoxSafe('settings');
+    _feedBox      = await _openBoxSafe('feed');
 
     _favoritesBox.watch().listen((_) => invalidateFavoriteCache());
     _settingsBox.watch().listen((_) => invalidateCustomCoverCache());

@@ -619,16 +619,30 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
 
     // If the bottom of the last page has reached the bottom of the viewport,
     // anchor on the last page at 1.0 even if it's shorter than viewportH / 2.
-    if (_isWebtoonAtBottom()) {
+    //
+    // The scroll fraction reported by the panel is the authority here: the
+    // rendered box of a short last page (end-of-chapter credits/promo art) is
+    // not reliable on its own, and without this the viewport-center fallback
+    // below anchors 1-2 pages early. That saved position then clamps the
+    // percent to 0.99 (history badge never completes) and "Lanjut" resumes
+    // before the end of the chapter.
+    final bool atContentEnd = _lastWebtoonProgress >= 0.998;
+    if (atContentEnd || _isWebtoonAtBottom()) {
       final lastIdx = pages.length - 1;
       final lastBox = _pageKeys[lastIdx]?.currentContext?.findRenderObject() as RenderBox?;
-      if (lastBox != null && lastBox.attached && lastBox.hasSize && lastBox.size.height > 0) {
+      final lastHeight = (lastBox != null &&
+              lastBox.attached &&
+              lastBox.hasSize &&
+              lastBox.size.height > 0)
+          ? lastBox.size.height
+          : 0.0;
+      if (atContentEnd || lastHeight > 0) {
         _lastWebtoonAnchorPage = lastIdx;
-        _lastWebtoonPageOffset = lastBox.size.height;
+        _lastWebtoonPageOffset = lastHeight;
         _lastWebtoonPageRatio = 1.0;
         return (
           pageIndex: lastIdx,
-          pageOffset: lastBox.size.height,
+          pageOffset: lastHeight,
           pageRatio: 1.0,
         );
       }
@@ -959,7 +973,14 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
     _lastResumeAppliedDelta = null;
   }
 
-  Future<void> _saveProgress({bool isClosing = false, bool markAsCompleted = false}) async {
+  /// [trustCurrentIndex] dipakai saat reader ditutup ketika resume/jump masih
+  /// berjalan: saat itu viewport belum selesai bergerak, tapi posisi tujuan
+  /// sudah dipegang [_currentPageIndex], jadi itu yang harus disimpan.
+  Future<void> _saveProgress({
+    bool isClosing = false,
+    bool markAsCompleted = false,
+    bool trustCurrentIndex = false,
+  }) async {
     if (_chapterPages == null) return;
     if (_resumePending || _applyingResume || _isSliderDragging) return;
 
@@ -969,8 +990,12 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
 
     if (_readerMode == ReaderMode.webtoon && _chapterPages != null && _chapterPages!.pages.isNotEmpty) {
       final pagesCount = _chapterPages!.pages.length;
-      final anchor = _captureWebtoonAnchor();
-      if (anchor != null) {
+      final anchor = trustCurrentIndex ? null : _captureWebtoonAnchor();
+      if (trustCurrentIndex) {
+        anchorPageIndex = _currentPageIndex.clamp(0, pagesCount - 1);
+        pageOffset = _resumePageOffset;
+        pageRatio = _resumeRatio;
+      } else if (anchor != null) {
         anchorPageIndex = anchor.pageIndex.clamp(0, pagesCount - 1);
         pageOffset = anchor.pageOffset;
         pageRatio = anchor.pageRatio;
@@ -993,6 +1018,15 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
     final chIdx = _findChapterIndex(_currentChapter);
     final totalChs = _chapters.length;
     final pagesCount = _chapterPages!.totalPages;
+    final int pageListLen = _chapterPages!.pages.length;
+    // "Selesai" harus berarti ujung bab yang tersimpan. Yang dipakai untuk resume
+    // dan untuk badge riwayat adalah pasangan page/totalPages ini, jadi kalau
+    // pemanggil menyatakan bab selesai, jangan percaya anchor yang bisa saja
+    // tertinggal 1-2 halaman di halaman kredit/promo yang pendek.
+    if (markAsCompleted && pageListLen > 0 && anchorPageIndex < pageListLen - 1) {
+      anchorPageIndex = pageListLen - 1;
+      pageRatio = 1.0;
+    }
     double? totalProgress;
     if (totalChs > 0 && chIdx >= 0) {
       final pageFrac = pagesCount > 0 ? (anchorPageIndex + 1) / pagesCount : 0.0;
