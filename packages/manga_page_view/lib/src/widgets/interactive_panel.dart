@@ -779,10 +779,28 @@ class InteractivePanelState extends State<InteractivePanel>
     _zoomAnimationUpdateListener?.call();
   }
 
+  bool _pendingChildSizeUpdate = false;
+
   void _updateChildSize() {
-    final childSize =
-        (_childKey.currentContext!.findRenderObject() as RenderBox).size;
-    _childSize.value = childSize;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_pendingChildSizeUpdate) return;
+      _pendingChildSizeUpdate = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _pendingChildSizeUpdate = false;
+        if (!mounted) return;
+        _readAndSetChildSize();
+      });
+      return;
+    }
+    _readAndSetChildSize();
+  }
+
+  void _readAndSetChildSize() {
+    final ro = _childKey.currentContext?.findRenderObject();
+    if (ro is RenderBox && ro.attached && ro.hasSize) {
+      _childSize.value = ro.size;
+    }
   }
 
   void _onChildSizeChanged() {

@@ -4243,9 +4243,11 @@ class LocalStorage {
     if (slug.isEmpty || coverUrl == null || coverUrl.trim().isEmpty) return;
     if (hasSavedCover(slug, source: source)) return;
 
+    final effectiveUrl = CachedCover.normalizeUrl(coverUrl) ?? coverUrl.trim();
+
     // 1. Periksa apakah sudah ada di CacheManager memory/disk cache
     try {
-      final fileInfo = await MangaCoverCacheManager.instance.getFileFromCache(coverUrl);
+      final fileInfo = await MangaCoverCacheManager.instance.getFileFromCache(effectiveUrl);
       if (fileInfo != null && fileInfo.file.existsSync() && fileInfo.file.lengthSync() > 100) {
         final bytes = await fileInfo.file.readAsBytes();
         await savePersistentCover(slug, bytes, source: source);
@@ -4259,24 +4261,35 @@ class LocalStorage {
         final dio = Dio(BaseOptions(
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 20),
-          headers: refererFor(coverUrl, source: source),
+          headers: refererFor(effectiveUrl, source: source),
         ));
 
         Response<List<int>> resp;
         try {
           resp = await dio.get<List<int>>(
-            coverUrl,
+            effectiveUrl,
             options: Options(responseType: ResponseType.bytes),
           );
         } catch (_) {
           // Fallback ke WordPress Photon CDN jika URL asli diblokir ISP / Cloudflare
-          final clean = coverUrl.replaceFirst(RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)'), '');
+          final clean = effectiveUrl.replaceFirst(RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)'), '');
           final noScheme = clean.replaceFirst(RegExp(r'^https?://'), '');
           final photonUrl = 'https://i0.wp.com/$noScheme';
-          resp = await dio.get<List<int>>(
-            photonUrl,
-            options: Options(responseType: ResponseType.bytes),
-          );
+          try {
+            resp = await dio.get<List<int>>(
+              photonUrl,
+              options: Options(responseType: ResponseType.bytes),
+            );
+          } catch (_) {
+            final wsrvUrl = 'https://wsrv.nl/?url=${Uri.encodeComponent(clean)}&we';
+            resp = await dio.get<List<int>>(
+              wsrvUrl,
+              options: Options(
+                responseType: ResponseType.bytes,
+                headers: refererFor(wsrvUrl, source: source),
+              ),
+            );
+          }
         }
 
         if (resp.statusCode == 200 && resp.data != null && resp.data!.isNotEmpty) {

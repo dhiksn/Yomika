@@ -363,6 +363,15 @@ class CachedCover extends StatefulWidget {
 
     url = url.replaceAll(' ', '%20');
 
+    // Migrasi domain CDN Komiku yang sudah mati (thumbnail.komiku.org -> thumbnail.komiku.to)
+    url = url.replaceFirstMapped(
+      RegExp(
+        r'^(https?://(?:i\d+\.wp\.com/)?)thumbnail\.komiku\.org(?=/|$)',
+        caseSensitive: false,
+      ),
+      (m) => '${m[1]}thumbnail.komiku.to',
+    );
+
     if (url.startsWith('http://linksaya.com') || url.startsWith('http://cdn.linksaya.com')) {
       url = url.replaceFirst('http://', 'https://');
     }
