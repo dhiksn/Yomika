@@ -164,6 +164,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   final Map<int, double> _knownPageHeights = {};
   double _pendingAboveViewportHeightDelta = 0.0;
   bool _aboveViewportCompScheduled = false;
+  final Map<int, double> _pendingResizedPages = {};
   double _lastWebtoonProgress = 0.0;
   bool _isScrollingUp = false;
   bool _resumeFollowAnchor = false;
@@ -388,6 +389,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     final resumeInFlight = _resumePending || _applyingResume;
     if (!resumeInFlight) _captureWebtoonAnchor();
     _cancelWebtoonResume();
+    _isSliderDragging = false;
     _isExiting = true;
     _savedOnExit = true;
     final pagesCount = _chapterPages?.pages.length ?? 0;

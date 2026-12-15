@@ -1805,11 +1805,13 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       }
       final savedRatio = (historyItem['pageOffsetRatio'] as num?)?.toDouble();
       final totalPages = (historyItem['totalPages'] as num?)?.toInt() ?? 0;
-      final isChapterFinished = totalPages > 0 && savedPage >= totalPages;
+      final savedPercent = (historyItem['percent'] as num?)?.toDouble() ?? 0.0;
       final chronoChapters = _getChronologicalChapters();
       final targetIdx = chronoChapters.indexOf(ch);
       final isLastChapter =
           targetIdx >= 0 && targetIdx == chronoChapters.length - 1;
+      final isChapterFinished = (totalPages > 0 && savedPage >= totalPages) ||
+          (isLastChapter && savedPercent >= 0.999);
       final isCompleted = isChapterFinished && isLastChapter;
       _openReader(
         ch,
@@ -1843,12 +1845,16 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
           .firstOrNull;
       final savedPage = (historyItem['page'] as num?)?.toInt() ?? 0;
       final totalPages = (historyItem['totalPages'] as num?)?.toInt() ?? 0;
+      final savedPercent = (historyItem['percent'] as num?)?.toDouble() ?? 0.0;
       final histOffsetRatio =
           (historyItem['pageOffsetRatio'] as num?)?.toDouble() ?? 0.0; // isCurrentChapterFinished hanya berdasarkan halaman chapter, bukan percent manga keseluruhan.
+      final isMatchedLast = matchedChapter != null &&
+          chronoChapters.indexOf(matchedChapter) == chronoChapters.length - 1;
       final isCurrentChapterFinished =
           (totalPages > 0 && savedPage >= totalPages) ||
           (histOffsetRatio >= 0.95 &&
-              (totalPages <= 1 || savedPage >= totalPages));
+              (totalPages <= 1 || savedPage >= totalPages)) ||
+          (isMatchedLast && savedPercent >= 0.999);
       _loadFeedUnreadChapters();
       Chapter? targetChapter;
       bool openAtStart = false;
@@ -1954,7 +1960,8 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       final targetIdx = chronoChapters.indexOf(targetChapter);
       final isLastChapter =
           targetIdx >= 0 && targetIdx == chronoChapters.length - 1;
-      final isCompleted = isCurrentChapterFinished && isLastChapter;
+      final isCompleted =
+          (isCurrentChapterFinished || savedPercent >= 0.999) && isLastChapter;
       _openReader(
         targetChapter,
         initialPage: savedPage,

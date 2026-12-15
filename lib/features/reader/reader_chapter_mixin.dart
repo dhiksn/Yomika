@@ -788,46 +788,50 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
         _applyingResume) {
       return;
     }
-    final box = _pageKeys[index]?.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.attached || !box.hasSize || box.size.height <= 0) {
-      return;
-    }
-    final newH = box.size.height;
-    final oldH = _knownPageHeights[index] ?? fallbackInitialHeight;
-    _knownPageHeights[index] = newH;
-    final deltaH = newH - oldH;
-    if (deltaH.abs() <= 2.0) return;
-
-    final viewportBox =
-        _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
-    if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
-      return;
-    }
-    final topDy = box.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
-    final oldBottomDy = topDy + oldH;
-    // Only compensate if the ENTIRE page was above the top of the viewport
-    // before resizing. Even if its new height crosses y = 0, its old bottom
-    // pushed everything below it down/up by deltaH.
-    if (oldBottomDy <= 2.0) {
-      _pendingAboveViewportHeightDelta += deltaH;
-      if (!_aboveViewportCompScheduled) {
-        _aboveViewportCompScheduled = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _aboveViewportCompScheduled = false;
-          final totalDelta = _pendingAboveViewportHeightDelta;
-          _pendingAboveViewportHeightDelta = 0.0;
-          if (!mounted ||
-              _isExiting ||
-              _resumeFollowAnchor ||
-              _applyingResume ||
-              totalDelta.abs() <= 2.0) {
-            return;
-          }
-          _mangaPageViewController.scrollBy(totalDelta);
-          WidgetsBinding.instance.ensureVisualUpdate();
-        });
+    _pendingResizedPages.putIfAbsent(index, () => fallbackInitialHeight);
+    if (_aboveViewportCompScheduled) return;
+    _aboveViewportCompScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _aboveViewportCompScheduled = false;
+      final batch = Map<int, double>.from(_pendingResizedPages);
+      _pendingResizedPages.clear();
+      if (!mounted ||
+          _isExiting ||
+          _readerMode != ReaderMode.webtoon ||
+          _resumeFollowAnchor ||
+          _applyingResume ||
+          batch.isEmpty) {
+        return;
       }
-    }
+      final viewportBox =
+          _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
+      if (viewportBox == null || !viewportBox.attached || !viewportBox.hasSize) {
+        return;
+      }
+      double totalDelta = 0.0;
+      for (final entry in batch.entries) {
+        final pageIdx = entry.key;
+        final fallbackH = entry.value;
+        final box = _pageKeys[pageIdx]?.currentContext?.findRenderObject() as RenderBox?;
+        if (box == null || !box.attached || !box.hasSize || box.size.height <= 0) {
+          continue;
+        }
+        final newH = box.size.height;
+        final oldH = _knownPageHeights[pageIdx] ?? fallbackH;
+        _knownPageHeights[pageIdx] = newH;
+        final deltaH = newH - oldH;
+        if (deltaH.abs() <= 2.0) continue;
+
+        final topDy = box.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
+        final oldBottomDy = topDy + oldH;
+        if (oldBottomDy <= 2.0) {
+          totalDelta += deltaH;
+        }
+      }
+      if (totalDelta.abs() <= 2.0) return;
+      _mangaPageViewController.scrollBy(totalDelta);
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
   }
 
   void _scheduleWebtoonResumeAnchor() {
@@ -920,7 +924,11 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
       if (!hitClamp) {
         _lastResumeObservedTop = currentTop;
         _lastResumeAppliedDelta = delta;
-        _mangaPageViewController.scrollBy(delta);
+        if (_resumeToEnd && delta > 0) {
+          _mangaPageViewController.moveToProgress(1.0);
+        } else {
+          _mangaPageViewController.scrollBy(delta);
+        }
         WidgetsBinding.instance.ensureVisualUpdate();
         _scheduleWebtoonResumeAnchor();
       }

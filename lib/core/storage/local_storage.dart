@@ -2519,8 +2519,26 @@ class LocalStorage {
     if (percentVal != null && percentVal > 0) {
       var p = percentVal.clamp(0.0, 1.0);
 
-      // Sumber 1: effectiveTotal > savedTotal (ada chapter baru sejak terakhir dibaca)
-      if (effectiveTotal != null && savedTotal > 0 && effectiveTotal > savedTotal) {
+      // Sumber 1: effectiveTotal > savedTotal (ada chapter baru sejak terakhir dibaca).
+      // Pastikan chapter yang sedang dibaca memang belum mencapai effectiveTotal
+      // (beberapa source punya nomor chapter yang loncat sehingga jumlah list
+      // chapter lebih kecil dari nomor chapter terbaru).
+      int? savedDisplayChNum;
+      final chTitle = item['chapterTitle']?.toString() ?? '';
+      final chSlug = item['chapterSlug']?.toString() ?? '';
+      final chMatch = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(chTitle) ??
+          RegExp(r'(\d+(?:\.\d+)?)').firstMatch(chSlug);
+      if (chMatch != null) {
+        savedDisplayChNum = double.tryParse(chMatch.group(1) ?? '')?.toInt();
+      }
+      final alreadyAtLatestDisplayCh = savedDisplayChNum != null &&
+          effectiveTotal != null &&
+          savedDisplayChNum >= effectiveTotal;
+
+      if (effectiveTotal != null &&
+          savedTotal > 0 &&
+          effectiveTotal > savedTotal &&
+          !alreadyAtLatestDisplayCh) {
         final newCount = effectiveTotal - savedTotal;
         final raw = (chNum > 0 ? chNum : savedTotal) / effectiveTotal;
         final adjusted = newCount >= 3
