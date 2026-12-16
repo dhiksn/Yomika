@@ -1,133 +1,174 @@
+import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/storage/local_storage.dart';
 import '../models/page_translation_result.dart';
-import '../models/translated_block.dart';
 import '../models/translation_language.dart';
-import 'manga_inpainting_service.dart';
-import 'manga_ocr_service.dart';
-import 'manga_translation_service.dart';
 import 'translation_cache_service.dart';
 
-/// Master translation engine coordinating OCR, language detection, translation, and inpainting.
+/// Master translation engine backed by manga-api's image translation endpoints
+/// (`/api/manga/translate/download` or `/api/torii/translate/download`).
 class MangaTranslatorEngine {
   static final TranslationCacheService _cacheService = TranslationCacheService.instance;
 
-  /// Process and translate a single manga page image.
+  static String _resolveApiBaseUrl() {
+    try {
+      final stored = LocalStorage.getBaseUrl().trim();
+      if (stored.isNotEmpty) {
+        var clean = stored.replaceAll(RegExp(r'/+$'), '');
+        if (!clean.endsWith('/api')) {
+          clean = '$clean/api';
+        }
+        return clean;
+      }
+    } catch (_) {}
+    return ApiClient.defaultBaseUrl;
+  }
+
+  static String _resolveProvider() {
+    try {
+      final raw = LocalStorage.getTranslatorEngine().trim().toLowerCase();
+      if (raw == 'torii' || raw == 'runemanga') return raw;
+    } catch (_) {}
+    return 'manga';
+  }
+
+  /// Process and translate a single manga page image via manga-api.
   static Future<PageTranslationResult> processPage({
     required File imageFile,
     required String pageKey,
     required TranslationLanguage sourceLanguage,
     required TranslationLanguage targetLanguage,
+    String? providerOverride,
     bool bypassCache = false,
   }) async {
+    final provider = providerOverride ?? _resolveProvider();
+
     // 1. Check disk cache first unless explicitly bypassed
     if (!bypassCache) {
-      final cached = await _cacheService.get(
+      final cachedFile = await _cacheService.getTranslatedImage(
         pageKey,
-        sourceLang: sourceLanguage.code,
         targetLang: targetLanguage.code,
+        provider: provider,
       );
-      if (cached != null) {
-        return cached;
+      if (cachedFile != null) {
+        return PageTranslationResult(
+          pageKey: pageKey,
+          sourceLangCode: sourceLanguage.code,
+          targetLangCode: targetLanguage.code,
+          timestamp: DateTime.now(),
+          translatedImagePath: cachedFile.path,
+        );
       }
     }
 
-    // 2. Decode image metadata for accurate coordinate scaling
-    Size imageSize = const Size(1000, 1400);
-    try {
-      final bytes = await imageFile.readAsBytes();
-      final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      imageSize = Size(frame.image.width.toDouble(), frame.image.height.toDouble());
-      frame.image.dispose();
-      codec.dispose();
-    } catch (_) {
-      try {
-        final bytes = await imageFile.readAsBytes();
-        final decoded = img.decodeImage(bytes);
-        if (decoded != null) {
-          imageSize = Size(decoded.width.toDouble(), decoded.height.toDouble());
-        }
-      } catch (_) {}
-    }
+    final baseUrl = _resolveApiBaseUrl();
+    final endpoint = switch (provider) {
+      'torii' => '$baseUrl/torii/translate/download',
+      'runemanga' => '$baseUrl/runemanga/translate',
+      _ => '$baseUrl/manga/translate/download',
+    };
 
-    // 3. OCR Text Detection
-    final ocrBlocks = await MangaOcrService.recognizeText(
-      imageFile,
-      language: sourceLanguage,
+    final dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 25),
+        sendTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 90),
+        headers: const {
+          'User-Agent': 'MangaReader/1.3.5',
+        },
+      ),
     );
 
-    if (ocrBlocks.isEmpty) {
-      final emptyResult = PageTranslationResult(
+    final fileName = imageFile.uri.pathSegments.isNotEmpty
+        ? imageFile.uri.pathSegments.last
+        : 'page.jpg';
+
+    final formData = FormData.fromMap({
+      'image': await MultipartFile.fromFile(
+        imageFile.path,
+        filename: fileName.isNotEmpty ? fileName : 'page.jpg',
+      ),
+      'to': targetLanguage.code,
+      if (provider == 'torii') ...{
+        'from': sourceLanguage.code,
+        'translator': 'torii-1',
+      } else if (provider == 'runemanga') ...{
+        'from': sourceLanguage.code,
+        'mode': 'translate',
+      } else ...{
+        'model': 'default',
+        'font': 'CCWildWords.otf',
+      },
+    });
+
+    try {
+      final response = await dio.post<List<int>>(
+        endpoint,
+        data: formData,
+        options: Options(
+          responseType: ResponseType.bytes,
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      final bytes = response.data;
+      final contentType =
+          (response.headers.value('content-type') ?? '').toLowerCase();
+
+      if (response.statusCode != 200 ||
+          bytes == null ||
+          bytes.isEmpty ||
+          contentType.contains('application/json')) {
+        String errMsg = 'Server mengembalikan status ${response.statusCode}';
+        if (bytes != null && bytes.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(utf8.decode(bytes));
+            if (decoded is Map && decoded['message'] != null) {
+              errMsg = decoded['message'].toString();
+            }
+          } catch (_) {}
+        }
+        throw Exception(errMsg);
+      }
+
+      String ext = 'webp';
+      if (contentType.contains('png')) {
+        ext = 'png';
+      } else if (contentType.contains('jpeg') || contentType.contains('jpg')) {
+        ext = 'jpg';
+      }
+
+      final savedFile = await _cacheService.saveTranslatedImage(
+        pageKey,
+        Uint8List.fromList(bytes),
+        targetLang: targetLanguage.code,
+        provider: provider,
+        ext: ext,
+      );
+
+      return PageTranslationResult(
         pageKey: pageKey,
-        blocks: [],
-        originalImageSize: imageSize,
         sourceLangCode: sourceLanguage.code,
         targetLangCode: targetLanguage.code,
         timestamp: DateTime.now(),
+        translatedImagePath: savedFile.path,
       );
-      await _cacheService.save(emptyResult);
-      return emptyResult;
+    } on DioException catch (e) {
+      String msg = e.message ?? 'Koneksi ke server terjemahan gagal';
+      final data = e.response?.data;
+      if (data is List<int> && data.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(utf8.decode(data));
+          if (decoded is Map && decoded['message'] != null) {
+            msg = decoded['message'].toString();
+          }
+        } catch (_) {}
+      }
+      debugPrint('[MangaTranslatorEngine] DioException: $msg');
+      throw Exception(msg);
     }
-
-    // 4. Resolve source language if 'auto'
-    TranslationLanguage resolvedSource = sourceLanguage;
-    if (sourceLanguage.isAuto) {
-      // Aggregate all texts on the page for high-confidence language identification
-      final allText = ocrBlocks.map((b) => b.text).join(' ');
-      final detectedCode = await MangaTranslationService.identifyLanguage(allText);
-      resolvedSource = TranslationLanguage.fromCode(detectedCode);
-    }
-
-    // 5. Batch Translate all detected blocks
-    final originalTexts = ocrBlocks.map((b) => b.text).toList();
-    final translatedTexts = await MangaTranslationService.translateBatch(
-      texts: originalTexts,
-      sourceLanguage: resolvedSource,
-      targetLanguage: targetLanguage,
-    );
-
-    // 6. Inpainting background color sampling
-    final boundingBoxes = ocrBlocks.map((b) => b.boundingBox).toList();
-    final bubbleStyles = await MangaInpaintingService.batchAnalyzeBubbleColors(
-      imageFile,
-      boundingBoxes,
-    );
-
-    // 7. Assemble final translated blocks
-    final translatedBlocks = <TranslatedBlock>[];
-    for (int i = 0; i < ocrBlocks.length; i++) {
-      final ocr = ocrBlocks[i];
-      final trans = (i < translatedTexts.length) ? translatedTexts[i] : ocr.text;
-      final style = (i < bubbleStyles.length)
-          ? bubbleStyles[i]
-          : const InpaintedBubbleStyle(bgColor: Colors.white, textColor: Colors.black);
-
-      translatedBlocks.add(
-        TranslatedBlock(
-          boundingBox: ocr.boundingBox,
-          originalText: ocr.text,
-          translatedText: trans,
-          textColor: style.textColor,
-          bgColor: style.bgColor,
-        ),
-      );
-    }
-
-    final result = PageTranslationResult(
-      pageKey: pageKey,
-      blocks: translatedBlocks,
-      originalImageSize: imageSize,
-      sourceLangCode: resolvedSource.code,
-      targetLangCode: targetLanguage.code,
-      timestamp: DateTime.now(),
-    );
-
-    // 8. Cache result
-    await _cacheService.save(result);
-
-    return result;
   }
 }

@@ -7,8 +7,6 @@ import '../models/page_translation_result.dart';
 import '../models/translation_language.dart';
 import '../providers/translator_settings_provider.dart';
 import '../services/manga_translator_engine.dart';
-import '../widgets/translated_page_overlay.dart';
-import '../widgets/translation_model_manager_dialog.dart';
 
 /// Screen allowing users to import any manga image from gallery or storage,
 /// translate it offline, zoom/pan, toggle original/translated, and copy text.
@@ -109,11 +107,6 @@ class _ImportTranslationScreenState extends ConsumerState<ImportTranslationScree
       appBar: AppBar(
         title: const Text('Terjemahkan Gambar Manga'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.download_for_offline_outlined),
-            tooltip: 'Model Offline',
-            onPressed: () => TranslationModelManagerDialog.show(context),
-          ),
           if (_selectedFile != null)
             IconButton(
               icon: Icon(_showOriginal ? Icons.translate_rounded : Icons.menu_book_rounded),
@@ -197,7 +190,7 @@ class _ImportTranslationScreenState extends ConsumerState<ImportTranslationScree
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Teks bahasa Jepang, Korea, Mandarin, atau Inggris akan otomatis diterjemahkan ke Bahasa Indonesia secara offline.',
+                            'Gambar manga akan dikirim ke endpoint translate manga-api dan langsung menampilkan hasil terjemahannya.',
                             textAlign: TextAlign.center,
                             style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                           ),
@@ -228,12 +221,13 @@ class _ImportTranslationScreenState extends ConsumerState<ImportTranslationScree
                         minScale: 0.8,
                         maxScale: 5.0,
                         child: Center(
-                          child: _showOriginal || _translationResult == null
+                          child: _showOriginal ||
+                                  _translationResult == null ||
+                                  !_translationResult!.hasTranslatedImage
                               ? Image.file(_selectedFile!)
-                              : TranslatedPageOverlay(
-                                  imageFile: _selectedFile!,
-                                  pageKey: 'imported_${_selectedFile!.path.hashCode}',
-                                  child: Image.file(_selectedFile!),
+                              : Image.file(
+                                  File(_translationResult!.translatedImagePath!),
+                                  gaplessPlayback: true,
                                 ),
                         ),
                       ),

@@ -4392,8 +4392,11 @@ class LocalStorage {
   static Future<void> setTranslatorMode(String mode) async =>
       await _settingsBox.put('translator_mode', mode);
 
-  static String getTranslatorEngine() =>
-      _settingsBox.get('translator_engine', defaultValue: 'groq') as String;
+  static String getTranslatorEngine() {
+    final val = (_settingsBox.get('translator_engine', defaultValue: 'manga') as String).trim().toLowerCase();
+    if (val == 'torii' || val == 'runemanga') return val;
+    return 'manga';
+  }
   static Future<void> setTranslatorEngine(String engine) async =>
       await _settingsBox.put('translator_engine', engine);
 

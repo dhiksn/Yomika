@@ -35,9 +35,6 @@ dependencies:
   workmanager: ^0.10.10
   app_badge_plus: ^1.4.0
   local_auth: ^3.0.2
-  google_mlkit_text_recognition: ^1.0.3
-  google_mlkit_translation: ^1.0.3
-  google_mlkit_language_id: ^1.0.3
   image: ^4.13.0
   image_picker: ^1.2.4
   extended_image: ^10.1.0

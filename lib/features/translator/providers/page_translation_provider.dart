@@ -9,6 +9,7 @@ class TranslationPageRequest {
   final String pageKey;
   final TranslationLanguage sourceLanguage;
   final TranslationLanguage targetLanguage;
+  final String provider;
   final bool bypassCache;
 
   const TranslationPageRequest({
@@ -16,6 +17,7 @@ class TranslationPageRequest {
     required this.pageKey,
     required this.sourceLanguage,
     required this.targetLanguage,
+    this.provider = 'manga',
     this.bypassCache = false,
   });
 
@@ -27,13 +29,20 @@ class TranslationPageRequest {
           pageKey == other.pageKey &&
           sourceLanguage.code == other.sourceLanguage.code &&
           targetLanguage.code == other.targetLanguage.code &&
+          provider == other.provider &&
           bypassCache == other.bypassCache;
 
   @override
-  int get hashCode => Object.hash(pageKey, sourceLanguage.code, targetLanguage.code, bypassCache);
+  int get hashCode => Object.hash(
+        pageKey,
+        sourceLanguage.code,
+        targetLanguage.code,
+        provider,
+        bypassCache,
+      );
 }
 
-/// FutureProvider family that translates a page image.
+/// FutureProvider family that translates a page image via manga-api.
 final pageTranslationProvider =
     FutureProvider.family<PageTranslationResult, TranslationPageRequest>((ref, request) async {
   return await MangaTranslatorEngine.processPage(
@@ -41,6 +50,7 @@ final pageTranslationProvider =
     pageKey: request.pageKey,
     sourceLanguage: request.sourceLanguage,
     targetLanguage: request.targetLanguage,
+    providerOverride: request.provider,
     bypassCache: request.bypassCache,
   );
 });

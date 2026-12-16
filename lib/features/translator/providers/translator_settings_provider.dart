@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/storage/local_storage.dart';
 import '../models/translation_language.dart';
-import '../services/manga_translation_service.dart';
 
 // ── Auto Translate Toggle ──────────────────────────────────────────────────
 
@@ -81,7 +80,7 @@ class TranslationModeNotifier extends Notifier<String> {
   }
 }
 
-// ── Speech Bubble Inpainting ───────────────────────────────────────────────
+// ── Speech Bubble Inpainting (retained for settings compatibility) ─────────
 
 final bubbleInpaintEnabledProvider =
     NotifierProvider<BubbleInpaintNotifier, bool>(BubbleInpaintNotifier.new);
@@ -111,89 +110,24 @@ class PeekOriginalNotifier extends Notifier<bool> {
   }
 }
 
-// ── Downloaded Models Manager ──────────────────────────────────────────────
-
-final downloadedModelsProvider =
-    NotifierProvider<DownloadedModelsNotifier, Map<String, bool>>(DownloadedModelsNotifier.new);
-
-class DownloadedModelsNotifier extends Notifier<Map<String, bool>> {
-  @override
-  Map<String, bool> build() {
-    _initCheck();
-    return {};
-  }
-
-  Future<void> _initCheck() async {
-    final statusMap = <String, bool>{};
-    for (final lang in TranslationLanguage.supportedLanguages) {
-      final bcp = lang.bcpCode;
-      if (bcp != null) {
-        statusMap[bcp] = await MangaTranslationService.isModelDownloaded(bcp);
-      }
-    }
-    state = statusMap;
-  }
-
-  Future<void> refresh() => _initCheck();
-
-  Future<bool> download(String bcpCode) async {
-    final success = await MangaTranslationService.downloadModel(bcpCode);
-    if (success) {
-      state = {...state, bcpCode: true};
-    }
-    return success;
-  }
-
-  Future<bool> delete(String bcpCode) async {
-    final success = await MangaTranslationService.deleteModel(bcpCode);
-    if (success) {
-      state = {...state, bcpCode: false};
-    }
-    return success;
-  }
-}
-
-// ── Translation Engine ('groq' vs 'mlkit') ─────────────────────────────────
+// ── Translation Endpoint Provider ('manga', 'torii', 'runemanga') ──────────
 
 final translatorEngineProvider =
     NotifierProvider<TranslatorEngineNotifier, String>(TranslatorEngineNotifier.new);
 
 class TranslatorEngineNotifier extends Notifier<String> {
+  static String _normalize(String raw) {
+    final val = raw.trim().toLowerCase();
+    if (val == 'torii' || val == 'runemanga') return val;
+    return 'manga';
+  }
+
   @override
-  String build() => LocalStorage.getTranslatorEngine();
+  String build() => _normalize(LocalStorage.getTranslatorEngine());
 
   void setEngine(String engine) {
-    LocalStorage.setTranslatorEngine(engine);
-    state = engine;
-  }
-}
-
-// ── Groq API Key ───────────────────────────────────────────────────────────
-
-final groqApiKeyProvider =
-    NotifierProvider<GroqApiKeyNotifier, String>(GroqApiKeyNotifier.new);
-
-class GroqApiKeyNotifier extends Notifier<String> {
-  @override
-  String build() => LocalStorage.getGroqApiKey();
-
-  void setApiKey(String key) {
-    LocalStorage.setGroqApiKey(key);
-    state = key;
-  }
-}
-
-// ── Groq Model Selection ───────────────────────────────────────────────────
-
-final groqModelProvider =
-    NotifierProvider<GroqModelNotifier, String>(GroqModelNotifier.new);
-
-class GroqModelNotifier extends Notifier<String> {
-  @override
-  String build() => LocalStorage.getGroqModel();
-
-  void setModel(String model) {
-    LocalStorage.setGroqModel(model);
-    state = model;
+    final normalized = _normalize(engine);
+    LocalStorage.setTranslatorEngine(normalized);
+    state = normalized;
   }
 }

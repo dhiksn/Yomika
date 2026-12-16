@@ -5,7 +5,8 @@ import 'package:path_provider/path_provider.dart';
 import '../models/page_translation_result.dart';
 
 /// Disk caching service for translated manga pages.
-/// Avoids repeated OCR and translation execution on revisited pages.
+/// Stores rendered translated images (and legacy JSON metadata) on disk
+/// to avoid repeated server translation requests on revisited pages.
 class TranslationCacheService {
   static TranslationCacheService? _instance;
   static TranslationCacheService get instance => _instance ??= TranslationCacheService._();
@@ -32,6 +33,52 @@ class TranslationCacheService {
     final safeKey = raw.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
     final hash = raw.hashCode.abs().toString();
     return 'trans_v6_${safeKey}_$hash.json';
+  }
+
+  String _generateImagePrefix(String pageKey, String provider, String targetLang) {
+    final raw = '${pageKey}_${provider}_$targetLang';
+    final safeKey = raw.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '_');
+    final truncated = safeKey.length > 48 ? safeKey.substring(0, 48) : safeKey;
+    final hash = raw.hashCode.abs().toString();
+    return 'img_v1_${truncated}_$hash';
+  }
+
+  /// Retrieve cached translated image file if available.
+  Future<File?> getTranslatedImage(
+    String pageKey, {
+    required String targetLang,
+    String provider = 'manga',
+  }) async {
+    try {
+      final dir = await _getCacheDirectory();
+      final prefix = _generateImagePrefix(pageKey, provider, targetLang);
+      for (final ext in const ['webp', 'png', 'jpg']) {
+        final file = File('${dir.path}/$prefix.$ext');
+        if (await file.exists() && await file.length() > 100) {
+          return file;
+        }
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[TranslationCacheService] Image read error for $pageKey: $e');
+      return null;
+    }
+  }
+
+  /// Save translated image bytes to disk cache.
+  Future<File> saveTranslatedImage(
+    String pageKey,
+    Uint8List bytes, {
+    required String targetLang,
+    String provider = 'manga',
+    String ext = 'webp',
+  }) async {
+    final dir = await _getCacheDirectory();
+    final prefix = _generateImagePrefix(pageKey, provider, targetLang);
+    final safeExt = (ext == 'png' || ext == 'jpg' || ext == 'webp') ? ext : 'webp';
+    final file = File('${dir.path}/$prefix.$safeExt');
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
   }
 
   /// Retrieve cached translation result if available

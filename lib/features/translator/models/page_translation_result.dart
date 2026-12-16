@@ -9,18 +9,23 @@ class PageTranslationResult {
   final String sourceLangCode;
   final String targetLangCode;
   final DateTime timestamp;
+  final String? translatedImagePath;
 
   const PageTranslationResult({
     required this.pageKey,
-    required this.blocks,
-    required this.originalImageSize,
+    this.blocks = const [],
+    this.originalImageSize = const Size(1000, 1400),
     required this.sourceLangCode,
     required this.targetLangCode,
     required this.timestamp,
+    this.translatedImagePath,
   });
 
-  bool get isEmpty => blocks.isEmpty;
-  bool get isNotEmpty => blocks.isNotEmpty;
+  bool get hasTranslatedImage =>
+      translatedImagePath != null && translatedImagePath!.isNotEmpty;
+
+  bool get isEmpty => blocks.isEmpty && !hasTranslatedImage;
+  bool get isNotEmpty => blocks.isNotEmpty || hasTranslatedImage;
 
   Map<String, dynamic> toJson() {
     return {
@@ -30,6 +35,7 @@ class PageTranslationResult {
       'sourceLang': sourceLangCode,
       'targetLang': targetLangCode,
       'timestamp': timestamp.millisecondsSinceEpoch,
+      if (translatedImagePath != null) 'translatedImagePath': translatedImagePath,
       'blocks': blocks.map((b) => b.toJson()).toList(),
     };
   }
@@ -46,10 +52,11 @@ class PageTranslationResult {
       timestamp: DateTime.fromMillisecondsSinceEpoch(
         json['timestamp'] as int? ?? DateTime.now().millisecondsSinceEpoch,
       ),
+      translatedImagePath: json['translatedImagePath'] as String?,
       blocks: (json['blocks'] as List<dynamic>?)
               ?.map((e) => TranslatedBlock.fromJson(e as Map<String, dynamic>))
               .toList() ??
-          [],
+          const [],
     );
   }
 }
