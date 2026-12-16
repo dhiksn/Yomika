@@ -54,6 +54,7 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
               }
               if (event.localDelta.dy.abs() > 0.5) {
                 _isScrollingUp = event.localDelta.dy > 0;
+                _markScrollActivity();
               }
             },
             child: KeyedSubtree(
@@ -108,6 +109,7 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
                 },
                 onProgressChange: (progress) {
                   if (!mounted) return;
+                  _markScrollActivity();
                   _lastWebtoonProgress = progress;
                   if (_resumePending || _applyingResume || _isSliderDragging || _isExiting) {
                     return;

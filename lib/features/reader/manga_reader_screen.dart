@@ -180,6 +180,20 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   int _webtoonRawPageIndex = 0;
   bool _savedOnExit = false;
 
+  /// Gerbang aktivitas gulir: selama user masih menggulir, animasi di dalam
+  /// halaman (spinner placeholder, fade) dibekukan supaya frame scroll tidak
+  /// berebut dengan animasi yang praktis tidak sempat dilihat. Terukur ~1.1-1.3
+  /// ms per event scroll untuk spinner yang berputar.
+  ///
+  /// Satu Timer yang menjadwalkan ulang dirinya sendiri + dirty flag: bukan
+  /// cancel + alokasi Timer per event, dan bukan deadline wall-clock
+  /// (DateTime.now) — itu rusak di bawah fake clock widget test, deferred work
+  /// tidak pernah jalan.
+  final ValueNotifier<bool> _scrollingNotifier = ValueNotifier<bool>(false);
+  Timer? _scrollIdleTimer;
+  bool _scrollTickDirty = false;
+  static const Duration _scrollIdleDelay = Duration(milliseconds: 180);
+
   // Battery & Clock HUD
   Timer? _clockTimer;
   Timer? _batteryTimer;
@@ -472,6 +486,25 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     });
   }
 
+  /// Dipanggil dari setiap perubahan offset scroll (drag, fling, auto-scroll).
+  void _markScrollActivity() {
+    _scrollTickDirty = true;
+    if (!_scrollingNotifier.value) _scrollingNotifier.value = true;
+    _scrollIdleTimer ??= Timer(_scrollIdleDelay, _onScrollIdleTick);
+  }
+
+  void _onScrollIdleTick() {
+    _scrollIdleTimer = null;
+    if (_scrollTickDirty) {
+      // Masih ada gerakan sejak tick terakhir: jadwalkan ulang tanpa menyentuh
+      // notifier, supaya halaman tidak ikut rebuild tiap 180 ms.
+      _scrollTickDirty = false;
+      _scrollIdleTimer = Timer(_scrollIdleDelay, _onScrollIdleTick);
+      return;
+    }
+    _scrollingNotifier.value = false;
+  }
+
   int _readerMemCacheWidth(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
@@ -748,6 +781,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _retryTriggerNotifier.dispose();
     _pagePixelSizeNotifier.dispose();
     _currentPageNotifier.dispose();
+    _scrollIdleTimer?.cancel();
+    _scrollingNotifier.dispose();
     // Kembalikan orientasi layar ke Potret standar aplikasi
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,

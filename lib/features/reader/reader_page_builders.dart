@@ -89,7 +89,7 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     final pageUrl = _resolvedPageUrl(page);
     if (pageUrl != null) unawaited(_ensurePagePixelSize(pageUrl));
 
-    return NotificationListener<SizeChangedLayoutNotification>(
+    final pageContent = NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
         if (_resumeFollowAnchor && !_isExiting && (index <= _resumePageIndex + 2 || _resumeToEnd)) {
           _lastResumeObservedTop = null;
@@ -131,6 +131,21 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
           ),
         ),
       ),
+    );
+
+    // Saat user masih menggulir, bekukan ticker di dalam halaman (spinner
+    // placeholder, animasi fade). Spinner yang berputar terukur ~1.1-1.3 ms per
+    // event scroll — biaya terbesar pada momen gambar sedang dimuat. Zona
+    // auto-scroll dikecualikan karena user memang menonton prosesnya.
+    // Nilai TickerMode dibaca lewat notifier, bukan parameter yang di-capture:
+    // widget halaman ini di-cache oleh PageStrip dan tidak dibangun ulang.
+    return ValueListenableBuilder<bool>(
+      valueListenable: _scrollingNotifier,
+      builder: (context, scrolling, child) => TickerMode(
+        enabled: !(scrolling && !_autoScrollEnabled),
+        child: child!,
+      ),
+      child: pageContent,
     );
   }
 
