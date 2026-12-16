@@ -101,6 +101,15 @@ class LocalStorage {
     _favoritesBox.watch().listen((_) => invalidateFavoriteCache());
     _settingsBox.watch().listen((_) => invalidateCustomCoverCache());
 
+    // Mirror flags yang dibutuhkan background isolate/startup ke SharedPreferences
+    // agar Workmanager tidak perlu membuka Hive secara bersamaan.
+    final trackerEnabled =
+        _settingsBox.get('tracker_enabled', defaultValue: true) as bool;
+    await _prefs.setBool('tracker_enabled', trackerEnabled);
+    if (_settingsBox.get('first_launch_done', defaultValue: false) == true) {
+      await _prefs.setBool('first_launch_done', true);
+    }
+
     await _migrateContentModes();
   }
 
@@ -4409,14 +4418,19 @@ class LocalStorage {
 
   /// true  = belum pernah buka app (fresh install), false = sudah selesai onboarding
   static bool isFirstLaunch() =>
-      _settingsBox.get('first_launch_done', defaultValue: false) == false;
-  static Future<void> setFirstLaunchDone() async =>
-      await _settingsBox.put('first_launch_done', true);
+      _settingsBox.get('first_launch_done', defaultValue: false) != true &&
+      (_prefs.getBool('first_launch_done') != true);
+  static Future<void> setFirstLaunchDone() async {
+    await _settingsBox.put('first_launch_done', true);
+    await _prefs.setBool('first_launch_done', true);
+  }
 
   static bool isTrackerEnabled() =>
       _settingsBox.get('tracker_enabled', defaultValue: true) as bool;
-  static Future<void> setTrackerEnabled(bool enabled) async =>
-      await _settingsBox.put('tracker_enabled', enabled);
+  static Future<void> setTrackerEnabled(bool enabled) async {
+    await _settingsBox.put('tracker_enabled', enabled);
+    await _prefs.setBool('tracker_enabled', enabled);
+  }
 
   // --- 6. Security & App Lock Settings ---
   static bool isBiometricEnabled() =>
@@ -4617,31 +4631,49 @@ class LocalStorage {
 
   static String getSyncServerUrl({String? modeId}) {
     final m = modeId ?? getActiveContentModeId();
-    return _settingsBox.get(_modeKey('sync_server_url', m), defaultValue: defaultSyncServerUrl) as String;
+    final key = _modeKey('sync_server_url', m);
+    final val = _settingsBox.get(key) as String?;
+    if (val != null && val.isNotEmpty) return val;
+    final backup = _prefs.getString('backup_$key');
+    if (backup != null && backup.isNotEmpty) return backup;
+    return defaultSyncServerUrl;
   }
 
   static Future<void> setSyncServerUrl(String url, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
-    await _settingsBox.put(_modeKey('sync_server_url', m), url.trim());
+    final key = _modeKey('sync_server_url', m);
+    final trimmed = url.trim();
+    await _settingsBox.put(key, trimmed);
+    await _prefs.setString('backup_$key', trimmed);
   }
 
   static String? getSyncEmail({String? modeId}) {
     final m = modeId ?? getActiveContentModeId();
-    return _settingsBox.get(_modeKey('sync_email', m)) as String?;
+    final key = _modeKey('sync_email', m);
+    final val = _settingsBox.get(key) as String?;
+    if (val != null && val.isNotEmpty) return val;
+    return _prefs.getString('backup_$key');
   }
 
   static Future<void> setSyncEmail(String? email, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
+    final key = _modeKey('sync_email', m);
     if (email == null || email.isEmpty) {
-      await _settingsBox.delete(_modeKey('sync_email', m));
+      await _settingsBox.delete(key);
+      await _prefs.remove('backup_$key');
     } else {
-      await _settingsBox.put(_modeKey('sync_email', m), email.trim());
+      final trimmed = email.trim();
+      await _settingsBox.put(key, trimmed);
+      await _prefs.setString('backup_$key', trimmed);
     }
   }
 
   static String? getSyncToken({String? modeId}) {
     final m = modeId ?? getActiveContentModeId();
-    return _settingsBox.get(_modeKey('sync_token', m)) as String?;
+    final key = _modeKey('sync_token', m);
+    final val = _settingsBox.get(key) as String?;
+    if (val != null && val.isNotEmpty) return val;
+    return _prefs.getString('backup_$key');
   }
 
   static bool isSyncLoggedIn({String? modeId}) {
@@ -4651,22 +4683,32 @@ class LocalStorage {
 
   static Future<void> setSyncToken(String? token, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
+    final key = _modeKey('sync_token', m);
     if (token == null || token.isEmpty) {
-      await _settingsBox.delete(_modeKey('sync_token', m));
+      await _settingsBox.delete(key);
+      await _prefs.remove('backup_$key');
     } else {
-      await _settingsBox.put(_modeKey('sync_token', m), token.trim());
+      final trimmed = token.trim();
+      await _settingsBox.put(key, trimmed);
+      await _prefs.setString('backup_$key', trimmed);
     }
   }
 
   static bool isSyncEnabled({String? modeId}) {
     final m = modeId ?? getActiveContentModeId();
-    final token = getSyncToken(modeId: m);
-    return _settingsBox.get(_modeKey('sync_enabled', m), defaultValue: token != null) as bool;
+    final key = _modeKey('sync_enabled', m);
+    final val = _settingsBox.get(key) as bool?;
+    if (val != null) return val;
+    final backup = _prefs.getBool('backup_$key');
+    if (backup != null) return backup;
+    return getSyncToken(modeId: m) != null;
   }
 
   static Future<void> setSyncEnabled(bool enabled, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
-    await _settingsBox.put(_modeKey('sync_enabled', m), enabled);
+    final key = _modeKey('sync_enabled', m);
+    await _settingsBox.put(key, enabled);
+    await _prefs.setBool('backup_$key', enabled);
   }
 
   static bool isSyncFavoritesEnabled({String? modeId}) {

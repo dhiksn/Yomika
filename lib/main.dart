@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/storage/local_storage.dart';
 import 'core/services/tracker_notification_service.dart';
@@ -21,8 +22,9 @@ final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     try {
-      await LocalStorage.init();
-      if (!LocalStorage.isTrackerEnabled()) {
+      final prefs = await SharedPreferences.getInstance();
+      final trackerEnabled = prefs.getBool('tracker_enabled') ?? true;
+      if (!trackerEnabled) {
         return true;
       }
       final found = await TrackerNotificationService.startBackgroundCheck();

@@ -824,7 +824,10 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
 
         final topDy = box.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
         final oldBottomDy = topDy + oldH;
-        if (oldBottomDy <= 2.0) {
+        final isMostlyAboveCurrent = pageIdx < _currentPageIndex &&
+            topDy < 0 &&
+            oldBottomDy < viewportBox.size.height * 0.45;
+        if (oldBottomDy <= 2.0 || isMostlyAboveCurrent) {
           totalDelta += deltaH;
         }
       }
@@ -877,6 +880,9 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
 
     final viewportH = viewportBox.size.height;
     final viewportCenter = viewportH / 2.0;
+    if (pageBox.size.height > 0) {
+      _knownPageHeights[targetIndex] = pageBox.size.height;
+    }
     final topLeft = pageBox.localToGlobal(Offset.zero, ancestor: viewportBox);
     final bottomLeft = pageBox.localToGlobal(Offset(0, pageBox.size.height), ancestor: viewportBox);
     final currentTop = topLeft.dy;
