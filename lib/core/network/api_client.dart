@@ -476,7 +476,7 @@ class ApiClient {
     if (clean.toLowerCase().startsWith('manga/')) {
       clean = clean.substring(6).replaceAll(RegExp(r'^/+|/+$'), '');
     }
-    return clean;
+    return clean.replaceAll('/', '~');
   }
 
   static String _cleanRawSegment(String c) {
