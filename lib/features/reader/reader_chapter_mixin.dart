@@ -247,7 +247,7 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
     _pagePixelSizes.clear();
     _pendingPageSizeProbes.clear();
     _lastKnownPagePixelSize = null;
-    _pendingAboveViewportHeightDelta = 0.0;
+    _pendingResizedPages.clear();
     _aboveViewportCompScheduled = false;
     _lastWebtoonProgress = 0.0;
     _isScrollingUp = false;
@@ -824,10 +824,9 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
 
         final topDy = box.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
         final oldBottomDy = topDy + oldH;
-        final isMostlyAboveCurrent = pageIdx < _currentPageIndex &&
-            topDy < 0 &&
-            oldBottomDy < viewportBox.size.height * 0.45;
-        if (oldBottomDy <= 2.0 || isMostlyAboveCurrent) {
+        final isAboveCurrent = pageIdx < _currentPageIndex &&
+            oldBottomDy <= viewportBox.size.height * 0.85;
+        if (oldBottomDy <= 2.0 || isAboveCurrent) {
           totalDelta += deltaH;
         }
       }
@@ -840,18 +839,10 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
   void _scheduleWebtoonResumeAnchor() {
     if (!_resumeFollowAnchor || _resumeAnchorScheduled || !mounted || _isExiting) return;
     _resumeAnchorScheduled = true;
-    // Wait two post-frame callbacks so InteractivePanel._onChildSizeChanged
-    // (registered during the same layout pass) updates _scrollableRegion first.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _isExiting || !_resumeFollowAnchor) {
-        _resumeAnchorScheduled = false;
-        return;
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _resumeAnchorScheduled = false;
-        if (!mounted || _isExiting || !_resumeFollowAnchor) return;
-        _applyWebtoonResumeAnchor();
-      });
+      _resumeAnchorScheduled = false;
+      if (!mounted || _isExiting || !_resumeFollowAnchor) return;
+      _applyWebtoonResumeAnchor();
     });
   }
 

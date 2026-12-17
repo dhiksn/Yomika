@@ -804,11 +804,17 @@ class InteractivePanelState extends State<InteractivePanel>
   }
 
   void _onChildSizeChanged() {
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _updateScrollableRegion();
-      _offset.value = _limitOffsetInScrollable(_offset.value);
-    });
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _updateScrollableRegion();
+        _offset.value = _limitOffsetInScrollable(_offset.value);
+      });
+      return;
+    }
+    _updateScrollableRegion();
+    _offset.value = _limitOffsetInScrollable(_offset.value);
   }
 
   @override

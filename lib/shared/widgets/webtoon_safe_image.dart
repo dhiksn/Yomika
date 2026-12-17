@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -19,6 +20,8 @@ class WebtoonSafeImage extends StatefulWidget {
   final FilterQuality filterQuality;
   final double placeholderHeight;
   final VoidCallback? onReady;
+  final ValueChanged<Size>? onImageSize;
+  final ValueListenable<bool>? isScrolling;
 
   const WebtoonSafeImage({
     super.key,
@@ -28,6 +31,8 @@ class WebtoonSafeImage extends StatefulWidget {
     this.filterQuality = FilterQuality.low,
     this.placeholderHeight = 0.0,
     this.onReady,
+    this.onImageSize,
+    this.isScrolling,
   });
 
   @override
@@ -109,6 +114,11 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   Future<void> _handleImageFrame(ImageInfo info, bool synchronousCall) async {
     if (!mounted) return;
     final fullImage = info.image;
+    if (fullImage.width > 0 && fullImage.height > 0) {
+      widget.onImageSize?.call(
+        Size(fullImage.width.toDouble(), fullImage.height.toDouble()),
+      );
+    }
 
     // Normal manga pages (<= 3000 px) require no slicing
     if (fullImage.height <= maxSliceHeight) {
@@ -151,6 +161,9 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
         if (slices.isNotEmpty) {
           // Yield to next frame so touch/scroll frames always get priority over slicing
           await SchedulerBinding.instance.endOfFrame;
+          if (widget.isScrolling?.value == true) {
+            await Future<void>.delayed(const Duration(milliseconds: 16));
+          }
           if (!mounted || gen != _generation) {
             for (final s in slices) {
               s.dispose();
@@ -219,33 +232,51 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     super.dispose();
   }
 
+  /// Tall webtoon strips can reserve tens of thousands of pixels of height.
+  /// Content centered inside that box ends up far below the screen, so the
+  /// reader only sees a blank dark rectangle while the bitmap is being
+  /// decoded/sliced. Pin the [child] to the center of the first viewport-tall
+  /// slice of the placeholder instead, so the loading/error indicator stays
+  /// visible for super-tall pages.
+  Widget _buildPinnedPlaceholder(double height, Widget child) {
+    final double viewportHeight = MediaQuery.sizeOf(context).height;
+    final double areaHeight =
+        (height.isFinite && height > 0 && height < viewportHeight)
+            ? height
+            : viewportHeight;
+    return Container(
+      width: widget.width,
+      height: height,
+      color: const Color(0xFF101010),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          height: areaHeight,
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_hasError) {
-      return Container(
-        width: widget.width,
-        height: widget.placeholderHeight > 0 ? widget.placeholderHeight : 280,
-        color: const Color(0xFF101010),
-        child: const Center(
-          child: Icon(Icons.broken_image_outlined, color: Colors.white38, size: 36),
-        ),
+      return _buildPinnedPlaceholder(
+        widget.placeholderHeight > 0 ? widget.placeholderHeight : 280,
+        const Icon(Icons.broken_image_outlined, color: Colors.white38, size: 36),
       );
     }
 
     final slices = _slices;
     if (slices == null || slices.isEmpty) {
-      return Container(
-        width: widget.width,
-        height: widget.placeholderHeight > 0 ? widget.placeholderHeight : 700.0,
-        color: const Color(0xFF101010),
-        child: const Center(
-          child: SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: Colors.white54,
-            ),
+      return _buildPinnedPlaceholder(
+        widget.placeholderHeight > 0 ? widget.placeholderHeight : 700.0,
+        const SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: Colors.white54,
           ),
         ),
       );

@@ -82,6 +82,8 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     // kalau ukuran gambar aslinya belum diketahui.
     final displayWidth = _webtoonDisplayWidth(context);
     final defaultPlaceholderH = displayWidth > 0 ? displayWidth * 3.0 : 1200.0;
+    final initialPlaceholderH = _webtoonPlaceholderHeight(index, defaultPlaceholderH);
+    _knownPageHeights.putIfAbsent(index, () => initialPlaceholderH);
     final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
 
     // Baca header file-nya di background supaya placeholder bisa memakai rasio
@@ -100,7 +102,7 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
             !_isLoading &&
             !_isSliderDragging &&
             !_isExiting) {
-          _onWebtoonPageResized(index, defaultPlaceholderH);
+          _onWebtoonPageResized(index, initialPlaceholderH);
         }
         return false;
       },
@@ -123,7 +125,8 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
                   pageIndex: index,
                   placeholderHeight: _webtoonPlaceholderHeight(
                     index,
-                    knownHeight ?? defaultPlaceholderH,
+                    knownHeight ?? initialPlaceholderH,
+                    preferFallbackOverSibling: knownHeight != null && knownHeight > 0,
                   ),
                 ),
               ),
@@ -167,21 +170,15 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     // MangaPageView (PageStrip / PageCarousel) tetap memicu rebuild CachedCover
     // meskipun widget halaman di-cache oleh MangaPageView.
     final imageWidget = ListenableBuilder(
-      listenable: _pageRenderListenable,
+      listenable: _retryTriggerNotifier,
       builder: (context, _) {
         final retry = (_pageRetryCounters[pageIndex] ?? 0) + _globalRetryCounter;
-        // Ukuran asli halaman bisa baru terbaca setelah widget ini dibangun;
-        // hitung ulang di sini supaya placeholder langsung memakai rasio yang
-        // benar sebelum bitmapnya datang (tidak ada layout shift).
-        final resolvedPlaceholderHeight = pageIndex != null
-            ? _webtoonPlaceholderHeight(pageIndex, placeholderHeight)
-            : placeholderHeight;
         return _buildLegacyPageImage(
           page,
           pageIndex: pageIndex,
           retryCount: retry,
           fallbackUrl: fallbackUrl,
-          placeholderHeight: resolvedPlaceholderHeight,
+          placeholderHeight: placeholderHeight,
         );
       },
     );
@@ -223,6 +220,10 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
           fit: BoxFit.fitWidth,
           width: double.infinity,
           placeholderHeight: placeholderHeight,
+          isScrolling: _scrollingNotifier,
+          onImageSize: pageIndex != null
+              ? (size) => _onPageImageSizeKnown(page, pageIndex, size)
+              : null,
           onReady: pageIndex != null ? () {
             if (mounted) _onPageImageLoaded(pageIndex);
           } : null,
@@ -258,33 +259,51 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
     double placeholderHeight = 1200.0,
   }) {
     final pageLabel = pageIndex != null ? ' hal. ${pageIndex + 1}' : '';
+    // Halaman webtoon bisa sangat tinggi (belasan ribu px). Kalau indikator
+    // ditaruh di tengah container setinggi itu, ia berada jauh di luar layar
+    // dan pengguna hanya melihat kotak gelap ("hitam") sampai gambar selesai
+    // di-decode. Batasi area indikator ke satu layar pertama supaya selalu
+    // terlihat selama halaman masih dimuat.
+    final double viewportHeight = MediaQuery.sizeOf(context).height;
+    final double indicatorAreaHeight =
+        (placeholderHeight.isFinite &&
+                placeholderHeight > 0 &&
+                placeholderHeight < viewportHeight)
+            ? placeholderHeight
+            : viewportHeight;
     return Container(
       height: placeholderHeight,
       color: const Color(0xFF101010),
-      child: Center(
-        child: RepaintBoundary(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: CircularProgressIndicator(
-                  value: percent != null ? percent / 100.0 : null,
-                  strokeWidth: 3,
-                  color: Colors.white70,
-                ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          height: indicatorAreaHeight,
+          child: Center(
+            child: RepaintBoundary(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: CircularProgressIndicator(
+                      value: percent != null ? percent / 100.0 : null,
+                      strokeWidth: 3,
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    percent != null ? 'Memuat$pageLabel... $percent%' : 'Memuat$pageLabel...',
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              Text(
-                percent != null ? 'Memuat$pageLabel... $percent%' : 'Memuat$pageLabel...',
-                style: const TextStyle(
-                  color: Colors.white54,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

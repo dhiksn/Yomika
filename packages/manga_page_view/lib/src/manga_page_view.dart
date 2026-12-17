@@ -30,6 +30,7 @@ class MangaPageView extends StatefulWidget {
     required this.direction,
     this.options = const MangaPageViewOptions(),
     this.controller,
+    this.initialPageIndex,
     required this.pageCount,
     required this.pageBuilder,
     this.onPageChange,
@@ -68,6 +69,9 @@ class MangaPageView extends StatefulWidget {
 
   /// An optional controller for managing the state of the [MangaPageView].
   final MangaPageViewController? controller;
+
+  /// Initial page index to open when first mounted.
+  final int? initialPageIndex;
 
   /// Options for customizing the appearance and behavior of the [MangaPageView].
   ///
@@ -133,6 +137,7 @@ class _MangaPageViewState extends State<MangaPageView> {
   @override
   void initState() {
     super.initState();
+    _currentPage = widget.initialPageIndex;
     _controller = widget.controller ?? _defaultController;
   }
 

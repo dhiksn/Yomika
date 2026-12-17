@@ -162,7 +162,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   final GlobalKey _webtoonViewportKey = GlobalKey();
   final Map<int, GlobalKey> _pageKeys = {};
   final Map<int, double> _knownPageHeights = {};
-  double _pendingAboveViewportHeightDelta = 0.0;
   bool _aboveViewportCompScheduled = false;
   final Map<int, double> _pendingResizedPages = {};
   double _lastWebtoonProgress = 0.0;
@@ -479,6 +478,15 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       _scheduleWebtoonResumeAnchor();
     }
   }
+
+  void _onPageImageSizeKnown(MangaPage page, int index, Size pixelSize) {
+    if (pixelSize.width <= 0 || pixelSize.height <= 0) return;
+    final url = _resolvedPageUrl(page);
+    if (url == null || url.isEmpty) return;
+    _pagePixelSizes[url] = pixelSize;
+    _lastKnownPagePixelSize = pixelSize;
+    unawaited(LocalStorage.savePagePixelSize(url, pixelSize.width, pixelSize.height));
+  }
   void _scheduleSaveProgress() {
     _progressSaveDebounce?.cancel();
     _progressSaveDebounce = Timer(const Duration(milliseconds: 500), () {
@@ -578,7 +586,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   /// Priority: exact pixel size of this page → size of a sibling page already
   /// measured in this chapter → [fallbackHeight] (previously measured height, or
   /// the 3x-width guess).
-  double _webtoonPlaceholderHeight(int index, double fallbackHeight) {
+  double _webtoonPlaceholderHeight(
+    int index,
+    double fallbackHeight, {
+    bool preferFallbackOverSibling = false,
+  }) {
     final displayWidth = _webtoonDisplayWidth(context);
     if (displayWidth <= 0) return fallbackHeight;
 
@@ -590,7 +602,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     return webtoonPlaceholderHeight(
       displayWidth: displayWidth,
       fallbackHeight: fallbackHeight,
-      pixelSize: size ?? _lastKnownPagePixelSize,
+      pixelSize: size ?? (preferFallbackOverSibling ? null : _lastKnownPagePixelSize),
     );
   }
 

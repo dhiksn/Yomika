@@ -43,13 +43,18 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
         _ => MangaPageViewDirection.down,
       };
 
+      final int? initialContinuousPage = (_targetInitialPageAtEnd || _resumeToEnd)
+          ? pages.length - 1
+          : (_resumePending && _resumePageIndex > 0)
+              ? _resumePageIndex.clamp(0, pages.length - 1)
+              : null;
+
       return Stack(
         children: [
           Listener(
             behavior: HitTestBehavior.translucent,
-            onPointerDown: (_) => _cancelWebtoonResume(),
             onPointerMove: (event) {
-              if (_resumeFollowAnchor && event.localDelta.dy.abs() > 2.0) {
+              if (_resumeFollowAnchor && event.localDelta.dy.abs() > 4.0) {
                 _cancelWebtoonResume();
               }
               if (event.localDelta.dy.abs() > 0.5) {
@@ -64,6 +69,7 @@ extension _ReaderUiBuilders on _MangaReaderScreenState {
                 controller: _mangaPageViewController,
                 mode: MangaPageViewMode.continuous,
                 direction: direction,
+                initialPageIndex: initialContinuousPage,
                 pageCount: pages.length,
                 options: MangaPageViewOptions(
                   // Webtoon rata-rata ~3x lebih tinggi dari lebar layar.
