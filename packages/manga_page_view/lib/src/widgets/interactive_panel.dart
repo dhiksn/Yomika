@@ -83,6 +83,8 @@ class InteractivePanelState extends State<InteractivePanel>
   VoidCallback? _zoomAnimationUpdateListener;
   VoidCallback? _flingXListener;
   VoidCallback? _flingYListener;
+  double _flingShiftX = 0.0;
+  double _flingShiftY = 0.0;
 
   final _activePointers = <int, VelocityTracker>{};
   final _activePositions = <int, Offset>{};
@@ -179,9 +181,17 @@ class InteractivePanelState extends State<InteractivePanel>
   void jumpToOffset(Offset offset, {bool stopFling = true}) {
     if (!stopFling) {
       if (!mounted) return;
+      final prevOffset = _offset.value;
       _updateChildSize();
       _updateScrollableRegion();
-      _offset.value = _limitOffsetInScrollable(offset);
+      final clamped = _limitOffsetInScrollable(offset);
+      if (_flingXAnimation.isAnimating) {
+        _flingShiftX += clamped.dx - prevOffset.dx;
+      }
+      if (_flingYAnimation.isAnimating) {
+        _flingShiftY += clamped.dy - prevOffset.dy;
+      }
+      _offset.value = clamped;
       return;
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
@@ -606,6 +616,10 @@ class InteractivePanelState extends State<InteractivePanel>
 
   // Slowly moves zoom to target level
   void _settleZoom() {
+    if (_zoomLevel.value >= widget.minZoomLevel &&
+        _zoomLevel.value <= widget.maxZoomLevel) {
+      return;
+    }
     final settledZoomLevel = _zoomLevel.value.clamp(
       widget.minZoomLevel,
       widget.maxZoomLevel,
@@ -631,6 +645,10 @@ class InteractivePanelState extends State<InteractivePanel>
       required bool isHorizontal,
       Function(double offset)? update,
     }) {
+      if ((bounds.$1 - bounds.$2).abs() < 0.5 &&
+          (currentOffset - bounds.$1).abs() < 0.5) {
+        return;
+      }
       late final VoidCallback onAnimationUpdate;
       onAnimationUpdate = () {
         update?.call(flingAnimation.value);
@@ -645,9 +663,11 @@ class InteractivePanelState extends State<InteractivePanel>
       };
 
       if (isHorizontal) {
+        _flingShiftX = 0.0;
         if (_flingXListener != null) flingAnimation.removeListener(_flingXListener!);
         _flingXListener = onAnimationUpdate;
       } else {
+        _flingShiftY = 0.0;
         if (_flingYListener != null) flingAnimation.removeListener(_flingYListener!);
         _flingYListener = onAnimationUpdate;
       }
@@ -676,7 +696,7 @@ class InteractivePanelState extends State<InteractivePanel>
       flingAnimation: _flingXAnimation,
       isHorizontal: true,
       update: (val) {
-        var newX = val;
+        var newX = val + _flingShiftX;
         if (!forceAllowOverscroll && !widget.horizontalOverscroll) {
           newX = _limitBound(
             newX,
@@ -694,7 +714,7 @@ class InteractivePanelState extends State<InteractivePanel>
       flingAnimation: _flingYAnimation,
       isHorizontal: false,
       update: (val) {
-        var newY = val;
+        var newY = val + _flingShiftY;
         if (!forceAllowOverscroll && !widget.verticalOverscroll) {
           newY = _limitBound(
             newY,
@@ -798,12 +818,17 @@ class InteractivePanelState extends State<InteractivePanel>
 
   void _readAndSetChildSize() {
     final ro = _childKey.currentContext?.findRenderObject();
-    if (ro is RenderBox && ro.attached && ro.hasSize) {
+    if (ro is RenderBox &&
+        ro.attached &&
+        ro.hasSize &&
+        ro.size.width > 0 &&
+        ro.size.height > 0) {
       _childSize.value = ro.size;
     }
   }
 
   void _onChildSizeChanged() {
+    if (_childSize.value.width <= 0 || _childSize.value.height <= 0) return;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       SchedulerBinding.instance.addPostFrameCallback((_) {

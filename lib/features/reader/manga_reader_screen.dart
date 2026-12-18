@@ -487,10 +487,20 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _lastKnownPagePixelSize = pixelSize;
     unawaited(LocalStorage.savePagePixelSize(url, pixelSize.width, pixelSize.height));
   }
+  bool _saveProgressDirty = false;
+
   void _scheduleSaveProgress() {
-    _progressSaveDebounce?.cancel();
-    _progressSaveDebounce = Timer(const Duration(milliseconds: 500), () {
-      if (mounted) _saveProgress();
+    _saveProgressDirty = true;
+    _progressSaveDebounce ??= Timer(const Duration(milliseconds: 500), () {
+      _progressSaveDebounce = null;
+      if (!mounted) return;
+      if (_saveProgressDirty && _scrollingNotifier.value) {
+        _saveProgressDirty = false;
+        _scheduleSaveProgress();
+        return;
+      }
+      _saveProgressDirty = false;
+      _saveProgress();
     });
   }
 
@@ -549,6 +559,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       _lastKnownPagePixelSize = remembered;
       return;
     }
+    if (_scrollingNotifier.value) return;
     if (!_pendingPageSizeProbes.add(url)) return;
     try {
       final info = await MangaCoverCacheManager.instance.getFileFromCache(url);
@@ -602,7 +613,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     return webtoonPlaceholderHeight(
       displayWidth: displayWidth,
       fallbackHeight: fallbackHeight,
-      pixelSize: size ?? (preferFallbackOverSibling ? null : _lastKnownPagePixelSize),
+      pixelSize: size,
     );
   }
 

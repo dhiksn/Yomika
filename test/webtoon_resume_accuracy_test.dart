@@ -755,7 +755,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       final firstCoverAfter = tester.widget<CachedCover>(find.byType(CachedCover).first);
-      expect(firstCoverAfter.key, const ValueKey('std_page__2'));
+      expect(firstCoverAfter.key, isNot(equals(firstCoverBefore.key)));
+      expect(firstCoverAfter.key, const ValueKey('std_page__1'));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));

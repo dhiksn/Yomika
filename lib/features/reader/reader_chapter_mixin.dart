@@ -811,6 +811,8 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
       double totalDelta = 0.0;
       for (final entry in batch.entries) {
         final pageIdx = entry.key;
+        if (_failedPageIndices.contains(pageIdx)) continue;
+        if (!_loadedPages.contains(pageIdx)) continue;
         final fallbackH = entry.value;
         final box = _pageKeys[pageIdx]?.currentContext?.findRenderObject() as RenderBox?;
         if (box == null || !box.attached || !box.hasSize || box.size.height <= 0) {
@@ -824,9 +826,7 @@ extension _ReaderChapterMethods on _MangaReaderScreenState {
 
         final topDy = box.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
         final oldBottomDy = topDy + oldH;
-        final isAboveCurrent = pageIdx < _currentPageIndex &&
-            oldBottomDy <= viewportBox.size.height * 0.85;
-        if (oldBottomDy <= 2.0 || isAboveCurrent) {
+        if (oldBottomDy <= 2.0) {
           totalDelta += deltaH;
         }
       }

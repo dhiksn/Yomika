@@ -51,8 +51,9 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
       _loadedPages.remove(pageIndex);
       _failedPageIndices.remove(pageIndex);
       _pageRetryCounters[pageIndex] = (_pageRetryCounters[pageIndex] ?? 0) + 1;
+    } else {
+      _globalRetryCounter++;
     }
-    _globalRetryCounter++;
     _retryTriggerNotifier.value++;
     _update(() {});
   }
@@ -71,7 +72,6 @@ extension _ReaderPageBuilders on _MangaReaderScreenState {
       _pageRetryCounters[idx] = (_pageRetryCounters[idx] ?? 0) + 1;
     }
     _failedPageIndices.clear();
-    _globalRetryCounter++;
     _retryTriggerNotifier.value++;
     _update(() {});
   }

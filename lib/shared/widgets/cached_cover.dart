@@ -461,6 +461,74 @@ class _CachedCoverState extends State<CachedCover> {
     return url;
   }
 
+  String? _nextRetryCandidate(String errorUrl) {
+    final originalUrl = _normalizeUrl(widget.imageUrl);
+    if (originalUrl == null) return null;
+
+    final effectiveOriginal = _retryAttempt == 0
+        ? (CachedCover.normalizeUrl(widget.imageUrl) ?? widget.imageUrl)?.trim()
+        : _failedOriginalUrl;
+
+    String? nextCandidate;
+    final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
+    final proxyMode = LocalStorage.getImageProxy();
+
+    if (errorUrl.contains('linksaya.com') && _retryAttempt == 0) {
+      if (errorUrl.contains('.wp.com')) {
+        final noWp = errorUrl.replaceFirst(RegExp(r'^https?://i\d+\.wp\.com/'), '');
+        final cleanDirect =
+            'https://${noWp.replaceAll(RegExp(r'[?&]resize=[^&]*'), '').replaceAll(RegExp(r'[?&]$'), '')}';
+        if (cleanDirect != errorUrl) {
+          nextCandidate = cleanDirect;
+        }
+      } else {
+        final noScheme = errorUrl.replaceFirst(RegExp(r'^https?://'), '');
+        nextCandidate = 'https://i0.wp.com/$noScheme?resize=285,425';
+      }
+    } else if (_retryAttempt == 0) {
+      if (!errorUrl.contains('.wp.com') && !errorUrl.contains('wsrv.nl')) {
+        final clean = originalUrl.replaceFirst(dimRegex, '');
+        final noScheme = clean.replaceFirst(RegExp(r'^https?://'), '');
+        nextCandidate = 'https://i0.wp.com/$noScheme';
+      } else if (errorUrl.contains('.wp.com') && proxyMode != 'none') {
+        final rawSource = (effectiveOriginal ?? originalUrl)
+            .replaceFirst(RegExp(r'^https?://i\d+\.wp\.com/'), 'https://');
+        final cleanMaster = rawSource.replaceFirst(dimRegex, '');
+        nextCandidate = 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
+      } else if (dimRegex.hasMatch(errorUrl)) {
+        final unscaled = errorUrl.replaceFirst(dimRegex, '');
+        if (unscaled != errorUrl) {
+          nextCandidate = unscaled;
+        }
+      }
+    } else if (_retryAttempt == 1) {
+      if (proxyMode != 'none' && !errorUrl.contains('wsrv.nl')) {
+        final cleanMaster = originalUrl.replaceFirst(dimRegex, '');
+        nextCandidate = 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
+      }
+    } else if (_retryAttempt == 2) {
+      if (proxyMode != 'none' && !originalUrl.contains('wsrv.nl')) {
+        final directProxy = 'https://wsrv.nl/?url=${Uri.encodeComponent(originalUrl)}&we';
+        if (directProxy != errorUrl) {
+          nextCandidate = directProxy;
+        }
+      }
+    } else if (_retryAttempt == 3) {
+      final direct = widget.fallbackImageUrl?.trim();
+      if (direct != null &&
+          direct.isNotEmpty &&
+          direct != errorUrl &&
+          direct != originalUrl) {
+        nextCandidate = direct;
+      }
+    }
+
+    if (nextCandidate != null && nextCandidate != errorUrl) {
+      return nextCandidate;
+    }
+    return null;
+  }
+
   void _handleError(String errorUrl, Object error) {
     debugPrint('[CachedCover Error] $errorUrl (attempt $_retryAttempt): $error');
     // JANGAN hapus cache disk (evictFromCache) saat terjadi kegagalan jaringan sementara!
@@ -481,66 +549,8 @@ class _CachedCoverState extends State<CachedCover> {
         _failedOriginalUrl = rawHttps?.trim();
       }
 
-      String? nextCandidate;
-      final dimRegex = RegExp(r'-\d+x\d+(?=\.[a-zA-Z0-9]+$)');
-      final proxyMode = LocalStorage.getImageProxy();
-
-      if (errorUrl.contains('linksaya.com') && _retryAttempt == 0) {
-        if (errorUrl.contains('.wp.com')) {
-          // Jika gagal via WordPress Photon CDN (misal 403), fallback ke URL langsung linksaya.com
-          final noWp = errorUrl.replaceFirst(RegExp(r'^https?://i\d+\.wp\.com/'), '');
-          final cleanDirect = 'https://${noWp.replaceAll(RegExp(r'[?&]resize=[^&]*'), '').replaceAll(RegExp(r'[?&]$'), '')}';
-          if (cleanDirect != errorUrl) {
-            nextCandidate = cleanDirect;
-          }
-        } else {
-          // Jika URL langsung gagal, coba via WordPress Photon CDN
-          final noScheme = errorUrl.replaceFirst(RegExp(r'^https?://'), '');
-          nextCandidate = 'https://i0.wp.com/$noScheme?resize=285,425';
-        }
-      } else if (_retryAttempt == 0) {
-        // Attempt 1 (Anti-ISP Block): Gunakan WordPress Photon CDN (i0.wp.com),
-        // atau langsung ke wsrv.nl jika URL sudah berasal dari Photon CDN.
-        if (!errorUrl.contains('.wp.com') && !errorUrl.contains('wsrv.nl')) {
-          final clean = originalUrl.replaceFirst(dimRegex, '');
-          final noScheme = clean.replaceFirst(RegExp(r'^https?://'), '');
-          nextCandidate = 'https://i0.wp.com/$noScheme';
-        } else if (errorUrl.contains('.wp.com') && proxyMode != 'none') {
-          final rawSource = (_failedOriginalUrl ?? originalUrl)
-              .replaceFirst(RegExp(r'^https?://i\d+\.wp\.com/'), 'https://');
-          final cleanMaster = rawSource.replaceFirst(dimRegex, '');
-          nextCandidate = 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
-        } else if (dimRegex.hasMatch(errorUrl)) {
-          final unscaled = errorUrl.replaceFirst(dimRegex, '');
-          if (unscaled != errorUrl) {
-            nextCandidate = unscaled;
-          }
-        }
-      } else if (_retryAttempt == 1) {
-        // Attempt 2: Coba wsrv.nl proxy (Cloudflare edge proxy)
-        if (proxyMode != 'none' && !errorUrl.contains('wsrv.nl')) {
-          final cleanMaster = originalUrl.replaceFirst(dimRegex, '');
-          nextCandidate = 'https://wsrv.nl/?url=${Uri.encodeComponent(cleanMaster)}&we';
-        }
-      } else if (_retryAttempt == 2) {
-        // Attempt 3: Coba wsrv.nl dengan URL original persis
-        if (proxyMode != 'none' && !originalUrl.contains('wsrv.nl')) {
-          final directProxy = 'https://wsrv.nl/?url=${Uri.encodeComponent(originalUrl)}&we';
-          if (directProxy != errorUrl) {
-            nextCandidate = directProxy;
-          }
-        }
-      } else if (_retryAttempt == 3) {
-        // Attempt 4: Fallback ke directUrl (non-proxy) jika tersedia.
-        // Ini berguna untuk URL gambar chapter yang awalnya di-proxy server
-        // tapi proxy gagal — coba akses URL aslinya langsung.
-        final direct = widget.fallbackImageUrl?.trim();
-        if (direct != null && direct.isNotEmpty && direct != errorUrl && direct != originalUrl) {
-          nextCandidate = direct;
-        }
-      }
-
-      if (nextCandidate != null && nextCandidate != errorUrl) {
+      final nextCandidate = _nextRetryCandidate(errorUrl);
+      if (nextCandidate != null) {
         debugPrint('[CachedCover] Retrying with candidate (attempt ${_retryAttempt + 1}): $nextCandidate');
         setState(() {
           _retryAttempt++;

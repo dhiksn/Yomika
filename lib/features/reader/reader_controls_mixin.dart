@@ -249,6 +249,10 @@ extension _ReaderControlsMethods on _MangaReaderScreenState {
       return;
     }
 
+    if (_readerMode == ReaderMode.webtoon && _scrollingNotifier.value) {
+      return;
+    }
+
     final screenWidth = MediaQuery.of(context).size.width;
     final x = details.globalPosition.dx;
 
@@ -1060,7 +1064,7 @@ extension _ReaderControlsMethods on _MangaReaderScreenState {
       _loadedPages.remove(pageIdx);
       _failedPageIndices.remove(pageIdx);
       _pageRetryCounters[pageIdx] = (_pageRetryCounters[pageIdx] ?? 0) + 1;
-      _globalRetryCounter++;
+      _retryTriggerNotifier.value++;
     });
   }
 
