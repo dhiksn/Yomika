@@ -1,0 +1,234 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import '../../../shared/models/chapter_pages.dart';
+import '../../../shared/widgets/cached_cover.dart';
+import '../../../shared/widgets/webtoon_safe_image.dart';
+import '../../translator/widgets/reader_page_translator_wrapper.dart';
+import 'reader_page_error.dart';
+
+/// Renders a single manga page for either Webtoon (continuous) or Paged mode
+/// with individual retry support, translation wrapper, and cached loading.
+class ReaderPageItem extends StatefulWidget {
+  final MangaPage page;
+  final int pageIndex;
+  final String chapterSlug;
+  final String source;
+  final String? chapterReferer;
+  final bool isWebtoon;
+  final int retryCount;
+  final int memCacheWidth;
+  final double placeholderHeight;
+  final ValueListenable<bool>? isScrolling;
+  final VoidCallback onRetry;
+  final VoidCallback? onLoaded;
+  final VoidCallback? onFailed;
+
+  const ReaderPageItem({
+    super.key,
+    required this.page,
+    required this.pageIndex,
+    required this.chapterSlug,
+    required this.source,
+    this.chapterReferer,
+    required this.isWebtoon,
+    required this.retryCount,
+    required this.memCacheWidth,
+    required this.placeholderHeight,
+    this.isScrolling,
+    required this.onRetry,
+    this.onLoaded,
+    this.onFailed,
+  });
+
+  @override
+  State<ReaderPageItem> createState() => _ReaderPageItemState();
+}
+
+class _ReaderPageItemState extends State<ReaderPageItem> {
+  int _localRetry = 0;
+
+  void _handleRetry() {
+    setState(() {
+      _localRetry++;
+    });
+    widget.onRetry();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = widget.page;
+    final chapterSlug = widget.chapterSlug;
+    final pageIndex = widget.pageIndex;
+    final source = widget.source;
+    final chapterReferer = widget.chapterReferer;
+    final isWebtoon = widget.isWebtoon;
+    final retryCount = widget.retryCount + _localRetry;
+    final memCacheWidth = widget.memCacheWidth;
+    final placeholderHeight = widget.placeholderHeight;
+    final isScrolling = widget.isScrolling;
+    final onLoaded = widget.onLoaded;
+    final onFailed = widget.onFailed;
+    final onRetry = _handleRetry;
+    final primaryUrl =
+        page.url.trim().isNotEmpty ? page.url : (page.directUrl ?? '');
+    final fallbackUrl = (page.directUrl != null &&
+            page.directUrl!.trim().isNotEmpty &&
+            page.directUrl!.trim() != primaryUrl.trim())
+        ? page.directUrl!.trim()
+        : null;
+    final extraHeaders =
+        (chapterReferer != null && chapterReferer.isNotEmpty)
+            ? {'Referer': chapterReferer}
+            : null;
+
+    final fit = isWebtoon ? BoxFit.fitWidth : BoxFit.contain;
+
+    final imageWidget = CachedCover(
+      key: ValueKey('reader_page_${chapterSlug}_${pageIndex}_$retryCount'),
+      imageUrl: primaryUrl,
+      fallbackImageUrl: fallbackUrl,
+      source: source,
+      extraHeaders: extraHeaders,
+      fit: fit,
+      width: double.infinity,
+      height: isWebtoon ? null : double.infinity,
+      memCacheWidth: memCacheWidth > 0 ? memCacheWidth : null,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      filterQuality: FilterQuality.low,
+      imageBuilder: (context, imageProvider) {
+        if (isWebtoon) {
+          return WebtoonSafeImage(
+            imageProvider: imageProvider,
+            fit: BoxFit.fitWidth,
+            width: double.infinity,
+            placeholderHeight: placeholderHeight,
+            isScrolling: isScrolling,
+            onReady: onLoaded,
+          );
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          onLoaded?.call();
+        });
+        return Image(
+          image: imageProvider,
+          fit: BoxFit.contain,
+          width: double.infinity,
+          height: double.infinity,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.low,
+        );
+      },
+      progressIndicatorBuilder: (context, url, progress) {
+        final pct = progress.progress != null
+            ? (progress.progress! * 100).round()
+            : null;
+        return _PageLoadingPlaceholder(
+          pageNumber: page.page,
+          percent: pct,
+          height: isWebtoon ? placeholderHeight : null,
+        );
+      },
+      errorWidget: (context, url, error) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          onFailed?.call();
+        });
+        return ReaderPageError(
+          pageNumber: page.page,
+          height: isWebtoon ? 280.0 : null,
+          onRetry: onRetry,
+        );
+      },
+    );
+
+    final wrapped = ReaderPageTranslatorWrapper(
+      pageUrl: primaryUrl,
+      pageKey: '${chapterSlug}_p${page.page}',
+      fit: fit,
+      child: imageWidget,
+    );
+
+    if (isWebtoon) {
+      return wrapped;
+    }
+
+    return Container(
+      color: Colors.black,
+      width: double.infinity,
+      height: double.infinity,
+      child: wrapped,
+    );
+  }
+}
+
+class _PageLoadingPlaceholder extends StatelessWidget {
+  final int pageNumber;
+  final int? percent;
+  final double? height;
+
+  const _PageLoadingPlaceholder({
+    required this.pageNumber,
+    this.percent,
+    this.height,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    final boxHeight = height;
+    final indicatorAreaHeight = (boxHeight != null &&
+            boxHeight.isFinite &&
+            boxHeight > 0 &&
+            boxHeight < viewportHeight)
+        ? boxHeight
+        : viewportHeight;
+
+    final indicator = RepaintBoundary(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 34,
+            height: 34,
+            child: CircularProgressIndicator(
+              value: percent != null ? percent! / 100.0 : null,
+              strokeWidth: 2.8,
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            percent != null
+                ? 'Memuat hal. $pageNumber... $percent%'
+                : 'Memuat hal. $pageNumber...',
+            style: const TextStyle(
+              color: Colors.white54,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (boxHeight != null) {
+      return Container(
+        height: boxHeight,
+        width: double.infinity,
+        color: const Color(0xFF0E0E0E),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: indicatorAreaHeight,
+            child: Center(child: indicator),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      color: Colors.black,
+      child: Center(child: indicator),
+    );
+  }
+}

@@ -39,8 +39,7 @@ dependencies:
   image_picker: ^1.2.4
   extended_image: ^10.1.0
   super_sliver_list: ^0.4.1
-  manga_page_view:
-    path: packages/manga_page_view
+  manga_page_view: ^1.0.5
 
 dependency_overrides:
   android_file_picker: 2.1.2

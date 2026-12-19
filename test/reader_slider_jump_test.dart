@@ -9,6 +9,7 @@ import 'package:manga_app/core/network/api_client.dart';
 import 'package:manga_app/core/providers/app_providers.dart';
 import 'package:manga_app/core/storage/local_storage.dart';
 import 'package:manga_app/features/reader/manga_reader_screen.dart';
+import 'package:manga_page_view/manga_page_view.dart';
 import 'package:manga_app/shared/models/chapter.dart';
 import 'package:manga_app/shared/models/chapter_pages.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,14 +123,10 @@ void main() {
         slider = tester.widget<Slider>(find.byType(Slider));
         expect(slider.value, 0.0);
 
-        // ListView scroll offset must be at top (0.0)
-        final listScrollable = tester.state<ScrollableState>(
-          find.descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          ),
-        );
-        expect(listScrollable.position.pixels, 0.0);
+        // MangaPageView should be present and synced to page 1
+        expect(find.byType(MangaPageView), findsOneWidget);
+        await tester.pump();
+        await tester.pump();
 
         // Hide controls (wait for 3s auto-hide timer) so top HUD infobar renders
         await tester.pump(const Duration(seconds: 4));

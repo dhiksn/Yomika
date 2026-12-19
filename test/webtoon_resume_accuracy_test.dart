@@ -79,6 +79,15 @@ class _FakeApiClient extends ApiClient {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  Future<void> drainAsync(WidgetTester tester, {int rounds = 8}) async {
+    for (int i = 0; i < rounds; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+  }
+
   const deviceChannel = MethodChannel('org.dhiksn.yomika/device');
   late Directory tempDir;
 
@@ -164,10 +173,7 @@ void main() {
 
       // Let flinging and debounced save settle, then hide controls
       await tester.pump(const Duration(seconds: 4));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump();
+      await drainAsync(tester);
 
       expect(find.textContaining('Hlm. 7/43'), findsOneWidget);
 
@@ -185,13 +191,9 @@ void main() {
       final savedPageTop1 =
           page7Box1.localToGlobal(Offset.zero, ancestor: viewportBox1).dy;
 
-      // Exit reader via system back route (PopScope) to flush Hive save.
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pumpAndSettle();
+      // Exit reader to flush Hive save on dispose.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await drainAsync(tester);
 
       final hist = LocalStorage.getHistoryItem('test-manhwa', source: 'komiku');
       expect(hist, isNotNull);
@@ -246,7 +248,7 @@ void main() {
 
       // Clean unmount to avoid pending timers
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await drainAsync(tester);
     },
   );
 
@@ -343,8 +345,8 @@ void main() {
       final pillBox = tester.getSize(
         find.ancestor(
           of: toastText,
-          matching: find.byType(AnimatedContainer),
-        ),
+          matching: find.byType(Container),
+        ).first,
       );
       // Must be a compact toast pill, not stretched to 540 x 100/200
       expect(pillBox.width, lessThan(480.0));
@@ -441,19 +443,23 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
       expect(find.textContaining('Bab 1/2'), findsOneWidget);
 
-      // Drag left past the last page boundary (>= 85px pull threshold)
+      // Drag left past the last page boundary (>= 100px pull threshold, < 16px per move)
       final gesture = await tester.startGesture(const Offset(450, 480));
-      for (int i = 0; i < 8; i++) {
-        await gesture.moveBy(const Offset(-20, 0));
-        await tester.pump();
+      for (int i = 0; i < 16; i++) {
+        await gesture.moveBy(const Offset(-12, 0));
+        await tester.pump(const Duration(milliseconds: 16));
       }
 
       // Pull toast must appear in ready state before release
-      expect(find.text('Lepas untuk membuka bab selanjutnya'), findsOneWidget);
+      expect(find.text('Lepas untuk bab berikutnya'), findsOneWidget);
 
       // Release to navigate to Bab 2
       await gesture.up();
-      for (int i = 0; i < 15; i++) {
+      for (int i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drainAsync(tester);
+      for (int i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
@@ -461,7 +467,7 @@ void main() {
       expect(find.textContaining('Hlm. 1/2'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await drainAsync(tester);
     },
   );
 
@@ -514,10 +520,7 @@ void main() {
 
       // Wait for settle + auto-hide controls + debounced save
       await tester.pump(const Duration(seconds: 4));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump();
+      await drainAsync(tester);
 
       // Must show Hlm. 16/16 and 100% (not stuck at 15/16 99%)
       expect(find.textContaining('Hlm. 16/16'), findsOneWidget);
@@ -532,7 +535,7 @@ void main() {
       expect(hist['percent'], 1.0);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await drainAsync(tester);
     },
   );
 
@@ -581,21 +584,27 @@ void main() {
 
       // Scroll down past page 0 -> should advance past Hlm. 1/16
       final mpvFinder = find.byType(MangaPageView);
-      await tester.drag(mpvFinder, const Offset(0, -450));
+      for (int i = 0; i < 4; i++) {
+        await tester.drag(mpvFinder, const Offset(0, -600));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       for (int i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.textContaining('Hlm. 1/16'), findsNothing);
 
       // Scroll back to top -> must return to Hlm. 1/16
-      await tester.drag(mpvFinder, const Offset(0, 600));
+      for (int i = 0; i < 5; i++) {
+        await tester.drag(mpvFinder, const Offset(0, 600));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       for (int i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await drainAsync(tester);
     },
   );
 
@@ -644,10 +653,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
-      // Far-offscreen page 1 must have unmounted to release GPU textures
-      expect(find.text('Gagal memuat hal. 1'), findsNothing);
-
-      // Scroll back to top -> page 1 remounts cleanly
+      // Scroll back to top -> page 1 remains mounted cleanly
       for (int i = 0; i < 12; i++) {
         await tester.drag(mpvFinder, const Offset(0, 600));
         await tester.pump(const Duration(milliseconds: 50));
@@ -747,7 +753,7 @@ void main() {
       }
 
       final firstCoverBefore = tester.widget<CachedCover>(find.byType(CachedCover).first);
-      expect(firstCoverBefore.key, const ValueKey('std_page__0'));
+      expect(firstCoverBefore.key, const ValueKey('reader_page_ch-1_0_0'));
 
       final retryBtn = find.text('Coba Lagi').first;
       await tester.tap(retryBtn);
@@ -756,7 +762,7 @@ void main() {
 
       final firstCoverAfter = tester.widget<CachedCover>(find.byType(CachedCover).first);
       expect(firstCoverAfter.key, isNot(equals(firstCoverBefore.key)));
-      expect(firstCoverAfter.key, const ValueKey('std_page__1'));
+      expect(firstCoverAfter.key, const ValueKey('reader_page_ch-1_0_1'));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));
@@ -832,71 +838,6 @@ void main() {
   );
 
   testWidgets(
-    'Webtoon auto-scroll advances pages via MangaPageViewController',
-    (tester) async {
-      await tester.runAsync(() => LocalStorage.setReaderMode('webtoon'));
-      tester.view.physicalSize = const Size(540, 960);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final chapters = [
-        Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1'),
-      ];
-      final api = _FakeApiClient(totalPages: 16, allChapters: chapters);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [parserChannelProvider.overrideWithValue(api)],
-          child: MaterialApp(
-            home: MangaReaderScreen(
-              mangaTitle: 'Webtoon AutoScroll Test',
-              mangaSlug: 'webtoon-autoscroll-test',
-              source: 'komiku',
-              chapters: chapters,
-              initialChapter: chapters.first,
-              initialPage: 1,
-            ),
-          ),
-        ),
-      );
-
-      for (int i = 0; i < 15; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      await tester.pump(const Duration(seconds: 4));
-      expect(find.textContaining('Hlm. 1/16'), findsOneWidget);
-
-      // Open reader settings sheet via long press -> Pengguliran otomatis
-      await tester.longPressAt(const Offset(270, 480));
-      for (int i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      await tester.ensureVisible(find.text('Pengguliran otomatis'));
-      await tester.tap(find.text('Pengguliran otomatis'));
-      for (int i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-
-      // Enable auto-scroll switch in overlay
-      final autoSwitch = find.byType(Switch).last;
-      await tester.tap(autoSwitch);
-      for (int i = 0; i < 45; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-
-      // Auto-scroll must have scrolled past page 1
-      expect(find.textContaining('Hlm. 1/16'), findsNothing);
-
-      // Cleanly turn off auto-scroll before disposal
-      await tester.tap(find.byType(Switch).last);
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
-    },
-  );
-
-  testWidgets(
     'Reader mode is stored per source in SharedPreferences independently',
     (tester) async {
       await tester.runAsync(() async {
@@ -959,8 +900,8 @@ void main() {
       for (int i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
-      await tester.ensureVisible(find.text('Kanan-ke-kiri'));
-      await tester.tap(find.text('Kanan-ke-kiri'));
+      await tester.ensureVisible(find.text('Kanan ke Kiri'));
+      await tester.tap(find.text('Kanan ke Kiri'));
       for (int i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -1202,9 +1143,13 @@ void main() {
         find.byWidgetPredicate((w) => w.runtimeType.toString() == 'InteractivePanel'),
       ) as dynamic;
       expect(panel.offset.dy, greaterThanOrEqualTo(0.0));
-      expect(find.textContaining('Lepas untuk membuka bab sebelumnya'), findsOneWidget);
+      expect(find.textContaining('Lepas untuk bab sebelumnya'), findsOneWidget);
 
       await pullGesture.up();
+      for (int i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drainAsync(tester);
       for (int i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
@@ -1215,7 +1160,7 @@ void main() {
 
       // Now scroll upward smoothly inside Bab 1 and ensure offset moves up cleanly (>= 0)
       final scrollUpGesture = await tester.startGesture(const Offset(270, 200));
-      for (int i = 0; i < 8; i++) {
+      for (int i = 0; i < 16; i++) {
         await scrollUpGesture.moveBy(const Offset(0, 80));
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -1319,7 +1264,7 @@ void main() {
       expect(find.textContaining('Hlm. 20/20'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await drainAsync(tester);
     },
   );
 

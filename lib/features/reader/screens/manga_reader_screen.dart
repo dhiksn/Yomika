@@ -1,0 +1,1069 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../core/services/network_service.dart';
+import '../../../core/storage/cover_cache_manager.dart';
+import '../../../core/storage/local_storage.dart';
+import '../../../shared/models/chapter.dart';
+import '../../../shared/models/chapter_pages.dart';
+import '../../../shared/models/manga_source.dart';
+import '../../../shared/widgets/cached_cover.dart';
+import '../../../shared/widgets/error_view.dart';
+import '../controllers/reader_controller.dart';
+import '../controllers/reader_page_controller.dart';
+import '../controllers/reader_progress_controller.dart';
+import '../models/reader_mode.dart';
+import '../models/reader_state.dart';
+import '../providers/reader_providers.dart';
+import '../utils/reader_gesture_handler.dart';
+import '../utils/reader_image_prefetcher.dart';
+import '../widgets/reader_bottom_bar.dart';
+import '../widgets/reader_chapter_list_sheet.dart';
+import '../widgets/reader_chapter_toast.dart';
+import '../widgets/reader_hud.dart';
+import '../widgets/reader_page_view.dart';
+import '../widgets/reader_settings_sheet.dart';
+import '../widgets/reader_top_bar.dart';
+
+class MangaReaderScreen extends ConsumerStatefulWidget {
+  final String mangaTitle;
+  final String mangaSlug;
+  final String source;
+  final String? cover;
+  final List<Chapter> chapters;
+  final Chapter initialChapter;
+
+  final int initialPage; // 1-indexed, 0 = start from beginning
+  final double initialPageOffset;
+  final double initialScrollOffset;
+  final Map<int, double>? initialPageHeights;
+  final double? initialPageOffsetRatio;
+
+  final bool startAtEnd;
+
+  final String origin;
+  final String detailsOrigin;
+  final String? sourceName;
+
+  const MangaReaderScreen({
+    super.key,
+    required this.mangaTitle,
+    required this.mangaSlug,
+    required this.source,
+    this.cover,
+    required this.chapters,
+    required this.initialChapter,
+    this.initialPage = 0,
+    this.initialPageOffset = 0,
+    this.initialScrollOffset = 0,
+    this.initialPageHeights,
+    this.initialPageOffsetRatio,
+    this.startAtEnd = false,
+    this.origin = 'details',
+    this.detailsOrigin = 'source_view',
+    this.sourceName,
+  });
+
+  @override
+  ConsumerState<MangaReaderScreen> createState() => _MangaReaderScreenState();
+}
+
+class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
+    with WidgetsBindingObserver, TickerProviderStateMixin {
+  static const _deviceChannel = MethodChannel('org.dhiksn.yomika/device');
+
+  final GlobalKey<ScaffoldMessengerState> _messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+
+  late final ReaderController _readerController;
+  late final ReaderPageController _pageController;
+  late final ReaderProgressController _progressController;
+  late final ReaderImagePrefetcher _prefetcher;
+
+  final Map<int, int> _pageRetryCounters = {};
+  final Set<int> _failedPageIndices = {};
+  final ValueNotifier<bool> _scrollingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String> _timeNotifier = ValueNotifier<String>('');
+  final ValueNotifier<int?> _batteryNotifier = ValueNotifier<int?>(null);
+
+  Timer? _controlsAutoHideTimer;
+  Timer? _toastHideTimer;
+  Timer? _scrollIdleTimer;
+  Timer? _clockTimer;
+  Timer? _batteryTimer;
+
+  bool _savedOnExit = false;
+  bool _isExiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    final initialMode = _loadInitialMode();
+    final settings = ref.read(readerSettingsProvider);
+
+    _readerController = ReaderController(
+      ref: ref,
+      mangaSlug: widget.mangaSlug,
+      source: widget.source,
+      initialChapters: widget.chapters,
+      initialChapter: widget.initialChapter,
+      initialMode: initialMode,
+    );
+    _readerController.addListener(_onReaderStateChanged);
+
+    _pageController = ReaderPageController();
+    _progressController = ReaderProgressController(
+      mangaSlug: widget.mangaSlug,
+      mangaTitle: widget.mangaTitle,
+      source: widget.source,
+      cover: widget.cover,
+      origin: widget.origin,
+      detailsOrigin: widget.detailsOrigin,
+      sourceName: widget.sourceName,
+    );
+    _prefetcher = ReaderImagePrefetcher(source: widget.source);
+
+    _applyOrientation(settings.orientation);
+    _applyImmersive(settings.immersiveMode);
+    _applyKeepScreenOn(settings.keepScreenOn);
+    _initClockAndBattery();
+
+    NetworkService.isConnectedNotifier.addListener(_onConnectivityChanged);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _loadChapter(
+        widget.initialChapter,
+        isInitial: true,
+        startAtEnd: widget.startAtEnd,
+      );
+    });
+  }
+
+  ReaderMode _loadInitialMode() {
+    try {
+      return ReaderMode.fromStorage(
+        LocalStorage.getReaderMode(source: widget.source),
+      );
+    } catch (_) {
+      return ReaderMode.webtoon;
+    }
+  }
+
+  void _onReaderStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _isExiting = true;
+    _controlsAutoHideTimer?.cancel();
+    _toastHideTimer?.cancel();
+    _scrollIdleTimer?.cancel();
+    _clockTimer?.cancel();
+    _batteryTimer?.cancel();
+
+    NetworkService.isConnectedNotifier.removeListener(_onConnectivityChanged);
+    WidgetsBinding.instance.removeObserver(this);
+
+    if (!_savedOnExit) {
+      _savedOnExit = true;
+      _commitProgressOnExit();
+    }
+
+    _pageController.dispose();
+    _progressController.dispose();
+    _prefetcher.dispose();
+    _readerController.removeListener(_onReaderStateChanged);
+    _readerController.dispose();
+
+    _scrollingNotifier.dispose();
+    _timeNotifier.dispose();
+    _batteryNotifier.dispose();
+
+    _restoreSystemUi();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (mounted && !_readerController.state.showControls) {
+        final immersive = ref.read(readerSettingsProvider).immersiveMode;
+        if (immersive) _invokeDevice('hideStatusBar');
+      }
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _saveCurrentProgress();
+    }
+  }
+
+  // ── Native Channel Helpers ────────────────────────────────────────────────
+
+  Future<T?> _invokeDevice<T>(String method, [Map<String, dynamic>? args]) async {
+    try {
+      return await _deviceChannel.invokeMethod<T>(method, args);
+    } on PlatformException catch (e) {
+      debugPrint('[ReaderDeviceChannel] $method failed: ${e.message}');
+      return null;
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _applyImmersive(bool enable) {
+    _invokeDevice('setReaderImmersive', {'enable': enable});
+    if (enable) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      _invokeDevice('hideStatusBar');
+    } else {
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: [SystemUiOverlay.top],
+      );
+    }
+  }
+
+  void _applyKeepScreenOn(bool enable) {
+    _invokeDevice('setKeepScreenOn', {'enable': enable});
+  }
+
+  void _applyOrientation(String orientation) {
+    switch (orientation) {
+      case 'portrait':
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+          DeviceOrientation.portraitDown,
+        ]);
+        break;
+      case 'landscape':
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+        break;
+      case 'system':
+      default:
+        SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+        break;
+    }
+  }
+
+  void _restoreSystemUi() {
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    _invokeDevice('setReaderImmersive', {'enable': false});
+    _invokeDevice('setKeepScreenOn', {'enable': false});
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: [SystemUiOverlay.top],
+    );
+  }
+
+  void _initClockAndBattery() {
+    _updateClock();
+    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) => _updateClock());
+    _updateBattery();
+    _batteryTimer =
+        Timer.periodic(const Duration(minutes: 1), (_) => _updateBattery());
+  }
+
+  void _updateClock() {
+    _timeNotifier.value = DateFormat('HH.mm').format(DateTime.now());
+  }
+
+  Future<void> _updateBattery() async {
+    final level = await _invokeDevice<int>('getBatteryLevel');
+    if (mounted && level != null && level >= 0) {
+      _batteryNotifier.value = level;
+    }
+  }
+
+  // ── Chapter Loading & Navigation ──────────────────────────────────────────
+
+  Future<void> _loadChapter(
+    Chapter chapter, {
+    bool isInitial = false,
+    bool startAtEnd = false,
+  }) async {
+    _pageRetryCounters.clear();
+    _failedPageIndices.clear();
+    _prefetcher.reset();
+
+    final res = await _readerController.loadChapter(
+      chapter: chapter,
+      isInitial: isInitial,
+      widgetInitialPage: isInitial ? widget.initialPage : 0,
+      widgetInitialRatio: isInitial ? widget.initialPageOffsetRatio : null,
+      widgetStartAtEnd: startAtEnd,
+    );
+
+    if (!mounted || _isExiting) return;
+
+    final pages = res.pages;
+    if (pages == null) return;
+
+    _showChapterToast(_readerController.state.currentChapter.title);
+
+    if (pages.pages.isNotEmpty) {
+      final hasResume = _pageController.applyResume(
+        totalPages: pages.pages.length,
+        mode: _readerController.state.readerMode,
+        startAtEnd: res.resolvedStartAtEnd,
+        initialPage: res.resolvedInitPage,
+        initialPageOffsetRatio: res.resolvedRatio,
+        initialPageOffset: isInitial ? widget.initialPageOffset : 0.0,
+        initialScrollOffset: isInitial ? widget.initialScrollOffset : 0.0,
+        isMounted: () => mounted && !_isExiting,
+        onResumeApplied: () {
+          _schedulePrefetch();
+          _saveCurrentProgress();
+        },
+      );
+
+      _schedulePrefetch();
+      if (!hasResume) {
+        _saveCurrentProgress();
+      }
+      _progressController.resetSessionAnchor(
+        _readerController.state.currentPageIndex,
+      );
+    }
+  }
+
+  Future<void> _switchToChapter(
+    Chapter chapter, {
+    bool startAtEnd = false,
+  }) async {
+    _progressController.cancelPendingSave();
+    unawaited(
+      _saveCurrentProgress(
+        markAsCompleted:
+            _readerController.state.nextChapter?.slug == chapter.slug,
+      ),
+    );
+    await _loadChapter(chapter, isInitial: false, startAtEnd: startAtEnd);
+  }
+
+  void _goToPreviousChapter({bool startAtEnd = false}) {
+    final prev = _readerController.state.previousChapter;
+    if (prev != null) {
+      _switchToChapter(prev, startAtEnd: startAtEnd);
+    }
+  }
+
+  void _goToNextChapter() {
+    final next = _readerController.state.nextChapter;
+    if (next != null) {
+      _switchToChapter(next, startAtEnd: false);
+    }
+  }
+
+  void _navigateForward() {
+    final state = _readerController.state;
+    if (state.isLoading || state.chapterPages == null) return;
+
+    if (state.readerMode.isWebtoon) {
+      if (state.totalPages > 0 &&
+          state.currentPageIndex >= state.totalPages - 1 &&
+          state.scrollProgress >= 0.98) {
+        if (state.hasNextChapter) {
+          _goToNextChapter();
+        }
+        return;
+      }
+      final step = MediaQuery.sizeOf(context).height * 0.85;
+      _pageController.scrollBy(
+        step,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.decelerate,
+      );
+    } else {
+      if (state.currentPageIndex < state.totalPages - 1) {
+        _pageController.moveToPage(
+          state.currentPageIndex + 1,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      } else if (state.hasNextChapter) {
+        _goToNextChapter();
+      }
+    }
+  }
+
+  void _navigateBackward() {
+    final state = _readerController.state;
+    if (state.isLoading || state.chapterPages == null) return;
+
+    if (state.readerMode.isWebtoon) {
+      if (state.currentPageIndex <= 0 && state.scrollProgress <= 0.02) {
+        if (state.hasPreviousChapter) {
+          _goToPreviousChapter(startAtEnd: true);
+        }
+        return;
+      }
+      final step = MediaQuery.sizeOf(context).height * 0.85;
+      _pageController.scrollBy(
+        -step,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.decelerate,
+      );
+    } else {
+      if (state.currentPageIndex > 0) {
+        _pageController.moveToPage(
+          state.currentPageIndex - 1,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      } else if (state.hasPreviousChapter) {
+        _goToPreviousChapter(startAtEnd: true);
+      }
+    }
+  }
+
+  // ── Page & Progress Events ────────────────────────────────────────────────
+
+  void _onPageChanged(int index) {
+    if (!mounted || _isExiting) return;
+    _pageController.recordEnginePage(index);
+    if (_pageController.shouldIgnorePageCallback(index)) return;
+
+    final state = _readerController.state;
+    if (state.totalPages == 0) return;
+    var clamped = index.clamp(0, state.totalPages - 1);
+    if (state.readerMode.isWebtoon) {
+      if (state.scrollProgress <= 0.005) {
+        clamped = 0;
+      } else if (state.scrollProgress >= 0.99) {
+        clamped = state.totalPages - 1;
+      }
+    }
+
+    if (clamped != state.currentPageIndex) {
+      _readerController.updateState(
+        (s) => s.copyWith(currentPageIndex: clamped),
+      );
+    }
+    _schedulePrefetch();
+    _progressController.scheduleDebouncedSave(_saveCurrentProgress);
+  }
+
+  void _onProgressChanged(double progress) {
+    if (!mounted || _isExiting) return;
+    if (_pageController.isApplyingResume || _pageController.isJumpingToPage) {
+      return;
+    }
+
+    final clamped = progress.clamp(0.0, 1.0);
+    final state = _readerController.state;
+    int? clampedPage;
+    if (state.readerMode.isWebtoon && state.totalPages > 0) {
+      if (clamped <= 0.005 && state.currentPageIndex != 0) {
+        clampedPage = 0;
+      } else if (clamped >= 0.99 &&
+          state.currentPageIndex != state.totalPages - 1) {
+        clampedPage = state.totalPages - 1;
+      }
+    }
+    _readerController.updateState(
+      (s) => s.copyWith(
+        scrollProgress: clamped,
+        currentPageIndex: clampedPage,
+      ),
+    );
+    _progressController.scheduleDebouncedSave(_saveCurrentProgress);
+  }
+
+  void _schedulePrefetch() {
+    final state = _readerController.state;
+    final pages = state.chapterPages;
+    if (!mounted || pages == null || pages.pages.isEmpty) return;
+
+    final size = MediaQuery.sizeOf(context);
+    final memCacheWidth = (size.width * 1.5).round().clamp(360, 720);
+
+    _prefetcher.scheduleAround(
+      context,
+      chapterPages: pages,
+      currentIndex: state.currentPageIndex,
+      memCacheWidth: memCacheWidth,
+      isWebtoon: state.readerMode.isWebtoon,
+    );
+  }
+
+  Future<void> _saveCurrentProgress({bool markAsCompleted = false}) async {
+    final state = _readerController.state;
+    await _progressController.saveProgress(
+      currentChapter: state.currentChapter,
+      chapters: state.chapters,
+      chapterPages: state.chapterPages,
+      currentPageIndex: state.currentPageIndex,
+      scrollProgress: state.scrollProgress,
+      markAsCompleted: markAsCompleted,
+    );
+    await _progressController.saveActiveSession(
+      currentChapter: state.currentChapter,
+      chapters: state.chapters,
+      currentPageIndex: state.currentPageIndex,
+      scrollProgress: state.scrollProgress,
+    );
+  }
+
+  Future<void> _commitProgressOnExit() async {
+    _progressController.cancelPendingSave();
+    await _saveCurrentProgress();
+    _progressController.recordSessionStats(
+      _readerController.state.currentPageIndex,
+    );
+    await _progressController.clearActiveSession();
+  }
+
+  Future<void> _exitReader() async {
+    if (!_savedOnExit) {
+      _savedOnExit = true;
+      await _commitProgressOnExit();
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  // ── Individual Page Retry & Connectivity ──────────────────────────────────
+
+  void _retrySinglePage(int index) {
+    final pages = _readerController.state.chapterPages?.pages;
+    if (pages == null || index < 0 || index >= pages.length) return;
+
+    final page = pages[index];
+    _evictUrlFromCache(page.url);
+    if (page.directUrl != null && page.directUrl!.trim().isNotEmpty) {
+      _evictUrlFromCache(page.directUrl!);
+    }
+
+    setState(() {
+      _failedPageIndices.remove(index);
+      _pageRetryCounters[index] = (_pageRetryCounters[index] ?? 0) + 1;
+    });
+  }
+
+  void _evictUrlFromCache(String url) {
+    if (url.trim().isEmpty) return;
+    final norm = CachedCover.normalizeUrl(url);
+    if (norm != null) {
+      CachedNetworkImage.evictFromCache(
+        norm,
+        cacheManager: MangaCoverCacheManager.instance,
+      );
+    }
+    CachedNetworkImage.evictFromCache(
+      url,
+      cacheManager: MangaCoverCacheManager.instance,
+    );
+  }
+
+  Future<void> _onConnectivityChanged() async {
+    if (!mounted || !NetworkService.isConnectedNotifier.value) return;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (!mounted) return;
+    final hasInternet = await NetworkService.checkConnection();
+    if (!mounted || !hasInternet) return;
+
+    final state = _readerController.state;
+    if (state.error != null || state.chapterPages == null) {
+      _loadChapter(state.currentChapter);
+    } else if (_failedPageIndices.isNotEmpty) {
+      final toRetry = _failedPageIndices.toList();
+      for (final idx in toRetry) {
+        _retrySinglePage(idx);
+      }
+    }
+  }
+
+  // ── Controls, Toasts & Auto-Scroll ────────────────────────────────────────
+
+  void _toggleControls() {
+    final next = !_readerController.state.showControls;
+    _readerController.updateState((s) => s.copyWith(showControls: next));
+    _controlsAutoHideTimer?.cancel();
+    final immersive = ref.read(readerSettingsProvider).immersiveMode;
+    if (next) {
+      if (immersive) {
+        _applyImmersive(false);
+      }
+      _scheduleControlsAutoHide();
+    } else {
+      if (immersive) {
+        _applyImmersive(true);
+      }
+    }
+  }
+
+  void _scheduleControlsAutoHide() {
+    _controlsAutoHideTimer?.cancel();
+    _controlsAutoHideTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      _readerController.updateState((s) => s.copyWith(showControls: false));
+      final immersive = ref.read(readerSettingsProvider).immersiveMode;
+      if (immersive) {
+        _applyImmersive(true);
+      }
+    });
+  }
+
+  void _showChapterToast(String chapterTitle) {
+    final enabled = ref.read(readerSettingsProvider).chapterToastEnabled;
+    if (!enabled || chapterTitle.trim().isEmpty) return;
+
+    _toastHideTimer?.cancel();
+    _readerController.updateState(
+      (s) => s.copyWith(chapterToastText: chapterTitle, showChapterToast: true),
+    );
+    _toastHideTimer = Timer(const Duration(milliseconds: 1800), () {
+      if (!mounted) return;
+      _readerController.updateState((s) => s.copyWith(showChapterToast: false));
+    });
+  }
+
+  void _markScrollActivity() {
+    _pageController.markUserInteraction();
+    if (!_scrollingNotifier.value) {
+      _scrollingNotifier.value = true;
+    }
+    _scrollIdleTimer?.cancel();
+    _scrollIdleTimer = Timer(const Duration(milliseconds: 180), () {
+      _scrollingNotifier.value = false;
+    });
+  }
+
+  // ── Top Menu Actions (Share, Save to Gallery, Replace URL) ────────────────
+
+  Future<File?> _resolveCurrentPageFile() async {
+    final state = _readerController.state;
+    final pages = state.chapterPages?.pages;
+    if (pages == null || pages.isEmpty) return null;
+
+    final idx = state.currentPageIndex.clamp(0, pages.length - 1);
+    final url = ReaderImagePrefetcher.resolvePrimaryUrl(pages[idx]);
+    if (url == null || url.isEmpty) return null;
+
+    try {
+      final info = await MangaCoverCacheManager.instance.getFileFromCache(url);
+      if (info != null && info.file.existsSync()) return info.file;
+      return await MangaCoverCacheManager.instance.getSingleFile(
+        url,
+        headers: ReaderImagePrefetcher.buildHeaders(
+          url,
+          source: widget.source,
+          chapterReferer: state.chapterPages?.referer,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _shareCurrentPage() async {
+    final file = await _resolveCurrentPageFile();
+    if (!mounted) return;
+    if (file == null) {
+      _showSnack('Gambar halaman belum siap dibagikan.');
+      return;
+    }
+    final state = _readerController.state;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          text:
+              '${widget.mangaTitle} - ${state.currentChapter.title} (Hal. ${state.currentPageIndex + 1})',
+        ),
+      );
+    } catch (e) {
+      _showSnack('Gagal membagikan halaman: $e');
+    }
+  }
+
+  Future<void> _saveCurrentPageToGallery() async {
+    final file = await _resolveCurrentPageFile();
+    if (!mounted) return;
+    if (file == null) {
+      _showSnack('Gambar halaman belum siap disimpan.');
+      return;
+    }
+    final state = _readerController.state;
+    final title =
+        '${widget.mangaTitle}_${state.currentChapter.chapter}_p${state.currentPageIndex + 1}'
+            .replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+
+    final ok = await _invokeDevice<bool>('saveImageToGallery', {
+      'filePath': file.path,
+      'title': title,
+    });
+    if (!mounted) return;
+    if (ok == true) {
+      _showSnack('Halaman disimpan ke galeri.');
+      return;
+    }
+
+    // Fallback copy to app documents directory if native gallery channel is unavailable
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final out = File('${dir.path}/$title.jpg');
+      await file.copy(out.path);
+      if (mounted) _showSnack('Disimpan ke ${out.path}');
+    } catch (_) {
+      if (mounted) _showSnack('Gagal menyimpan gambar ke galeri.');
+    }
+  }
+
+  Future<void> _showChangePageUrlDialog() async {
+    final state = _readerController.state;
+    final pages = state.chapterPages?.pages;
+    if (pages == null || pages.isEmpty) return;
+
+    final idx = state.currentPageIndex.clamp(0, pages.length - 1);
+    final controller = TextEditingController(text: pages[idx].url);
+
+    final newUrl = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Ganti URL Halaman ${idx + 1}'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'URL Gambar Baru',
+            hintText: 'https://...',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('Terapkan'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+
+    if (newUrl == null || newUrl.isEmpty || !mounted) return;
+    final updatedPages = List<MangaPage>.from(pages);
+    updatedPages[idx] = MangaPage(
+      page: pages[idx].page,
+      url: newUrl,
+      directUrl: pages[idx].directUrl,
+      proxyUrl: pages[idx].proxyUrl,
+    );
+    _readerController.updateState(
+      (s) => s.copyWith(
+        chapterPages: ChapterPages(
+          manga: s.chapterPages!.manga,
+          chapter: s.chapterPages!.chapter,
+          totalPages: s.chapterPages!.totalPages,
+          pages: updatedPages,
+          referer: s.chapterPages!.referer,
+        ),
+      ),
+    );
+    _retrySinglePage(idx);
+  }
+
+  void _showSnack(String message) {
+    _messengerKey.currentState?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // ── Sheets ────────────────────────────────────────────────────────────────
+
+  void _openChapterListSheet() {
+    final state = _readerController.state;
+    ReaderChapterListSheet.show(
+      context,
+      chapters: state.chapters,
+      currentChapter: state.currentChapter,
+      onSelectChapter: (ch) => _switchToChapter(ch),
+    );
+  }
+
+  void _openSettingsSheet() {
+    final state = _readerController.state;
+    ReaderSettingsSheet.show(
+      context,
+      currentMode: state.readerMode,
+      source: widget.source,
+      activeCdn: state.activeCdn,
+      activeShinigamiServer: state.activeShinigamiServer,
+      activeKomikuServer: state.activeKomikuServer,
+      onModeChanged: (newMode) async {
+        if (newMode == state.readerMode) return;
+        final targetIdx = state.currentPageIndex;
+        final lastProg = state.scrollProgress;
+        await _readerController.setReaderMode(newMode);
+        if (!mounted) return;
+        _pageController.preservePositionAcrossModeChange(
+          nextMode: newMode,
+          targetPageIndex: targetIdx,
+          lastProgress: lastProg,
+          totalPages: _readerController.state.totalPages,
+          isMounted: () => mounted && !_isExiting,
+        );
+      },
+      onOrientationChanged: _applyOrientation,
+      onImmersiveChanged: _applyImmersive,
+      onKeepScreenOnChanged: _applyKeepScreenOn,
+      onSoftkomikCdnChanged: (cdn) async {
+        await _readerController.setSoftkomikCdn(cdn);
+        if (mounted) _loadChapter(_readerController.state.currentChapter);
+      },
+      onShinigamiServerChanged: (srv) async {
+        await _readerController.setShinigamiServer(srv);
+        if (mounted) _loadChapter(_readerController.state.currentChapter);
+      },
+      onKomikuServerChanged: (srv) async {
+        await _readerController.setKomikuServer(srv);
+        if (mounted) _loadChapter(_readerController.state.currentChapter);
+      },
+    );
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _readerController.state;
+    final settings = ref.watch(readerSettingsProvider);
+
+    final chIdx = state.currentChapterIndex;
+    final chapterPos = chIdx >= 0 ? chIdx + 1 : 1;
+    final totalChapters = state.chapters.length;
+    final totalPages = state.totalPages;
+    final currentPageDisplay =
+        totalPages > 0 ? (state.currentPageIndex + 1).clamp(1, totalPages) : 0;
+
+    final double progressRatio;
+    if (totalPages > 1) {
+      progressRatio = state.readerMode.isWebtoon && state.scrollProgress > 0
+          ? state.scrollProgress
+          : (state.currentPageIndex / (totalPages - 1)).clamp(0.0, 1.0);
+    } else {
+      progressRatio = totalPages == 1 ? 1.0 : 0.0;
+    }
+
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && !_savedOnExit) {
+          _savedOnExit = true;
+          _commitProgressOnExit();
+        }
+      },
+      child: ScaffoldMessenger(
+        key: _messengerKey,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Main Reader Viewport
+              _buildReaderBody(state, settings),
+
+              // Minimalist HUD when controls are hidden
+              if (!state.showControls && !state.isLoading && state.error == null)
+                ReaderHud(
+                  chapterPosition: chapterPos,
+                  totalChapters: totalChapters,
+                  currentPage: currentPageDisplay,
+                  totalPages: totalPages,
+                  progressPercent: progressRatio,
+                  timeListenable: _timeNotifier,
+                  batteryListenable: _batteryNotifier,
+                ),
+
+              // Chapter transition toast
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 64,
+                left: 0,
+                right: 0,
+                child: ReaderChapterToast(
+                  text: state.chapterToastText,
+                  visible: state.showChapterToast,
+                ),
+              ),
+
+              // Translucent M3 Top Bar
+              ReaderTopBar(
+                visible: state.showControls,
+                mangaTitle: widget.mangaTitle,
+                chapterTitle: state.currentChapter.title,
+                onBack: _exitReader,
+                onOpenChapterList: _openChapterListSheet,
+                onMenuSelected: (action) {
+                  switch (action) {
+                    case ReaderTopMenuAction.share:
+                      _shareCurrentPage();
+                    case ReaderTopMenuAction.saveToGallery:
+                      _saveCurrentPageToGallery();
+                    case ReaderTopMenuAction.changeImageUrl:
+                      _showChangePageUrlDialog();
+                  }
+                },
+              ),
+
+              // Translucent M3 Expressive Bottom Bar
+              ReaderBottomBar(
+                visible: state.showControls,
+                currentPageIndex: state.currentPageIndex,
+                totalPages: totalPages,
+                hasPreviousChapter: state.hasPreviousChapter,
+                hasNextChapter: state.hasNextChapter,
+                isRtl: state.readerMode.isRtl,
+                onPreviousChapter: () => _goToPreviousChapter(startAtEnd: false),
+                onNextChapter: _goToNextChapter,
+                onOpenChapterList: _openChapterListSheet,
+                onOpenSettings: _openSettingsSheet,
+                onSliderDragStart: (_) => _controlsAutoHideTimer?.cancel(),
+                onSliderChanged: (targetIdx) {
+                  final approxProgress = state.totalPages > 1
+                      ? (targetIdx / (state.totalPages - 1)).clamp(0.0, 1.0)
+                      : 0.0;
+                  _readerController.updateState(
+                    (s) => s.copyWith(
+                      currentPageIndex: targetIdx,
+                      scrollProgress: approxProgress,
+                    ),
+                  );
+                  if (state.readerMode.isWebtoon && targetIdx == 0) {
+                    _pageController.moveToProgress(0.0, expectedPage: 0);
+                  } else {
+                    _pageController.moveToPage(targetIdx);
+                  }
+                },
+                onSliderDragEnd: (targetIdx) {
+                  final approxProgress = state.totalPages > 1
+                      ? (targetIdx / (state.totalPages - 1)).clamp(0.0, 1.0)
+                      : 0.0;
+                  _readerController.updateState(
+                    (s) => s.copyWith(
+                      currentPageIndex: targetIdx,
+                      scrollProgress: approxProgress,
+                    ),
+                  );
+                  if (state.readerMode.isWebtoon && targetIdx == 0) {
+                    _pageController.moveToProgress(0.0, expectedPage: 0);
+                  } else {
+                    _pageController.moveToPage(targetIdx);
+                  }
+                  _scheduleControlsAutoHide();
+                  _saveCurrentProgress();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReaderBody(ReaderState state, ReaderSettingsState settings) {
+    if (state.isLoading) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: Colors.white),
+            SizedBox(height: 14),
+            Text(
+              'Memuat halaman bab...',
+              style: TextStyle(color: Colors.white70, fontSize: 13.5),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (state.error != null || state.chapterPages == null) {
+      final chSlug = state.currentChapter.slug;
+      final cfUrl = chSlug.startsWith('http')
+          ? chSlug
+          : '${MangaSource.getBaseUrlForSource(widget.source)}/${chSlug.replaceFirst(RegExp(r"^/"), "")}';
+      return ErrorView(
+        message: state.error ?? 'Gagal memuat halaman bab',
+        onRetry: () => _loadChapter(state.currentChapter),
+        cloudflareUrl: cfUrl,
+        sourceName: widget.sourceName ?? widget.source,
+      );
+    }
+
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerMove: (event) {
+        if (event.localDelta.dy.abs() > 0.5 || event.localDelta.dx.abs() > 0.5) {
+          _markScrollActivity();
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapUp: (details) {
+          if (_scrollingNotifier.value && state.readerMode.isWebtoon) return;
+          ReaderGestureHandler.handleTap(
+            details: details,
+            screenWidth: MediaQuery.sizeOf(context).width,
+            controlsVisible: state.showControls,
+            tapNavigationEnabled: settings.tapNavigationEnabled,
+            isRtl: state.readerMode.isRtl,
+            onToggleControls: _toggleControls,
+            onPrevious: _navigateBackward,
+            onNext: _navigateForward,
+          );
+        },
+        onLongPress: _openSettingsSheet,
+        child: ReaderPageView(
+          chapterSlug: state.currentChapter.slug,
+          source: widget.source,
+          chapterPages: state.chapterPages!,
+          readerMode: state.readerMode,
+          controller: _pageController.engineController,
+          pullGestureEnabled: settings.pullGestureEnabled,
+          hasPreviousChapter: state.hasPreviousChapter,
+          hasNextChapter: state.hasNextChapter,
+          pageRetryCounters: _pageRetryCounters,
+          scrollingNotifier: _scrollingNotifier,
+          onPageChanged: _onPageChanged,
+          onProgressChanged: _onProgressChanged,
+          onPreviousChapter: () => _goToPreviousChapter(startAtEnd: true),
+          onNextChapter: _goToNextChapter,
+          onRetryPage: _retrySinglePage,
+          onPageLoaded: (idx) {
+            _failedPageIndices.remove(idx);
+            _pageController.notifyResumePageLoaded(
+              idx,
+              isMounted: () => mounted && !_isExiting,
+            );
+          },
+          onPageFailed: (idx) => _failedPageIndices.add(idx),
+        ),
+      ),
+    );
+  }
+}
