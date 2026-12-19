@@ -14,7 +14,6 @@ class ReaderSettingsSheet extends ConsumerWidget {
   final int activeShinigamiServer;
   final String activeKomikuServer;
   final ValueChanged<ReaderMode> onModeChanged;
-  final ValueChanged<String> onOrientationChanged;
   final ValueChanged<bool> onImmersiveChanged;
   final ValueChanged<bool> onKeepScreenOnChanged;
   final ValueChanged<String> onSoftkomikCdnChanged;
@@ -29,7 +28,6 @@ class ReaderSettingsSheet extends ConsumerWidget {
     required this.activeShinigamiServer,
     required this.activeKomikuServer,
     required this.onModeChanged,
-    required this.onOrientationChanged,
     required this.onImmersiveChanged,
     required this.onKeepScreenOnChanged,
     required this.onSoftkomikCdnChanged,
@@ -45,7 +43,6 @@ class ReaderSettingsSheet extends ConsumerWidget {
     required int activeShinigamiServer,
     required String activeKomikuServer,
     required ValueChanged<ReaderMode> onModeChanged,
-    required ValueChanged<String> onOrientationChanged,
     required ValueChanged<bool> onImmersiveChanged,
     required ValueChanged<bool> onKeepScreenOnChanged,
     required ValueChanged<String> onSoftkomikCdnChanged,
@@ -63,7 +60,6 @@ class ReaderSettingsSheet extends ConsumerWidget {
         activeShinigamiServer: activeShinigamiServer,
         activeKomikuServer: activeKomikuServer,
         onModeChanged: onModeChanged,
-        onOrientationChanged: onOrientationChanged,
         onImmersiveChanged: onImmersiveChanged,
         onKeepScreenOnChanged: onKeepScreenOnChanged,
         onSoftkomikCdnChanged: onSoftkomikCdnChanged,
@@ -80,39 +76,56 @@ class ReaderSettingsSheet extends ConsumerWidget {
     final notifier = ref.read(readerSettingsProvider.notifier);
     final srcLower = source.trim().toLowerCase();
 
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.5;
+
     return PredictiveBackBottomSheet(
-      child: Material(
-        color: const Color(0xFF15181F),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Material(
+          color: const Color(0xFF15181F),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white24,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'Pengaturan Reader',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Text(
-                  'Pengaturan Reader',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 16),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
 
                 // Reading Mode & Direction
                 Text(
@@ -179,39 +192,9 @@ class ReaderSettingsSheet extends ConsumerWidget {
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 16),
-
-                // Screen Orientation
-                Text(
-                  'Orientasi Layar',
-                  style: TextStyle(
-                    color: theme.colorScheme.primary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'system', label: Text('Otomatis')),
-                      ButtonSegment(value: 'portrait', label: Text('Potret')),
-                      ButtonSegment(value: 'landscape', label: Text('Lanskap')),
-                    ],
-                    selected: {settings.orientation},
-                    onSelectionChanged: (val) {
-                      notifier.setOrientation(val.first);
-                      onOrientationChanged(val.first);
-                    },
-                  ),
-                ),
-                const SizedBox(height: 8),
-
                 // Source-specific CDN/Server selectors
                 if (srcLower == 'softkomik') ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   Text(
                     'Server CDN Softkomik',
                     style: TextStyle(
@@ -221,21 +204,24 @@ class ReaderSettingsSheet extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'cdn1', label: Text('CDN 1')),
-                      ButtonSegment(value: 'cdn2', label: Text('CDN 2')),
-                      ButtonSegment(value: 'cdn3', label: Text('CDN 3')),
-                    ],
-                    selected: {activeCdn},
-                    onSelectionChanged: (v) {
-                      onSoftkomikCdnChanged(v.first);
-                      Navigator.pop(context);
-                    },
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 'cdn1', label: Text('CDN 1')),
+                        ButtonSegment(value: 'cdn2', label: Text('CDN 2')),
+                        ButtonSegment(value: 'cdn3', label: Text('CDN 3')),
+                      ],
+                      selected: {activeCdn},
+                      onSelectionChanged: (v) {
+                        onSoftkomikCdnChanged(v.first);
+                        Navigator.pop(context);
+                      },
+                    ),
                   ),
                 ] else if (srcLower == 'shinigami') ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   Text(
                     'Server Gambar Shinigami',
                     style: TextStyle(
@@ -245,20 +231,23 @@ class ReaderSettingsSheet extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 1, label: Text('Server 1')),
-                      ButtonSegment(value: 2, label: Text('Server 2')),
-                    ],
-                    selected: {activeShinigamiServer},
-                    onSelectionChanged: (v) {
-                      onShinigamiServerChanged(v.first);
-                      Navigator.pop(context);
-                    },
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 1, label: Text('Server 1')),
+                        ButtonSegment(value: 2, label: Text('Server 2')),
+                      ],
+                      selected: {activeShinigamiServer},
+                      onSelectionChanged: (v) {
+                        onShinigamiServerChanged(v.first);
+                        Navigator.pop(context);
+                      },
+                    ),
                   ),
                 ] else if (srcLower == 'komiku') ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 16),
                   Text(
                     'Server Gambar Komiku',
                     style: TextStyle(
@@ -268,17 +257,20 @@ class ReaderSettingsSheet extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'origin', label: Text('Origin')),
-                      ButtonSegment(value: 'mirror', label: Text('Mirror')),
-                    ],
-                    selected: {activeKomikuServer},
-                    onSelectionChanged: (v) {
-                      onKomikuServerChanged(v.first);
-                      Navigator.pop(context);
-                    },
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 'origin', label: Text('Origin')),
+                        ButtonSegment(value: 'mirror', label: Text('Mirror')),
+                      ],
+                      selected: {activeKomikuServer},
+                      onSelectionChanged: (v) {
+                        onKomikuServerChanged(v.first);
+                        Navigator.pop(context);
+                      },
+                    ),
                   ),
                 ],
 
@@ -373,6 +365,10 @@ class ReaderSettingsSheet extends ConsumerWidget {
                     TranslationSettingsSheet.show(context);
                   },
                 ),
+              ],
+            ),
+          ),
+        ),
               ],
             ),
           ),

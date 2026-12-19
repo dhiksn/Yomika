@@ -40,7 +40,8 @@ class ReaderPageController {
   bool _resumeStartAtEnd = false;
   ReaderMode _resumeMode = ReaderMode.webtoon;
   int _resumeTotalPages = 0;
-  int? _lastEnginePage;
+
+  double get currentIntraPageRatio => engineController.currentIntraPageRatio;
 
   void moveToPage(
     int pageIndex, {
@@ -54,6 +55,27 @@ class ReaderPageController {
       () => _pendingJumpPage = null,
     );
     engineController.moveToPage(pageIndex, duration: duration, curve: curve);
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void moveToPageWithRatio(
+    int pageIndex,
+    double intraPageRatio, {
+    Duration duration = Duration.zero,
+    Curve curve = Curves.easeInOut,
+  }) {
+    _pendingJumpPage = pageIndex;
+    _jumpUnlockTimer?.cancel();
+    _jumpUnlockTimer = Timer(
+      duration + const Duration(milliseconds: 1200),
+      () => _pendingJumpPage = null,
+    );
+    engineController.moveToPageWithRatio(
+      pageIndex,
+      intraPageRatio,
+      duration: duration,
+      curve: curve,
+    );
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
@@ -105,9 +127,7 @@ class ReaderPageController {
     cancelPendingJump();
   }
 
-  void recordEnginePage(int pageIndex) {
-    _lastEnginePage = pageIndex;
-  }
+  void recordEnginePage(int pageIndex) {}
 
   /// Re-anchors webtoon resume position if earlier pages finish decoding and
   /// resize from their placeholder height before the user interacts.
@@ -138,13 +158,9 @@ class ReaderPageController {
       }
       if (_resumeStartAtEnd) {
         moveToProgress(1.0);
-      } else if (_resumeTargetPage != null &&
-          _lastEnginePage != null &&
-          _lastEnginePage != _resumeTargetPage) {
-        moveToPage(_resumeTargetPage!);
-      } else if (_resumeTargetRatio != null && _resumeTargetRatio! > 0.0) {
-        moveToProgress(_resumeTargetRatio!.clamp(0.0, 1.0));
-      } else if (_resumeTargetPage != null && _resumeTargetPage! > 0) {
+      } else if (_resumeTargetPage != null && _resumeTargetRatio != null) {
+        moveToPageWithRatio(_resumeTargetPage!, _resumeTargetRatio!);
+      } else if (_resumeTargetPage != null) {
         moveToPage(_resumeTargetPage!);
       }
     });
@@ -184,7 +200,6 @@ class ReaderPageController {
     _resumeTargetPage =
         initialPage > 0 ? (initialPage - 1).clamp(0, totalPages - 1) : null;
     _resumeTargetRatio = initialPageOffsetRatio;
-    _lastEnginePage = null;
 
     final epoch = _resumeEpoch;
 
@@ -201,13 +216,19 @@ class ReaderPageController {
           } else {
             moveToPage(totalPages - 1);
           }
-        } else if (initialPageOffsetRatio != null &&
-            initialPageOffsetRatio > 0.0 &&
-            mode.isWebtoon) {
-          moveToProgress(initialPageOffsetRatio.clamp(0.0, 1.0));
+        } else if (mode.isWebtoon &&
+            initialPage > 0 &&
+            initialPageOffsetRatio != null) {
+          final targetIdx = (initialPage - 1).clamp(0, totalPages - 1);
+          moveToPageWithRatio(targetIdx, initialPageOffsetRatio);
         } else if (initialPage > 0) {
           final targetIdx = (initialPage - 1).clamp(0, totalPages - 1);
           moveToPage(targetIdx);
+        } else if (initialPageOffsetRatio != null &&
+            initialPageOffsetRatio > 0.0 &&
+            mode.isWebtoon) {
+          // Fallback: ratio dipakai hanya jika tidak ada page index tersimpan
+          moveToProgress(initialPageOffsetRatio.clamp(0.0, 1.0));
         } else if (initialScrollOffset > 0 && mode.isWebtoon) {
           scrollBy(initialScrollOffset);
         }
@@ -221,7 +242,7 @@ class ReaderPageController {
 
         _stabilizationExpireTimer?.cancel();
         if (_isStabilizingResume) {
-          _stabilizationExpireTimer = Timer(const Duration(seconds: 2), () {
+          _stabilizationExpireTimer = Timer(const Duration(seconds: 5), () {
             if (!isMounted() || epoch != _resumeEpoch) return;
             _isStabilizingResume = false;
           });

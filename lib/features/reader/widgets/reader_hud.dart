@@ -25,7 +25,7 @@ class ReaderHud extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pct = (progressPercent.clamp(0.0, 1.0) * 100).round();
-    final topPad = MediaQuery.paddingOf(context).top;
+    final topPad = MediaQuery.viewPaddingOf(context).top;
 
     return Positioned(
       top: topPad + 6,

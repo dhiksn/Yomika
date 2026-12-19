@@ -513,6 +513,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       chapterPages: state.chapterPages,
       currentPageIndex: state.currentPageIndex,
       scrollProgress: state.scrollProgress,
+      intraPageRatio: state.readerMode.isWebtoon
+          ? _pageController.currentIntraPageRatio
+          : null,
       markAsCompleted: markAsCompleted,
     );
     await _progressController.saveActiveSession(
@@ -829,7 +832,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
           isMounted: () => mounted && !_isExiting,
         );
       },
-      onOrientationChanged: _applyOrientation,
       onImmersiveChanged: _applyImmersive,
       onKeepScreenOnChanged: _applyKeepScreenOn,
       onSoftkomikCdnChanged: (cdn) async {

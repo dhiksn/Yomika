@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 enum ReaderTopMenuAction { share, saveToGallery, changeImageUrl }
@@ -25,7 +24,7 @@ class ReaderTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.paddingOf(context).top;
+    final topPad = MediaQuery.viewPaddingOf(context).top;
 
     return Positioned(
       top: 0,
@@ -33,28 +32,26 @@ class ReaderTopBar extends StatelessWidget {
       right: 0,
       child: IgnorePointer(
         ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          child: AnimatedSlide(
-            offset: visible ? Offset.zero : const Offset(0, -0.35),
+        child: RepaintBoundary(
+          child: AnimatedOpacity(
+            opacity: visible ? 1.0 : 0.0,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(8, topPad + 6, 8, 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xCC111318),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        width: 0.8,
-                      ),
+            child: AnimatedSlide(
+              offset: visible ? Offset.zero : const Offset(0, -0.35),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(8, topPad + 6, 8, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xEB111318),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 0.8,
                     ),
                   ),
+                ),
                   child: Row(
                     children: [
                       IconButton(
@@ -161,7 +158,6 @@ class ReaderTopBar extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }

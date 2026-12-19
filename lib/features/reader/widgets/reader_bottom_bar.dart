@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 /// M3 Expressive translucent bottom bar featuring previous/next chapter buttons,
@@ -38,7 +37,7 @@ class ReaderBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
     final hasPages = totalPages > 0;
     final isSinglePage = totalPages <= 1;
     final maxIdx = hasPages ? (totalPages - 1).toDouble() : 1.0;
@@ -53,28 +52,26 @@ class ReaderBottomBar extends StatelessWidget {
       bottom: 0,
       child: IgnorePointer(
         ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          child: AnimatedSlide(
-            offset: visible ? Offset.zero : const Offset(0, 0.35),
+        child: RepaintBoundary(
+          child: AnimatedOpacity(
+            opacity: visible ? 1.0 : 0.0,
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(10, 8, 10, bottomPad + 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xCC111318),
-                    border: Border(
-                      top: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        width: 0.8,
-                      ),
+            child: AnimatedSlide(
+              offset: visible ? Offset.zero : const Offset(0, 0.35),
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(10, 8, 10, bottomPad + 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xEB111318),
+                  border: Border(
+                    top: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.08),
+                      width: 0.8,
                     ),
                   ),
+                ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -218,7 +215,6 @@ class ReaderBottomBar extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }

@@ -52,6 +52,7 @@ class ReaderProgressController {
     required ChapterPages? chapterPages,
     required int currentPageIndex,
     required double scrollProgress,
+    double? intraPageRatio,
     bool markAsCompleted = false,
   }) async {
     if (chapterPages == null) return;
@@ -74,7 +75,7 @@ class ReaderProgressController {
         (effectiveCompleted && totalPages > 0) ? totalPages - 1 : safePageIdx;
     final double resolvedRatio = effectiveCompleted
         ? 1.0
-        : scrollProgress.clamp(0.0, 1.0);
+        : (intraPageRatio ?? scrollProgress).clamp(0.0, 1.0);
 
     final totalProgress = ReaderProgressHelper.computeMangaProgress(
       chapterIndex: chIdx,
