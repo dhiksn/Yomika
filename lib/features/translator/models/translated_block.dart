@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Represents a single translated text bubble / block within a manga page.
 class TranslatedBlock {

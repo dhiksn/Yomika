@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// M3 Expressive translucent bottom bar featuring previous/next chapter buttons,
 /// a pill-shaped slider with modern bar thumb, chapter list button, and settings button.
@@ -103,6 +103,8 @@ class ReaderBottomBar extends StatelessWidget {
                                           divisions: divisions ?? 0,
                                         ),
                                         thumbShape: const _BarSliderThumbShape(),
+                                        tickMarkShape:
+                                            SliderTickMarkShape.noTickMark,
                                         overlayShape:
                                             const RoundSliderOverlayShape(
                                           overlayRadius: 18,

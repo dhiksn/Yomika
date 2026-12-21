@@ -6,7 +6,7 @@ import '../utils.dart';
 import 'interactive_panel.dart';
 import 'viewport_size.dart';
 
-const flingVelocityThreshold = 500;
+const flingVelocityThreshold = 300;
 
 /// Notification that indicates scrolling attempt already reaches
 /// either start or end of the page and cannot go further
@@ -83,8 +83,13 @@ class PageCarouselState extends State<PageCarousel>
   }
 
   void jumpToPage(int newIndex) {
-    _currentIndex = newIndex;
-    widget.onPageChange?.call(newIndex);
+    _snapAnimation.stop();
+    _snapAnimationUpdateListener = null;
+    _scrollProgress.value = 0.0;
+    _canMove = false;
+    _panLocked = false;
+    _currentIndex = newIndex.clamp(0, widget.itemCount - 1);
+    widget.onPageChange?.call(_currentIndex);
     _updatePageContents();
   }
 
@@ -95,6 +100,7 @@ class PageCarouselState extends State<PageCarousel>
       return;
     }
 
+    _snapAnimation.stop();
     // Early callback
     widget.onPageChange?.call(newIndex);
 
@@ -176,26 +182,40 @@ class PageCarouselState extends State<PageCarousel>
     _canMove = false;
     _panLocked = false;
 
-    final double velocityValue = widget.direction.isHorizontal
+    final scrollProgress = _scrollProgress.value;
+    if (scrollProgress.abs() < 0.001) {
+      _scrollProgress.value = 0.0;
+      return;
+    }
+
+    final reverseFactor = widget.direction.isReverse ? -1 : 1;
+    final rawVelocity = widget.direction.isHorizontal
         ? flingVelocity.pixelsPerSecond.dx
         : flingVelocity.pixelsPerSecond.dy;
+    // Positive progressVelocity moves forward (next page), matching scrollProgress.
+    final progressVelocity = -rawVelocity * reverseFactor;
 
-    final scrollProgress = _scrollProgress.value;
+    final moreThanHalf = scrollProgress.abs() > 0.35;
+    final isFlinging = progressVelocity.abs() > flingVelocityThreshold;
+    final step = isFlinging
+        ? progressVelocity.sign.toInt()
+        : (moreThanHalf ? scrollProgress.sign.toInt() : 0);
 
-    final moreThanHalf = scrollProgress.abs() > 0.5;
-    final isFlinging = velocityValue.abs() > flingVelocityThreshold;
-    final newIndex =
-        _currentIndex + scrollProgress.sign * (scrollProgress.truncate() + 1);
+    final targetIndex = _currentIndex + step;
+    final canMoveToTarget =
+        step != 0 && targetIndex >= 0 && targetIndex < widget.itemCount;
 
-    final shouldSnap = (moreThanHalf || isFlinging) &&
-        (newIndex >= 0 && newIndex < widget.itemCount);
+    final target = canMoveToTarget ? step.toDouble() : 0.0;
+    final remainingDistance = (target - scrollProgress).abs();
+    final durationMs = (160 + remainingDistance * 120).round().clamp(140, 260);
 
-    final target = shouldSnap ? scrollProgress.sign : 0.0;
-
+    _snapAnimation.stop();
     final snapTween = Tween<double>(
       begin: scrollProgress,
       end: target,
-    ).animate(CurvedAnimation(parent: _snapAnimation, curve: Curves.easeOut));
+    ).animate(
+      CurvedAnimation(parent: _snapAnimation, curve: Curves.easeOutCubic),
+    );
 
     _snapAnimationUpdateListener = () {
       _scrollProgress.value = snapTween.value;
@@ -203,19 +223,21 @@ class PageCarouselState extends State<PageCarousel>
     };
 
     _snapAnimation
-      ..duration = const Duration(milliseconds: 200)
+      ..duration = Duration(milliseconds: durationMs)
       ..forward(from: 0);
   }
 
   void _afterSnap() {
+    _snapAnimationUpdateListener = null;
     final progress = _scrollProgress.value;
+    final deltaIndex = progress.round();
 
-    _currentIndex = _currentIndex + progress.toInt();
+    _currentIndex = (_currentIndex + deltaIndex).clamp(0, widget.itemCount - 1);
+    // Reset progress BEFORE setState so the newly active page is never rendered
+    // shifted off-screen for a single frame (which caused black flicker).
+    _scrollProgress.value = 0.0;
     _updatePageContents();
-
-    _currentIndex = _currentIndex.clamp(0, widget.itemCount - 1);
     widget.onPageChange?.call(_currentIndex);
-    _scrollProgress.value = 0;
   }
 
   @override
@@ -225,7 +247,22 @@ class PageCarouselState extends State<PageCarousel>
       onPointerDown: (event) {
         if (!GestureUtils.isPrimaryPointer(event)) return;
 
-        _velocityTracker = VelocityTracker.withKind(event.kind);
+        if (_snapAnimation.isAnimating) {
+          _snapAnimation.stop();
+          _snapAnimationUpdateListener = null;
+          // Commit a nearly-finished snap immediately so consecutive swipes
+          // start cleanly from the settled page.
+          final p = _scrollProgress.value;
+          if (p.abs() > 0.5) {
+            _currentIndex =
+                (_currentIndex + p.sign.toInt()).clamp(0, widget.itemCount - 1);
+            _scrollProgress.value = 0.0;
+            _updatePageContents();
+            widget.onPageChange?.call(_currentIndex);
+          }
+        }
+        _velocityTracker = VelocityTracker.withKind(event.kind)
+          ..addPosition(event.timeStamp, event.localPosition);
       },
       onPointerMove: (event) {
         if (!GestureUtils.isPrimaryPointer(event)) return;
@@ -237,12 +274,14 @@ class PageCarouselState extends State<PageCarousel>
       onPointerUp: (event) {
         if (!GestureUtils.isPrimaryPointer(event)) return;
 
-        _snapToNearest(_velocityTracker!.getVelocity());
+        _snapToNearest(_velocityTracker?.getVelocity() ?? Velocity.zero);
+        _velocityTracker = null;
       },
       onPointerCancel: (event) {
         if (!GestureUtils.isPrimaryPointer(event)) return;
 
         _snapToNearest(Velocity.zero);
+        _velocityTracker = null;
       },
       // Trackpad
       onPointerPanZoomStart: (event) {

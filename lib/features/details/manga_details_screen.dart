@@ -4,7 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -202,10 +202,12 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       return false;
     }
     if (c.slug.isNotEmpty && _feedUnreadSlugs.contains(c.slug)) return true;
-    if (c.chapter.isNotEmpty && _feedUnreadSlugs.contains(c.chapter))
+    if (c.chapter.isNotEmpty && _feedUnreadSlugs.contains(c.chapter)) {
       return true;
-    if (cleanSlug.isNotEmpty && _feedUnreadSlugs.contains(cleanSlug))
+    }
+    if (cleanSlug.isNotEmpty && _feedUnreadSlugs.contains(cleanSlug)) {
       return true;
+    }
     final lastSlug = LocalStorage.cleanSlug(c.slug);
     if (lastSlug.isNotEmpty && _feedUnreadSlugs.contains(lastSlug)) return true;
     final hash = SyncService.hashSlug(c.slug).toString();
@@ -257,8 +259,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     if (lastReadChronoIndex == -1 && chronoChapters.isNotEmpty) {
       if (prevTotal != null && prevTotal > 0 && savedPercent > 0) {
         final estCh = (savedPercent * prevTotal).round();
-        if (estCh > 0)
+        if (estCh > 0) {
           lastReadChronoIndex = (estCh - 1).clamp(0, prevTotal - 1);
+        }
       } else if (savedPercent > 0 && savedPercent < 0.999) {
         lastReadChronoIndex = (savedPercent * (chronoChapters.length - 1))
             .round()
@@ -296,8 +299,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
           if (prevTotal != null &&
               prevTotal > 0 &&
               i >= prevTotal &&
-              chronoChapters.length > prevTotal)
+              chronoChapters.length > prevTotal) {
             continue;
+          }
           lastReadChronoIndex = i;
           break;
         }
@@ -769,8 +773,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 
   String? _getEstimatedReadingTime(int chaptersCount) {
     if (!LocalStorage.isReadingTimeEstimationEnabled()) return null;
-    if (chaptersCount <= 0)
-      return null; // Persis seperti Kotatsu Redo (ReadingTimeUseCase):
+    if (chaptersCount <= 0) {
+      return null;
+    } // Persis seperti Kotatsu Redo (ReadingTimeUseCase):
     // 20 halaman per bab * detik per halaman
     final secPerPage = LocalStorage.getAverageSecondsPerPage();
     final totalSeconds = (chaptersCount * 20 * secPerPage).round();
@@ -1736,8 +1741,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     }
     for (int i = chronoChapters.length - 1; i >= 0; i--) {
       if (_isChapterInFeedUnread(chronoChapters[i])) continue;
-      if (_isChapterNumberFallbackMatch(chronoChapters[i], historyItem))
+      if (_isChapterNumberFallbackMatch(chronoChapters[i], historyItem)) {
         return i;
+      }
     }
     return -1;
   }

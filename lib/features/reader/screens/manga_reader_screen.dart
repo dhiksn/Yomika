@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
@@ -12,7 +12,6 @@ import '../../../core/services/network_service.dart';
 import '../../../core/storage/cover_cache_manager.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter.dart';
-import '../../../shared/models/chapter_pages.dart';
 import '../../../shared/models/manga_source.dart';
 import '../../../shared/widgets/cached_cover.dart';
 import '../../../shared/widgets/error_view.dart';
@@ -24,6 +23,7 @@ import '../models/reader_state.dart';
 import '../providers/reader_providers.dart';
 import '../utils/reader_gesture_handler.dart';
 import '../utils/reader_image_prefetcher.dart';
+import '../utils/reader_progress_helper.dart';
 import '../widgets/reader_bottom_bar.dart';
 import '../widgets/reader_chapter_list_sheet.dart';
 import '../widgets/reader_chapter_toast.dart';
@@ -90,6 +90,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   final Map<int, int> _pageRetryCounters = {};
   final Set<int> _failedPageIndices = {};
   final ValueNotifier<bool> _scrollingNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<double> _progressNotifier = ValueNotifier<double>(0.0);
   final ValueNotifier<String> _timeNotifier = ValueNotifier<String>('');
   final ValueNotifier<int?> _batteryNotifier = ValueNotifier<int?>(null);
 
@@ -187,6 +188,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _readerController.dispose();
 
     _scrollingNotifier.dispose();
+    _progressNotifier.dispose();
     _timeNotifier.dispose();
     _batteryNotifier.dispose();
 
@@ -457,6 +459,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       _readerController.updateState(
         (s) => s.copyWith(currentPageIndex: clamped),
       );
+      _progressNotifier.value = _computeOverallProgressRatio(
+        _readerController.state,
+      );
     }
     _schedulePrefetch();
     _progressController.scheduleDebouncedSave(_saveCurrentProgress);
@@ -472,19 +477,34 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     final state = _readerController.state;
     int? clampedPage;
     if (state.readerMode.isWebtoon && state.totalPages > 0) {
-      if (clamped <= 0.005 && state.currentPageIndex != 0) {
+      if (clamped <= 0.005 &&
+          state.currentPageIndex != 0 &&
+          !_pageController.isStabilizingResume) {
         clampedPage = 0;
       } else if (clamped >= 0.99 &&
           state.currentPageIndex != state.totalPages - 1) {
         clampedPage = state.totalPages - 1;
       }
     }
-    _readerController.updateState(
-      (s) => s.copyWith(
-        scrollProgress: clamped,
-        currentPageIndex: clampedPage,
-      ),
+    _readerController.updateScrollProgressSilently(clamped);
+    final hudRatio = _computeOverallProgressRatio(
+      state,
+      scrollProgressOverride: clamped,
+      pageIndexOverride: clampedPage,
     );
+    if ((_progressNotifier.value - hudRatio).abs() >= 0.005 ||
+        hudRatio == 0.0 ||
+        hudRatio == 1.0) {
+      _progressNotifier.value = hudRatio;
+    }
+    if (clampedPage != null) {
+      _readerController.updateState(
+        (s) => s.copyWith(
+          scrollProgress: clamped,
+          currentPageIndex: clampedPage,
+        ),
+      );
+    }
     _progressController.scheduleDebouncedSave(_saveCurrentProgress);
   }
 
@@ -650,7 +670,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     });
   }
 
-  // ── Top Menu Actions (Share, Save to Gallery, Replace URL) ────────────────
+  // ── Top Menu Actions (Share, Save to Gallery) ─────────────────────────────
 
   Future<File?> _resolveCurrentPageFile() async {
     final state = _readerController.state;
@@ -731,62 +751,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     }
   }
 
-  Future<void> _showChangePageUrlDialog() async {
-    final state = _readerController.state;
-    final pages = state.chapterPages?.pages;
-    if (pages == null || pages.isEmpty) return;
-
-    final idx = state.currentPageIndex.clamp(0, pages.length - 1);
-    final controller = TextEditingController(text: pages[idx].url);
-
-    final newUrl = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Ganti URL Halaman ${idx + 1}'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'URL Gambar Baru',
-            hintText: 'https://...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Terapkan'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-
-    if (newUrl == null || newUrl.isEmpty || !mounted) return;
-    final updatedPages = List<MangaPage>.from(pages);
-    updatedPages[idx] = MangaPage(
-      page: pages[idx].page,
-      url: newUrl,
-      directUrl: pages[idx].directUrl,
-      proxyUrl: pages[idx].proxyUrl,
-    );
-    _readerController.updateState(
-      (s) => s.copyWith(
-        chapterPages: ChapterPages(
-          manga: s.chapterPages!.manga,
-          chapter: s.chapterPages!.chapter,
-          totalPages: s.chapterPages!.totalPages,
-          pages: updatedPages,
-          referer: s.chapterPages!.referer,
-        ),
-      ),
-    );
-    _retrySinglePage(idx);
-  }
-
   void _showSnack(String message) {
     _messengerKey.currentState?.showSnackBar(
       SnackBar(
@@ -800,16 +764,22 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   // ── Sheets ────────────────────────────────────────────────────────────────
 
   void _openChapterListSheet() {
+    _controlsAutoHideTimer?.cancel();
     final state = _readerController.state;
     ReaderChapterListSheet.show(
       context,
       chapters: state.chapters,
       currentChapter: state.currentChapter,
       onSelectChapter: (ch) => _switchToChapter(ch),
-    );
+    ).whenComplete(() {
+      if (mounted && _readerController.state.showControls) {
+        _scheduleControlsAutoHide();
+      }
+    });
   }
 
   void _openSettingsSheet() {
+    _controlsAutoHideTimer?.cancel();
     final state = _readerController.state;
     ReaderSettingsSheet.show(
       context,
@@ -846,7 +816,40 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
         await _readerController.setKomikuServer(srv);
         if (mounted) _loadChapter(_readerController.state.currentChapter);
       },
+    ).whenComplete(() {
+      if (mounted && _readerController.state.showControls) {
+        _scheduleControlsAutoHide();
+      }
+    });
+  }
+
+  double _computeOverallProgressRatio(
+    ReaderState state, {
+    double? scrollProgressOverride,
+    int? pageIndexOverride,
+  }) {
+    final totalPages = state.totalPages;
+    final pageIdx = pageIndexOverride ?? state.currentPageIndex;
+    final scrollProg = scrollProgressOverride ?? state.scrollProgress;
+    final chIdx = state.currentChapterIndex;
+    final totalChapters = state.chapters.length;
+
+    final overall = ReaderProgressHelper.computeMangaProgress(
+      chapterIndex: chIdx,
+      totalChapters: totalChapters,
+      pageIndex: pageIdx,
+      totalPages: totalPages,
+      markAsCompleted: false,
+      scrollProgress: state.readerMode.isWebtoon ? scrollProg : null,
     );
+    if (overall != null) return overall;
+
+    if (totalPages > 1) {
+      return state.readerMode.isWebtoon && scrollProg > 0
+          ? scrollProg.clamp(0.0, 1.0)
+          : (pageIdx / (totalPages - 1)).clamp(0.0, 1.0);
+    }
+    return totalPages == 1 ? 1.0 : 0.0;
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -863,13 +866,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     final currentPageDisplay =
         totalPages > 0 ? (state.currentPageIndex + 1).clamp(1, totalPages) : 0;
 
-    final double progressRatio;
-    if (totalPages > 1) {
-      progressRatio = state.readerMode.isWebtoon && state.scrollProgress > 0
-          ? state.scrollProgress
-          : (state.currentPageIndex / (totalPages - 1)).clamp(0.0, 1.0);
-    } else {
-      progressRatio = totalPages == 1 ? 1.0 : 0.0;
+    final progressRatio = _computeOverallProgressRatio(state);
+    if (_progressNotifier.value != progressRatio) {
+      _progressNotifier.value = progressRatio;
     }
 
     return PopScope(
@@ -897,14 +896,14 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
                   totalChapters: totalChapters,
                   currentPage: currentPageDisplay,
                   totalPages: totalPages,
-                  progressPercent: progressRatio,
+                  progressListenable: _progressNotifier,
                   timeListenable: _timeNotifier,
                   batteryListenable: _batteryNotifier,
                 ),
 
               // Chapter transition toast
               Positioned(
-                top: MediaQuery.paddingOf(context).top + 64,
+                bottom: MediaQuery.viewPaddingOf(context).bottom + 36,
                 left: 0,
                 right: 0,
                 child: ReaderChapterToast(
@@ -926,8 +925,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
                       _shareCurrentPage();
                     case ReaderTopMenuAction.saveToGallery:
                       _saveCurrentPageToGallery();
-                    case ReaderTopMenuAction.changeImageUrl:
-                      _showChangePageUrlDialog();
                   }
                 },
               ),

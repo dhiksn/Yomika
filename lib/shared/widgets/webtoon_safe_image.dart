@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
 /// A widget that safely renders exceptionally tall webtoon/manga images.
@@ -159,11 +159,8 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
           return;
         }
         if (slices.isNotEmpty) {
-          // Yield to next frame so touch/scroll frames always get priority over slicing
+          // Yield one frame so touch/scroll stays responsive without stalling image slicing
           await SchedulerBinding.instance.endOfFrame;
-          if (widget.isScrolling?.value == true) {
-            await Future<void>.delayed(const Duration(milliseconds: 16));
-          }
           if (!mounted || gen != _generation) {
             for (final s in slices) {
               s.dispose();
@@ -269,16 +266,27 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
 
     final slices = _slices;
     if (slices == null || slices.isEmpty) {
+      const spinner = SizedBox(
+        width: 28,
+        height: 28,
+        child: CircularProgressIndicator(
+          strokeWidth: 2.5,
+          color: Colors.white54,
+        ),
+      );
+      final gatedSpinner = widget.isScrolling == null
+          ? spinner
+          : ValueListenableBuilder<bool>(
+              valueListenable: widget.isScrolling!,
+              builder: (context, scrolling, child) => TickerMode(
+                enabled: !scrolling,
+                child: child!,
+              ),
+              child: spinner,
+            );
       return _buildPinnedPlaceholder(
         widget.placeholderHeight > 0 ? widget.placeholderHeight : 700.0,
-        const SizedBox(
-          width: 28,
-          height: 28,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-            color: Colors.white54,
-          ),
-        ),
+        gatedSpinner,
       );
     }
 

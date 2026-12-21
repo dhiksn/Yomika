@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Per-page error placeholder with individual retry button.
 class ReaderPageError extends StatelessWidget {

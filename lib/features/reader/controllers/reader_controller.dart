@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/services/network_service.dart';
@@ -54,6 +54,13 @@ class ReaderController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Updates [scrollProgress] on the state snapshot without triggering a
+  /// full widget tree rebuild on every scroll frame.
+  void updateScrollProgressSilently(double progress) {
+    if (_disposed) return;
+    _state = _state.copyWith(scrollProgress: progress);
+  }
+
   Future<({
     ChapterPages? pages,
     int resolvedInitPage,
@@ -97,6 +104,7 @@ class ReaderController extends ChangeNotifier {
       final srcLower = source.trim().toLowerCase();
       final isSoftkomik = srcLower == 'softkomik';
       final isShinigami = srcLower == 'shinigami';
+      final isKomiku = srcLower == 'komiku';
 
       final api = ref.read(parserChannelProvider);
       final pages = await api.getPages(
@@ -104,7 +112,9 @@ class ReaderController extends ChangeNotifier {
         effectiveSlug,
         _state.currentChapter.chapter,
         cdn: isSoftkomik ? _state.activeCdn : null,
-        server: isShinigami ? _state.activeShinigamiServer : null,
+        server: isShinigami
+            ? _state.activeShinigamiServer
+            : (isKomiku ? _state.activeKomikuServer : null),
       );
 
       if (_disposed || epoch != _fetchEpoch) {
@@ -198,8 +208,36 @@ class ReaderController extends ChangeNotifier {
       if (_disposed || epoch != _fetchEpoch || details.chapters.isEmpty) return;
 
       final sorted = Chapter.sortChronological(details.chapters);
-      final matchedIdx =
+      int matchedIdx =
           ReaderProgressHelper.findChapterIndex(sorted, _state.currentChapter);
+
+      if (matchedIdx < 0) {
+        final hist = _safeRead(
+          () =>
+              LocalStorage.getHistoryItem(cleanSlug, source: source) ??
+              LocalStorage.getHistoryItem(mangaSlug, source: source),
+          null,
+        );
+        if (hist != null) {
+          for (int i = 0; i < sorted.length; i++) {
+            if (ReaderProgressHelper.doesHistoryMatchChapter(sorted[i], hist)) {
+              matchedIdx = i;
+              break;
+            }
+          }
+          if (matchedIdx < 0 &&
+              ReaderProgressHelper.isChapterHashOrInvalid(
+                _state.currentChapter,
+              )) {
+            final pct = (hist['percent'] as num?)?.toDouble();
+            if (pct != null && pct > 0) {
+              matchedIdx = (pct * sorted.length)
+                  .floor()
+                  .clamp(0, sorted.length - 1);
+            }
+          }
+        }
+      }
 
       updateState(
         (s) => s.copyWith(

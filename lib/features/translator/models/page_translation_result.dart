@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'translated_block.dart';
 
 /// Translation result for an entire manga page.

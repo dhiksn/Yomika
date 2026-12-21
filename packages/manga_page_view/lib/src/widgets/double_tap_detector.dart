@@ -6,6 +6,7 @@ class DoubleTapDetector {
   static const _distanceThreshold = kDoubleTapSlop;
 
   Duration? _firstTapTimestamp;
+  Duration? _secondTapTimestamp;
   Offset? _firstTapPosition;
   bool _isDoubleTapActive = false;
 
@@ -20,8 +21,10 @@ class DoubleTapDetector {
 
       if (validDoubleTap) {
         _isDoubleTapActive = true;
+        _secondTapTimestamp = timestamp;
       } else {
         _isDoubleTapActive = false;
+        _secondTapTimestamp = null;
         // Too long to be a double tap. Consider this the new first tap.
         _firstTapTimestamp = timestamp;
         _firstTapPosition = position;
@@ -29,18 +32,20 @@ class DoubleTapDetector {
     } else {
       // First tap
       _isDoubleTapActive = false;
+      _secondTapTimestamp = null;
       _firstTapTimestamp = timestamp;
       _firstTapPosition = position;
     }
   }
 
   bool isActive(Duration timestamp) {
-    return _isDoubleTapActive &&
-        timestamp - _firstTapTimestamp! <= _durationThreshold;
+    if (!_isDoubleTapActive || _secondTapTimestamp == null) return false;
+    return timestamp - _secondTapTimestamp! <= _durationThreshold;
   }
 
   void reset() {
     _firstTapTimestamp = null;
+    _secondTapTimestamp = null;
     _firstTapPosition = null;
     _isDoubleTapActive = false;
   }

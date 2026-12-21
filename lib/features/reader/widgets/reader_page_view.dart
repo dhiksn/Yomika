@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:manga_page_view/manga_page_view.dart';
 import '../../../shared/models/chapter_pages.dart';
 import '../models/reader_mode.dart';
@@ -95,7 +95,7 @@ class ReaderPageView extends StatelessWidget {
         initialPageSize: isWebtoon
             ? Size(webtoonWidth, placeholderHeight)
             : screenSize,
-        precacheAhead: 4,
+        precacheAhead: 3,
         precacheBehind: 2,
         mainAxisOverscroll: isWebtoon || enablePrevDrag || enableNextDrag,
         crossAxisOverscroll: false,
@@ -103,6 +103,7 @@ class ReaderPageView extends StatelessWidget {
         padding: EdgeInsets.zero,
         minZoomLevel: 1.0,
         maxZoomLevel: 3.5,
+        presetZoomLevels: const [1.0, 2.2],
         initialFadeInDuration: Duration.zero,
         edgeIndicatorContainerSize: 100.0,
       ),
@@ -126,19 +127,12 @@ class ReaderPageView extends StatelessWidget {
 
         if (!isWebtoon) return item;
 
-        return ValueListenableBuilder<bool>(
-          valueListenable: scrollingNotifier,
-          builder: (context, scrolling, child) => TickerMode(
-            enabled: !scrolling,
-            child: child!,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: isLandscape ? 720 : double.infinity,
-              ),
-              child: item,
+        return Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: isLandscape ? 720 : double.infinity,
             ),
+            child: item,
           ),
         );
       },

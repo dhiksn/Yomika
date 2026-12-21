@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../core/providers/app_providers.dart';
@@ -1985,7 +1985,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                 },
                 child: CustomScrollView(
                   controller: _scrollController,
-                  cacheExtent: 600,
+                  scrollCacheExtent: ScrollCacheExtent.pixels(600),
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     // 1. Collapsing App Bar matching Kotatsu ActivityMangaList CollapsingToolbarLayout

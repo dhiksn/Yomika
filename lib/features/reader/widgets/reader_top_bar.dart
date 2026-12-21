@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-enum ReaderTopMenuAction { share, saveToGallery, changeImageUrl }
+enum ReaderTopMenuAction { share, saveToGallery }
 
 /// Translucent M3 Expressive top bar with back navigation, tappable chapter header,
-/// and overflow actions (share, save, replace URL).
+/// and overflow actions (share, save).
 class ReaderTopBar extends StatelessWidget {
   final bool visible;
   final String mangaTitle;
@@ -136,16 +136,6 @@ class ReaderTopBar extends StatelessWidget {
                                 Icon(Icons.download_outlined, size: 19, color: Colors.white),
                                 SizedBox(width: 12),
                                 Text('Simpan ke galeri', style: TextStyle(color: Colors.white)),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: ReaderTopMenuAction.changeImageUrl,
-                            child: Row(
-                              children: [
-                                Icon(Icons.link_rounded, size: 19, color: Colors.white),
-                                SizedBox(width: 12),
-                                Text('Ganti URL gambar', style: TextStyle(color: Colors.white)),
                               ],
                             ),
                           ),

@@ -5,6 +5,7 @@ import '../storage/local_storage.dart';
 import '../network/parser_channel.dart';
 import '../../shared/models/manga_item.dart';
 import '../../features/feed/feed_provider.dart';
+import 'tracker_notification_service.dart';
 
 class SyncResult {
   final bool success;
@@ -296,8 +297,13 @@ class SyncService {
   static Future<SyncResult> syncNow({
     String? modeId,
     void Function(String step)? onProgress,
+    bool showNotification = false,
   }) async {
     final syncModeId = modeId ?? LocalStorage.getActiveContentModeId();
+    final syncModeName = LocalStorage.getContentModes()
+        .where((m) => m.id == syncModeId)
+        .map((m) => m.name)
+        .firstOrNull;
     final token = LocalStorage.getSyncToken(modeId: syncModeId);
     final serverUrl = normalizeUrl(LocalStorage.getSyncServerUrl(modeId: syncModeId));
 
@@ -307,6 +313,29 @@ class SyncService {
         message: 'Belum masuk ke akun server sinkronisasi.',
       );
     }
+
+    void reportProgress(
+      String message, {
+      int current = 0,
+      int total = 0,
+      bool isStart = false,
+    }) {
+      onProgress?.call(message);
+      if (showNotification) {
+        unawaited(
+          TrackerNotificationService.showSyncProgress(
+            message: message,
+            current: current,
+            total: total,
+            modeId: syncModeId,
+            modeName: syncModeName,
+            isStart: isStart,
+          ),
+        );
+      }
+    }
+
+    reportProgress('Menghubungkan ke server...', isStart: true);
 
     int favsSynced = 0;
     int histSynced = 0;
@@ -321,7 +350,7 @@ class SyncService {
 
       // 1. SINKRONISASI FAVORIT & KATEGORI
       if (LocalStorage.isSyncFavoritesEnabled(modeId: syncModeId)) {
-        onProgress?.call('Menyiapkan kategori & favorit...');
+        reportProgress('Menyiapkan kategori & favorit...');
         final localFavs = LocalStorage.getFavorites(modeId: syncModeId);
         final localCategories = LocalStorage.getFavoriteCategories(modeId: syncModeId);
         final savedCatIds = LocalStorage.getSyncCategoryIds(modeId: syncModeId);
@@ -492,7 +521,7 @@ class SyncService {
           }
         }
 
-        onProgress?.call('Mengunggah favorit ke server...');
+        reportProgress('Mengunggah favorit ke server...');
         final favResp = await _dio.post(
           '$serverUrl/resource/favourites',
           data: {
@@ -576,6 +605,18 @@ class SyncService {
               }
             }
 
+            final totalRemoteFavs = groupedRemoteFavs.entries.where((entry) {
+              final slug = entry.key;
+              final rows = entry.value;
+              final mangaId = (rows.first['manga_id'] as num?)?.toInt() ?? 0;
+              final isLocallyDeleted =
+                  deletedTombstoneSlugs.contains(slug.toLowerCase()) ||
+                      (mangaId != 0 && deletedTombstoneIds.contains(mangaId));
+              final hasActiveEntry = rows
+                  .any((r) => ((r['deleted_at'] as num?)?.toInt() ?? 0) == 0);
+              return hasActiveEntry && !isLocallyDeleted;
+            }).length;
+            int processedRemoteFavs = 0;
             for (final entry in groupedRemoteFavs.entries) {
               final slug = entry.key;
               final rows = entry.value;
@@ -587,6 +628,19 @@ class SyncService {
 
               // Periksa apakah semua entri untuk manga ini berstatus terhapus
               final hasActiveEntry = rows.any((r) => ((r['deleted_at'] as num?)?.toInt() ?? 0) == 0);
+
+              if (hasActiveEntry && !isLocallyDeleted) {
+                processedRemoteFavs++;
+                if (processedRemoteFavs == 1 ||
+                    processedRemoteFavs % 5 == 0 ||
+                    processedRemoteFavs == totalRemoteFavs) {
+                  reportProgress(
+                    'Menyinkronkan favorit ($processedRemoteFavs/$totalRemoteFavs)...',
+                    current: processedRemoteFavs,
+                    total: totalRemoteFavs,
+                  );
+                }
+              }
 
               if (!hasActiveEntry || isLocallyDeleted) {
                 final hasActiveLocalFav = LocalStorage.isFavorite(slug, modeId: syncModeId);
@@ -674,7 +728,7 @@ class SyncService {
 
       // 2. SINKRONISASI RIWAYAT BACAAN
       if (LocalStorage.isSyncHistoryEnabled(modeId: syncModeId)) {
-        onProgress?.call('Menyiapkan riwayat baca...');
+        reportProgress('Menyiapkan riwayat baca...');
         final localHist = LocalStorage.getHistory(modeId: syncModeId);
 
         final histPayload = localHist.map((h) {
@@ -777,7 +831,7 @@ class SyncService {
           });
         }
 
-        onProgress?.call('Mengunggah riwayat baca ke server...');
+        reportProgress('Mengunggah riwayat baca ke server...');
         final histResp = await _dio.post(
           '$serverUrl/resource/history',
           data: {
@@ -806,6 +860,22 @@ class SyncService {
                 .map((t) => _hashSlug(t['slug'] as String? ?? ''))
                 .toSet();
 
+            final totalRemoteHist = remoteHist.where((h) {
+              final del = (h['deleted_at'] as num?)?.toInt() ?? 0;
+              if (del != 0 || h['manga'] is! Map) return false;
+              final m = h['manga'] as Map;
+              final rawSlug = (m['url'] as String?)?.isNotEmpty == true
+                  ? m['url'] as String
+                  : (m['title'] as String? ?? '');
+              final slug = _normalizeSlug(rawSlug);
+              if (slug.isEmpty) return false;
+              final mangaId = (h['manga_id'] as num?)?.toInt() ?? _hashSlug(slug);
+              final isLocallyDeleted =
+                  deletedHistSlugs.contains(slug.toLowerCase()) ||
+                      deletedHistIds.contains(mangaId);
+              return !isLocallyDeleted;
+            }).length;
+            int processedRemoteHist = 0;
             for (final h in remoteHist) {
               final del = (h['deleted_at'] as num?)?.toInt() ?? 0;
               if (h['manga'] is Map) {
@@ -819,6 +889,19 @@ class SyncService {
                   final mangaId = (h['manga_id'] as num?)?.toInt() ?? _hashSlug(slug);
                   final isLocallyDeleted = deletedHistSlugs.contains(slug.toLowerCase()) ||
                       deletedHistIds.contains(mangaId);
+
+                  if (del == 0 && !isLocallyDeleted) {
+                    processedRemoteHist++;
+                    if (processedRemoteHist == 1 ||
+                        processedRemoteHist % 5 == 0 ||
+                        processedRemoteHist == totalRemoteHist) {
+                      reportProgress(
+                        'Menyinkronkan riwayat ($processedRemoteHist/$totalRemoteHist)...',
+                        current: processedRemoteHist,
+                        total: totalRemoteHist,
+                      );
+                    }
+                  }
 
                   if (del != 0 || isLocallyDeleted) {
                     final hasActiveLocalHist = LocalStorage.getHistoryItem(slug, modeId: syncModeId) != null;
@@ -1003,6 +1086,15 @@ class SyncService {
       // Push latest reading positions from server to Android tracker config
       unawaited(FeedUpdateNotifier.syncTrackedMangaConfig());
 
+      if (showNotification) {
+        await TrackerNotificationService.showSyncCompleted(
+          favoritesCount: favsSynced,
+          historyCount: histSynced,
+          modeId: syncModeId,
+          modeName: syncModeName,
+        );
+      }
+
       return SyncResult(
         success: true,
         message: 'Sinkronisasi berhasil! ($favsSynced favorit, $histSynced riwayat)',
@@ -1012,26 +1104,58 @@ class SyncService {
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         await logout(modeId: syncModeId);
+        const msg = 'Sesi akun telah berakhir (401). Silakan masuk kembali.';
+        if (showNotification) {
+          await TrackerNotificationService.showSyncFailed(
+            message: msg,
+            modeId: syncModeId,
+            modeName: syncModeName,
+          );
+        }
         return SyncResult(
           success: false,
-          message: 'Sesi akun telah berakhir (401). Silakan masuk kembali.',
+          message: msg,
         );
       }
       if (e.response?.statusCode == 429) {
+        const msg = 'Terlalu banyak permintaan ke server (Rate limit 429). Coba lagi nanti.';
+        if (showNotification) {
+          await TrackerNotificationService.showSyncFailed(
+            message: msg,
+            modeId: syncModeId,
+            modeName: syncModeName,
+          );
+        }
         return SyncResult(
           success: false,
-          message: 'Terlalu banyak permintaan ke server (Rate limit 429). Coba lagi nanti.',
+          message: msg,
         );
       }
       final serverMsg = e.response?.data?.toString();
+      final msg = 'Gagal menyinkronkan: ${serverMsg != null && serverMsg.isNotEmpty ? serverMsg : (e.message ?? 'Kesalahan koneksi')}';
+      if (showNotification) {
+        await TrackerNotificationService.showSyncFailed(
+          message: msg,
+          modeId: syncModeId,
+          modeName: syncModeName,
+        );
+      }
       return SyncResult(
         success: false,
-        message: 'Gagal menyinkronkan: ${serverMsg != null && serverMsg.isNotEmpty ? serverMsg : (e.message ?? 'Kesalahan koneksi')}',
+        message: msg,
       );
     } catch (e) {
+      final msg = 'Gagal menyinkronkan: $e';
+      if (showNotification) {
+        await TrackerNotificationService.showSyncFailed(
+          message: msg,
+          modeId: syncModeId,
+          modeName: syncModeName,
+        );
+      }
       return SyncResult(
         success: false,
-        message: 'Gagal menyinkronkan: $e',
+        message: msg,
       );
     }
   }

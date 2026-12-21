@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:app_badge_plus/app_badge_plus.dart';
@@ -16,10 +16,15 @@ class TrackerNotificationService {
   static bool _isPluginInitialized = false;
 
   static const int _badgeNotificationId = 99999;
+  static const int _syncNotificationId = 1005;
   static const String _channelUpdatesId = 'tracker_updates';
   static const String _channelUpdatesName = 'Sub-bab baru';
   static const String _channelUpdatesDesc =
       'Anda akan menerima notifikasi tentang pembaruan manga yang Anda baca';
+  static const String _channelSyncId = 'sync_status';
+  static const String _channelSyncName = 'Sinkronisasi akun';
+  static const String _channelSyncDesc =
+      'Notifikasi progres sinkronisasi favorit dan riwayat dengan server';
 
   static Completer<int>? _checkCompleter;
   static void Function(int current, int total, String title)? _onProgressListener;
@@ -117,6 +122,17 @@ class TrackerNotificationService {
           enableVibration: true,
         );
         await androidImpl.createNotificationChannel(channel);
+
+        const syncChannel = AndroidNotificationChannel(
+          _channelSyncId,
+          _channelSyncName,
+          description: _channelSyncDesc,
+          importance: Importance.low,
+          showBadge: false,
+          enableVibration: false,
+          playSound: false,
+        );
+        await androidImpl.createNotificationChannel(syncChannel);
       }
       _isPluginInitialized = true;
       try {
@@ -160,13 +176,17 @@ class TrackerNotificationService {
 
   static Future<int> startBackgroundCheck({
     void Function(int current, int total, String title)? onProgress,
+    bool isHistoryRefresh = false,
   }) async {
     _ensureMethodCallHandler();
     _onProgressListener = onProgress;
     _checkCompleter = Completer<int>();
 
     try {
-      final success = await _channel.invokeMethod<bool>('startBackgroundCheck');
+      final success = await _channel.invokeMethod<bool>(
+        'startBackgroundCheck',
+        {'isHistoryRefresh': isHistoryRefresh},
+      );
       if (success != true) {
         return 0;
       }
@@ -261,6 +281,191 @@ class TrackerNotificationService {
     try {
       await _channel.invokeMethod('cancelProgress');
     } catch (_) {}
+  }
+
+  // Incremented only when a sync finishes/fails or a brand new sync starts,
+  // so queued progress ticks are never dropped while a sync is running, while
+  // stale progress ticks queued before completion are always skipped.
+  static final Map<int, int> _syncTerminalEpoch = {};
+  static final Map<int, Future<void>> _syncNotifQueue = {};
+
+  static int _currentSyncEpoch(int progressId) => _syncTerminalEpoch[progressId] ?? 0;
+
+  static int _advanceSyncEpoch(int progressId) {
+    final next = (_syncTerminalEpoch[progressId] ?? 0) + 1;
+    _syncTerminalEpoch[progressId] = next;
+    return next;
+  }
+
+  static Future<void> _enqueueSyncNotif(
+    int progressId,
+    Future<void> Function() action,
+  ) {
+    final previous = _syncNotifQueue[progressId] ?? Future<void>.value();
+    final next = previous.catchError((_) {}).then((_) => action());
+    _syncNotifQueue[progressId] = next;
+    return next;
+  }
+
+  static int _syncNotificationIdFor(String? modeId) {
+    if (modeId == null || modeId.isEmpty) return _syncNotificationId;
+    return 1005000 + (modeId.hashCode & 0xFFFF);
+  }
+
+  static int _syncResultNotificationIdFor(String? modeId) {
+    if (modeId == null || modeId.isEmpty) return _syncNotificationId + 1;
+    return 1015000 + (modeId.hashCode & 0xFFFF);
+  }
+
+  static String? _syncModeLabel(String? modeId, String? modeName) {
+    if (modeName != null && modeName.trim().isNotEmpty) return modeName.trim();
+    if (modeId != null && modeId.trim().isNotEmpty) return modeId.trim();
+    return null;
+  }
+
+  static Future<void> showSyncProgress({
+    required String message,
+    int current = 0,
+    int total = 0,
+    String? modeId,
+    String? modeName,
+    bool isStart = false,
+  }) {
+    final progressId = _syncNotificationIdFor(modeId);
+    final resultId = _syncResultNotificationIdFor(modeId);
+    final myEpoch = isStart
+        ? _advanceSyncEpoch(progressId)
+        : _currentSyncEpoch(progressId);
+    return _enqueueSyncNotif(progressId, () async {
+      try {
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        await initLocalNotifications();
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        if (isStart) {
+          await _localNotifications.cancel(resultId);
+          if (_currentSyncEpoch(progressId) != myEpoch) return;
+        }
+        final label = _syncModeLabel(modeId, modeName);
+        final androidDetails = AndroidNotificationDetails(
+          _channelSyncId,
+          _channelSyncName,
+          channelDescription: _channelSyncDesc,
+          importance: Importance.low,
+          priority: Priority.low,
+          icon: '@drawable/ic_stat_sync',
+          subText: label,
+          ongoing: true,
+          onlyAlertOnce: true,
+          autoCancel: false,
+          showProgress: true,
+          indeterminate: total <= 0,
+          maxProgress: total > 0 ? total : 0,
+          progress: total > 0 ? current.clamp(0, total) : 0,
+          channelShowBadge: false,
+          playSound: false,
+          enableVibration: false,
+        );
+        await _localNotifications.show(
+          progressId,
+          label != null ? 'Menyinkronkan $label...' : 'Menyinkronkan akun...',
+          message,
+          NotificationDetails(android: androidDetails),
+        );
+      } catch (e) {
+        debugPrint('[SyncNotif] showSyncProgress error: $e');
+      }
+    });
+  }
+
+  static Future<void> showSyncCompleted({
+    required int favoritesCount,
+    required int historyCount,
+    String? modeId,
+    String? modeName,
+  }) {
+    final progressId = _syncNotificationIdFor(modeId);
+    final resultId = _syncResultNotificationIdFor(modeId);
+    final myEpoch = _advanceSyncEpoch(progressId);
+    return _enqueueSyncNotif(progressId, () async {
+      try {
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        await initLocalNotifications();
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        final label = _syncModeLabel(modeId, modeName);
+        // Cancel the ongoing progress ID and post the completed alert on a
+        // separate ID so Android/MIUI never drops or freezes the final state.
+        await _localNotifications.cancel(progressId);
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        final androidDetails = AndroidNotificationDetails(
+          _channelSyncId,
+          _channelSyncName,
+          channelDescription: _channelSyncDesc,
+          importance: Importance.low,
+          priority: Priority.low,
+          icon: '@drawable/ic_stat_book_plus',
+          subText: label,
+          ongoing: false,
+          onlyAlertOnce: false,
+          autoCancel: true,
+          showProgress: false,
+          channelShowBadge: false,
+          playSound: false,
+          enableVibration: false,
+        );
+        await _localNotifications.show(
+          resultId,
+          label != null ? 'Sinkronisasi $label selesai' : 'Sinkronisasi selesai',
+          '$favoritesCount favorit • $historyCount riwayat berhasil dimuat',
+          NotificationDetails(android: androidDetails),
+        );
+      } catch (e) {
+        debugPrint('[SyncNotif] showSyncCompleted error: $e');
+      }
+    });
+  }
+
+  static Future<void> showSyncFailed({
+    required String message,
+    String? modeId,
+    String? modeName,
+  }) {
+    final progressId = _syncNotificationIdFor(modeId);
+    final resultId = _syncResultNotificationIdFor(modeId);
+    final myEpoch = _advanceSyncEpoch(progressId);
+    return _enqueueSyncNotif(progressId, () async {
+      try {
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        await initLocalNotifications();
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        final label = _syncModeLabel(modeId, modeName);
+        await _localNotifications.cancel(progressId);
+        if (_currentSyncEpoch(progressId) != myEpoch) return;
+        final androidDetails = AndroidNotificationDetails(
+          _channelSyncId,
+          _channelSyncName,
+          channelDescription: _channelSyncDesc,
+          importance: Importance.low,
+          priority: Priority.low,
+          icon: '@drawable/ic_stat_book_plus',
+          subText: label,
+          ongoing: false,
+          onlyAlertOnce: false,
+          autoCancel: true,
+          showProgress: false,
+          channelShowBadge: false,
+          playSound: false,
+          enableVibration: false,
+        );
+        await _localNotifications.show(
+          resultId,
+          label != null ? 'Sinkronisasi $label gagal' : 'Sinkronisasi gagal',
+          message,
+          NotificationDetails(android: androidDetails),
+        );
+      } catch (e) {
+        debugPrint('[SyncNotif] showSyncFailed error: $e');
+      }
+    });
   }
 
   static Future<void> showUpdateNotification({

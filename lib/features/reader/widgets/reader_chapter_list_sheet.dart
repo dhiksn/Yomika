@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../shared/models/chapter.dart';
 import '../../../shared/widgets/predictive_back_bottom_sheet.dart';
 
@@ -43,6 +43,7 @@ class _ReaderChapterListSheetState extends State<ReaderChapterListSheet> {
   late final ScrollController _scrollController;
   late final List<Chapter> _orderedChapters;
   late final int _activeIndex;
+  double? _sheetHeight;
 
   @override
   void initState() {
@@ -59,6 +60,12 @@ class _ReaderChapterListSheetState extends State<ReaderChapterListSheet> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sheetHeight ??= MediaQuery.sizeOf(context).height * 0.72;
+  }
+
+  @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
@@ -67,7 +74,7 @@ class _ReaderChapterListSheetState extends State<ReaderChapterListSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+    final maxHeight = _sheetHeight ?? MediaQuery.sizeOf(context).height * 0.72;
 
     return PredictiveBackBottomSheet(
       child: Material(
@@ -118,6 +125,7 @@ class _ReaderChapterListSheetState extends State<ReaderChapterListSheet> {
               Expanded(
                 child: ListView.builder(
                   controller: _scrollController,
+                  physics: const ClampingScrollPhysics(),
                   itemCount: _orderedChapters.length,
                   itemExtent: _itemExtent,
                   itemBuilder: (context, index) {

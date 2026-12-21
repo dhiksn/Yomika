@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Minimalist, low-opacity HUD displayed when reader controls are hidden.
 class ReaderHud extends StatelessWidget {
@@ -7,7 +7,7 @@ class ReaderHud extends StatelessWidget {
   final int totalChapters;
   final int currentPage;
   final int totalPages;
-  final double progressPercent;
+  final ValueListenable<double> progressListenable;
   final ValueListenable<String> timeListenable;
   final ValueListenable<int?> batteryListenable;
 
@@ -17,14 +17,13 @@ class ReaderHud extends StatelessWidget {
     required this.totalChapters,
     required this.currentPage,
     required this.totalPages,
-    required this.progressPercent,
+    required this.progressListenable,
     required this.timeListenable,
     required this.batteryListenable,
   });
 
   @override
   Widget build(BuildContext context) {
-    final pct = (progressPercent.clamp(0.0, 1.0) * 100).round();
     final topPad = MediaQuery.viewPaddingOf(context).top;
 
     return Positioned(
@@ -45,20 +44,26 @@ class ReaderHud extends StatelessWidget {
                     color: Colors.black.withValues(alpha: 0.45),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(
-                    totalChapters > 0
-                        ? 'Bab $chapterPosition/$totalChapters  •  Hlm. $currentPage/$totalPages  •  $pct%'
-                        : 'Hlm. $currentPage/$totalPages  •  $pct%',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      shadows: [
-                        Shadow(color: Colors.black87, blurRadius: 4),
-                      ],
-                    ),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: progressListenable,
+                    builder: (_, progress, _) {
+                      final pct = (progress.clamp(0.0, 1.0) * 100).round();
+                      return Text(
+                        totalChapters > 0
+                            ? 'Bab $chapterPosition/$totalChapters  •  Hlm. $currentPage/$totalPages  •  $pct%'
+                            : 'Hlm. $currentPage/$totalPages  •  $pct%',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          shadows: [
+                            Shadow(color: Colors.black87, blurRadius: 4),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

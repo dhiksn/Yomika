@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:manga_page_view/manga_page_view.dart';
 import '../models/reader_mode.dart';
 
@@ -10,6 +10,7 @@ class ReaderPageController {
 
   bool _isApplyingResume = false;
   bool get isApplyingResume => _isApplyingResume;
+  bool get isStabilizingResume => _isStabilizingResume;
 
   int? _pendingJumpPage;
   Timer? _jumpUnlockTimer;
@@ -145,7 +146,14 @@ class ReaderPageController {
     final targetIdx = _resumeStartAtEnd
         ? _resumeTotalPages - 1
         : (_resumeTargetPage ?? 0);
-    if (pageIndex > targetIdx + 2) return;
+    if (_resumeStartAtEnd) {
+      if (pageIndex < targetIdx - 1) return;
+    } else if (pageIndex != targetIdx) {
+      // Halaman di atas sudah dikompensasi otomatis oleh scroll anchoring
+      // di MangaPageContinuousView; hanya perlu re-anchor sekali saat
+      // halaman target sendiri selesai dimuat.
+      return;
+    }
 
     final epoch = _resumeEpoch;
     _reanchorDebounceTimer?.cancel();
@@ -162,6 +170,9 @@ class ReaderPageController {
         moveToPageWithRatio(_resumeTargetPage!, _resumeTargetRatio!);
       } else if (_resumeTargetPage != null) {
         moveToPage(_resumeTargetPage!);
+      }
+      if (!_resumeStartAtEnd) {
+        _isStabilizingResume = false;
       }
     });
   }
@@ -227,7 +238,9 @@ class ReaderPageController {
         } else if (initialPageOffsetRatio != null &&
             initialPageOffsetRatio > 0.0 &&
             mode.isWebtoon) {
-          // Fallback: ratio dipakai hanya jika tidak ada page index tersimpan
+          // Fallback: ratio dipakai hanya jika tidak ada page index tersimpan;
+          // izinkan callback halaman langsung menyinkronkan nomor halaman aktual.
+          _isApplyingResume = false;
           moveToProgress(initialPageOffsetRatio.clamp(0.0, 1.0));
         } else if (initialScrollOffset > 0 && mode.isWebtoon) {
           scrollBy(initialScrollOffset);

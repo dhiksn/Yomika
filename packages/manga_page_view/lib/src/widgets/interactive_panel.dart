@@ -178,9 +178,27 @@ class InteractivePanelState extends State<InteractivePanel>
   void jumpToOffset(Offset offset) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _stopFlinging();
-      _offset.value = _limitOffsetInScrollable(offset);
+      jumpToOffsetImmediate(offset);
     });
+  }
+
+  void jumpToOffsetImmediate(Offset offset) {
+    if (!mounted) return;
+    _stopFlinging();
+    if (_childKey.currentContext != null) {
+      _updateChildSize();
+      _updateScrollableRegion();
+    }
+    _offset.value = _limitOffsetInScrollable(offset);
+  }
+
+  void adjustOffsetBy(Offset delta) {
+    if (!mounted || delta == Offset.zero) return;
+    if (_childKey.currentContext != null) {
+      _updateChildSize();
+      _updateScrollableRegion();
+    }
+    _offset.value = _limitOffsetInScrollable(_offset.value + delta);
   }
 
   void animateToOffset(
@@ -264,6 +282,9 @@ class InteractivePanelState extends State<InteractivePanel>
       _doubleTapDetector.reset();
 
       _checkPanPossible(newOffset, delta);
+      if (!_isPanLocked) {
+        _offset.value = newOffset;
+      }
     } else {
       _offset.value = newOffset;
     }
@@ -315,7 +336,10 @@ class InteractivePanelState extends State<InteractivePanel>
 
       final cannotPan = edgeValue != null &&
           pointValue != null &&
-          (edgeValue - pointValue).abs() < edgeCheckThreshold;
+          (edgeValue - pointValue).abs() < edgeCheckThreshold &&
+          (checkAxis == Axis.horizontal
+              ? delta.dx.abs() > 0.0
+              : delta.dy.abs() > 0.0);
 
       // If user is trying to pan out of bounds, lock panning and notify
       if (cannotPan) {
@@ -464,7 +488,7 @@ class InteractivePanelState extends State<InteractivePanel>
 
     // Find next zoom level or rollback to the first one if not found
     final nextZoomLevel = presetZoomLevels.firstWhere(
-      (level) => level > _zoomLevel.value,
+      (level) => level > _zoomLevel.value + 0.05,
       orElse: () => presetZoomLevels.first,
     );
 
@@ -741,8 +765,12 @@ class InteractivePanelState extends State<InteractivePanel>
 
   void _onChildSizeChanged() {
     SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _updateScrollableRegion();
-      _offset.value = _limitOffsetInScrollable(_offset.value);
+      final clamped = _limitOffsetInScrollable(_offset.value);
+      if (clamped != _offset.value) {
+        _offset.value = clamped;
+      }
     });
   }
 
@@ -804,9 +832,15 @@ class InteractivePanelState extends State<InteractivePanel>
           }
 
           if (_activePointers.isEmpty) {
-            if (_doubleTapDetector.isActive(event.timeStamp)) {
+            final didDrag = _startTouchPoint != null &&
+                (event.localPosition - _startTouchPoint!).distance > kTouchSlop;
+            if (_doubleTapDetector.isActive(event.timeStamp) && !didDrag) {
               _handleZoomDoubleTap(event.localPosition);
+              _doubleTapDetector.reset();
             } else {
+              if (_doubleTapDetector.isActive(event.timeStamp)) {
+                _doubleTapDetector.reset();
+              }
               final magnitude = tracker.getVelocity().pixelsPerSecond.distance;
               if (magnitude > 300 ||
                   !_doubleTapDetector.isAwaitingSecondTap(
@@ -840,7 +874,11 @@ class InteractivePanelState extends State<InteractivePanel>
           _activePositions[event.pointer] = event.localPosition;
 
           if (_isZoomDragging) {
-            _handleZoomDrag(event.localPosition);
+            final moved = _startTouchPoint != null &&
+                (event.localPosition - _startTouchPoint!).dy.abs() > 8.0;
+            if (moved) {
+              _handleZoomDrag(event.localPosition);
+            }
             return;
           }
 

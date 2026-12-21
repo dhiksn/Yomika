@@ -78,6 +78,8 @@ object TrackerCheckExecutor {
 
     suspend fun executeCheck(
         context: Context,
+        isHistoryRefresh: Boolean = false,
+        onItemProgress: ((current: Int, total: Int, title: String, slug: String, source: String, coverUrl: String?) -> Unit)? = null,
         onProgress: ((current: Int, total: Int, title: String) -> Unit)? = null,
     ): CheckResult = withContext(Dispatchers.IO) {
         val configFile = getConfigFile(context)
@@ -118,10 +120,11 @@ object TrackerCheckExecutor {
             val title = itemObj.optString("title", slug)
             val currentNumber = i + 1
 
-            // Notify progress sequentially so comic order strictly matches Favorites display
-            onProgress?.invoke(currentNumber, totalItems, title)
-
             val cover = itemObj.optString("cover").takeIf { it.isNotBlank() }
+
+            // Notify progress sequentially so comic order strictly matches display
+            onItemProgress?.invoke(currentNumber, totalItems, title, slug, source, cover)
+            onProgress?.invoke(currentNumber, totalItems, title)
             val prevLastSlug = itemObj.optString("lastChapterSlug", "").trim()
             val prevTotal = itemObj.optInt("totalChapters", 0)
             val percent = itemObj.optDouble("percent", 0.0)
@@ -232,11 +235,91 @@ object TrackerCheckExecutor {
                         }
                     }
 
-                    // Determine candidate new chapters
+                    // Determine candidate new/unread chapters
                     val candidateChapters = mutableListOf<TrackerChapter>()
                     val hasBaseline = prevLastSlug.isNotBlank() || prevTotal > 0
 
-                    if (!hasBaseline) {
+                    if (isHistoryRefresh) {
+                        // Refresh riwayat: tetap cek meskipun progres sebelumnya 100% / centang,
+                        // karena source bisa saja merilis bab baru setelah user selesai membaca.
+                        val lastReadIdx = if (lastReadSlug.isNotBlank()) {
+                            val normLast = normalizeSlug(lastReadSlug)
+                            sortedChapters.indexOfFirst { ch ->
+                                val norm = normalizeSlug(ch.slug)
+                                val chHash = fnv1aHash(ch.slug)
+                                val numStr = ch.chapterNumber?.let { if (it % 1.0f == 0.0f) it.toInt().toString() else it.toString() }
+                                normLast == norm || ch.slug == lastReadSlug || lastReadSlug == chHash ||
+                                    (numStr != null && (normLast == numStr || normLast == "chapter-$numStr" || normLast == "ch-$numStr" || normLast == "bab-$numStr"))
+                            }
+                        } else -1
+
+                        val highestReadIdx = if (lastReadIdx >= 0) {
+                            lastReadIdx
+                        } else {
+                            sortedChapters.indexOfLast { isChapterRead(it) }
+                        }
+
+                        if (highestReadIdx >= 0 && highestReadIdx < currentTotal - 1) {
+                            candidateChapters.addAll(sortedChapters.subList(highestReadIdx + 1, currentTotal))
+                        } else if (prevTotal > 0 && currentTotal > prevTotal) {
+                            candidateChapters.addAll(sortedChapters.takeLast(currentTotal - prevTotal))
+                        } else if (highestReadIdx < 0 && percent > 0.0 && percent < 0.999 && currentTotal > 1) {
+                            val approxReadCount = (percent * currentTotal).toInt().coerceIn(1, currentTotal - 1)
+                            candidateChapters.addAll(sortedChapters.subList(approxReadCount, currentTotal))
+                        }
+
+                        val unreadNewChapters = candidateChapters.distinctBy { normalizeSlug(it.slug) }.filter { ch ->
+                            !isChapterRead(ch) && !feedChapterSlugs.any { normalizeSlug(it) == normalizeSlug(ch.slug) }
+                        }
+
+                        if (unreadNewChapters.isNotEmpty()) {
+                            updatedMangaCount++
+                            val newChTitles = unreadNewChapters.map { it.title }
+                            val newChSlugs = unreadNewChapters.map { it.slug }
+                            totalNewChapters += unreadNewChapters.size
+
+                            val notifTitle = if (modeId == "normal" || modeName.equals("Normal", ignoreCase = true)) {
+                                title
+                            } else {
+                                "[$modeName] $title"
+                            }
+                            updatedTitles.add(notifTitle)
+
+                            val createdAt = System.currentTimeMillis()
+
+                            pendingNotificationItems.add(
+                                TrackerNotificationManager.UpdateNotificationItem(
+                                    title = notifTitle,
+                                    newChaptersCount = unreadNewChapters.size,
+                                    chapters = newChTitles,
+                                    slug = slug,
+                                    source = source,
+                                    coverUrl = cover ?: detailsCover,
+                                    timestamp = createdAt,
+                                    modeId = modeId,
+                                )
+                            )
+
+                            val updateEntry = JSONObject().apply {
+                                put("id", "${modeId}_${slug}_$createdAt")
+                                put("mangaSlug", slug)
+                                put("mangaTitle", title)
+                                put("mangaCover", cover ?: detailsCover)
+                                put("mangaSource", source)
+                                put("newChaptersCount", unreadNewChapters.size)
+                                put("newChapters", JSONArray(newChTitles))
+                                put("newChapterSlugs", JSONArray(newChSlugs))
+                                put("createdAt", createdAt)
+                                put("isNew", true)
+                                put("modeId", modeId)
+                                put("modeName", modeName)
+                            }
+                            newUpdatesJson.add(updateEntry)
+                        }
+
+                        itemObj.put("lastChapterSlug", latestSlug)
+                        itemObj.put("totalChapters", sortedChapters.size)
+                    } else if (!hasBaseline) {
                         // First check of a brand new manga with 0 baseline: establish baseline silently without notifying
                         itemObj.put("lastChapterSlug", latestSlug)
                         itemObj.put("totalChapters", currentTotal)

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// InheritedNotifier yang membawa state "search overlay sedang terbuka".
 /// Di-inject oleh MainScreen di root widget tree sehingga KotatsuSearchBar

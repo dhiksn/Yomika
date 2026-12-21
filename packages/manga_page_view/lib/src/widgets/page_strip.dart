@@ -20,6 +20,7 @@ class PageStrip extends StatefulWidget {
     required this.precacheBehind,
     required this.widthLimit,
     required this.heightLimit,
+    this.onPageSizeChanged,
   });
 
   final MangaPageViewDirection direction;
@@ -32,6 +33,8 @@ class PageStrip extends StatefulWidget {
   final double? heightLimit;
   final int pageCount;
   final IndexedWidgetBuilder pageBuilder;
+  final void Function(int index, Rect oldBounds, Rect newBounds)?
+      onPageSizeChanged;
 
   @override
   State<PageStrip> createState() => PageStripState();
@@ -65,9 +68,11 @@ class PageStripState extends State<PageStrip> {
   }
 
   void _onPageSizeChanged(BuildContext context, int index) {
+    final oldBounds = _pageBounds[index];
     final pageSize = (context.findRenderObject() as RenderBox).size;
     _pageBounds[index] = Offset.zero & pageSize;
     _updatePageBounds();
+    widget.onPageSizeChanged?.call(index, oldBounds, _pageBounds[index]);
   }
 
   void _updatePageBounds() {

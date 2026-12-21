@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/models/chapter.dart';
@@ -15,6 +16,7 @@ import '../settings/settings_screen.dart';
 import '../../core/services/sync_service.dart';
 import '../content_mode/content_mode_dialog.dart';
 import '../content_mode/transfer_manga_dialog.dart';
+import '../feed/feed_provider.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -33,6 +35,68 @@ class HistoryScreenState extends State<HistoryScreen> {
 
   /// Reset scroll ke atas tanpa animasi — sama seperti resetToFirstTab di FavoritesScreen.
   /// Dipanggil dari MainScreen saat user berpindah kembali ke tab Riwayat.
+  Future<void> _refreshHistoryFavorites(BuildContext context) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final notifier = container.read(feedUpdateProvider.notifier);
+    final currentState = container.read(feedUpdateProvider);
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (currentState.isChecking) {
+      messenger.showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+          content: Text('Pemeriksaan bab baru sedang berjalan...'),
+        ),
+      );
+      return;
+    }
+
+    final modeId = LocalStorage.getActiveContentModeId();
+    final historySlugs = LocalStorage.getHistory(modeId: modeId)
+        .map((h) => (h['slug'] as String?)?.trim() ?? '')
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final favCount = LocalStorage.getSortedFavorites(modeId: modeId)
+        .where((f) => historySlugs.contains((f['slug'] as String?)?.trim() ?? ''))
+        .length;
+
+    if (favCount == 0) {
+      messenger.showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+          content: Text('Tidak ada komik favorit di riwayat untuk diperiksa.'),
+        ),
+      );
+      return;
+    }
+
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+        content: Text('Memeriksa bab baru untuk $favCount komik favorit di riwayat...'),
+      ),
+    );
+
+    final found = await notifier.checkHistoryFavoritesForUpdates(modeId: modeId);
+    if (!mounted) return;
+    _metaCache.clear();
+    setState(() {});
+    messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+        content: Text(
+          found > 0
+              ? 'Ditemukan $found komik dengan bab belum dibaca di menu Umpan.'
+              : 'Tidak ada bab yang belum dibaca pada komik favorit di riwayat.',
+        ),
+      ),
+    );
+  }
+
   void scrollToTop() {
     if (_scrollController.hasClients && _scrollController.offset > 0) {
       _scrollController.jumpTo(0);
@@ -1036,7 +1100,9 @@ class HistoryScreenState extends State<HistoryScreen> {
                         offset: const Offset(0, 40),
                         constraints: const BoxConstraints(minWidth: 160, maxWidth: 200),
                         onSelected: (val) {
-                          if (val == 'content_mode') {
+                          if (val == 'refresh') {
+                            _refreshHistoryFavorites(context);
+                          } else if (val == 'content_mode') {
                             showContentModeDialog(context);
                           } else if (val == 'settings') {
                             Navigator.push(
@@ -1048,6 +1114,17 @@ class HistoryScreenState extends State<HistoryScreen> {
                           }
                         },
                         itemBuilder: (ctx) => [
+                          const PopupMenuItem(
+                            value: 'refresh',
+                            height: 40,
+                            child: Row(
+                              children: [
+                                Icon(Icons.refresh_rounded, size: 18),
+                                SizedBox(width: 10),
+                                Text('Refresh bab baru', style: TextStyle(fontSize: 13)),
+                              ],
+                            ),
+                          ),
                           const PopupMenuItem(
                             value: 'content_mode',
                             height: 40,

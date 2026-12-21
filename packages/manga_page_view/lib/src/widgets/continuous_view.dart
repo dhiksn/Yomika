@@ -49,6 +49,8 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   int _currentPage = 0;
   late double _currentZoomLevel = widget.options.initialZoomLevel;
   bool _isChangingPage = false;
+  Offset _pendingAnchorDelta = Offset.zero;
+  bool _anchorCallbackScheduled = false;
 
   InteractivePanelState get _panelState => _interactionPanelKey.currentState!;
 
@@ -177,6 +179,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
 
   void _goToPage(int pageIndex, {double? intraPageRatio}) {
     _isChangingPage = true;
+    _pendingAnchorDelta = Offset.zero;
 
     // Early callback
     _doPageChangeCallback(pageIndex);
@@ -191,9 +194,39 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
               intraPageRatio,
             )
           : _getPageJumpOffset(pageRect);
-      _panelState.jumpToOffset(targetOffset);
+      _panelState.jumpToOffsetImmediate(targetOffset);
       _onPageChangeEnd();
     });
+  }
+
+  void _handlePageSizeChanged(int index, Rect oldBounds, Rect newBounds) {
+    if (_isChangingPage) return;
+    Offset delta = Offset.zero;
+    if (widget.direction == MangaPageViewDirection.down &&
+        index < _currentPage) {
+      delta = Offset(0, newBounds.height - oldBounds.height);
+    } else if (widget.direction == MangaPageViewDirection.right &&
+        index < _currentPage) {
+      delta = Offset(newBounds.width - oldBounds.width, 0);
+    }
+    if (delta == Offset.zero) return;
+
+    _pendingAnchorDelta += delta;
+    if (!_anchorCallbackScheduled) {
+      _anchorCallbackScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _anchorCallbackScheduled = false;
+        if (!mounted || _isChangingPage) {
+          _pendingAnchorDelta = Offset.zero;
+          return;
+        }
+        final toApply = _pendingAnchorDelta;
+        _pendingAnchorDelta = Offset.zero;
+        if (toApply != Offset.zero) {
+          _panelState.adjustOffsetBy(toApply);
+        }
+      });
+    }
   }
 
   void _onPageChangeEnd() {
@@ -234,17 +267,22 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
     double intraPageRatio,
   ) {
     final ratio = intraPageRatio.clamp(0.0, 1.0);
+    final viewportCenter = _viewportSize.center(Offset.zero);
     return switch (widget.direction) {
-      MangaPageViewDirection.down =>
-        Offset(baseOffset.dx, pageRect.top + pageRect.height * ratio),
+      MangaPageViewDirection.down => Offset(
+          baseOffset.dx,
+          pageRect.top + pageRect.height * ratio - viewportCenter.dy,
+        ),
       MangaPageViewDirection.up => Offset(
           baseOffset.dx,
-          pageRect.bottom - _viewportSize.height - pageRect.height * ratio,
+          pageRect.bottom - pageRect.height * ratio - viewportCenter.dy,
         ),
-      MangaPageViewDirection.right =>
-        Offset(pageRect.left + pageRect.width * ratio, baseOffset.dy),
+      MangaPageViewDirection.right => Offset(
+          pageRect.left + pageRect.width * ratio - viewportCenter.dx,
+          baseOffset.dy,
+        ),
       MangaPageViewDirection.left => Offset(
-          pageRect.right - _viewportSize.width - pageRect.width * ratio,
+          pageRect.right - pageRect.width * ratio - viewportCenter.dx,
           baseOffset.dy,
         ),
     };
@@ -296,7 +334,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
     return newOffset;
   }
 
-  void _onScroll(Offset offset, double zoomLevel) {
+  void _syncScrollBounds() {
     final scrollableRegion = _panelState.scrollableRegion;
     switch (widget.direction) {
       case MangaPageViewDirection.up:
@@ -312,6 +350,10 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
         _scrollBoundMin = scrollableRegion.left;
         _scrollBoundMax = scrollableRegion.right;
     }
+  }
+
+  void _onScroll(Offset offset, double zoomLevel) {
+    _syncScrollBounds();
 
     _currentOffset = offset;
 
@@ -350,16 +392,19 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
     final bounds = _stripState.pageBounds;
     if (_currentPage < 0 || _currentPage >= bounds.length) return;
     final b = bounds[_currentPage];
+    final viewportCenter = _viewportSize.center(Offset.zero);
     final ratio = switch (widget.direction) {
-      MangaPageViewDirection.down =>
-        b.height > 0 ? (_currentOffset.dy - b.top) / b.height : 0.0,
-      MangaPageViewDirection.up => b.height > 0
-          ? (b.bottom - _viewportSize.height - _currentOffset.dy) / b.height
+      MangaPageViewDirection.down => b.height > 0
+          ? (_currentOffset.dy + viewportCenter.dy - b.top) / b.height
           : 0.0,
-      MangaPageViewDirection.right =>
-        b.width > 0 ? (_currentOffset.dx - b.left) / b.width : 0.0,
+      MangaPageViewDirection.up => b.height > 0
+          ? (b.bottom - (_currentOffset.dy + viewportCenter.dy)) / b.height
+          : 0.0,
+      MangaPageViewDirection.right => b.width > 0
+          ? (_currentOffset.dx + viewportCenter.dx - b.left) / b.width
+          : 0.0,
       MangaPageViewDirection.left => b.width > 0
-          ? (b.right - _viewportSize.width - _currentOffset.dx) / b.width
+          ? (b.right - (_currentOffset.dx + viewportCenter.dx)) / b.width
           : 0.0,
     };
     widget.controller.currentIntraPageRatio = ratio.clamp(0.0, 1.0);
@@ -454,6 +499,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   }
 
   Offset progressToOffset(double fraction) {
+    _syncScrollBounds();
     final double target;
     final double min;
     final double max;
@@ -553,6 +599,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
         heightLimit: widget.options.pageHeightLimit,
         pageCount: widget.pageCount,
         pageBuilder: widget.pageBuilder,
+        onPageSizeChanged: _handlePageSizeChanged,
       ),
     );
   }

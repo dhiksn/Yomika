@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Broadcasts whether a subtree (such as a tab inside [IndexedStack] or an
 /// obscured route) is currently visible to the user.

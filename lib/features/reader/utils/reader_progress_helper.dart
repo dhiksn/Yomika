@@ -32,14 +32,24 @@ class ReaderProgressHelper {
   static int findChapterIndex(List<Chapter> chapters, Chapter target) {
     if (chapters.isEmpty) return -1;
     final cleanTargetSlug = target.slug.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+    final cleanTargetChapter =
+        target.chapter.trim().replaceAll(RegExp(r'^/+|/+$'), '');
     final targetHash = SyncService.hashSlug(target.slug).toString();
+    final isNumericTarget =
+        cleanTargetSlug.isNotEmpty && int.tryParse(cleanTargetSlug) != null;
 
     for (int i = 0; i < chapters.length; i++) {
       final c = chapters[i];
+      final cleanCSlug = c.slug.trim().replaceAll(RegExp(r'^/+|/+$'), '');
+      final cleanCChapter = c.chapter.trim().replaceAll(RegExp(r'^/+|/+$'), '');
       if (c.slug == target.slug ||
           c.chapter == target.chapter ||
-          (cleanTargetSlug.isNotEmpty &&
-              c.slug.trim().replaceAll(RegExp(r'^/+|/+$'), '') == cleanTargetSlug) ||
+          (cleanTargetSlug.isNotEmpty && cleanCSlug == cleanTargetSlug) ||
+          (cleanTargetChapter.isNotEmpty && cleanCChapter == cleanTargetChapter) ||
+          (isNumericTarget &&
+              (SyncService.hashSlug(c.slug).toString() == cleanTargetSlug ||
+                  SyncService.hashSlug(c.chapter).toString() ==
+                      cleanTargetSlug)) ||
           SyncService.hashSlug(c.slug).toString() == targetHash) {
         return i;
       }
@@ -49,7 +59,7 @@ class ReaderProgressHelper {
 
   static bool isChapterHashOrInvalid(Chapter chapter) {
     final s = chapter.slug.trim().replaceAll(RegExp(r'^/+|/+$'), '');
-    return s.isEmpty || (s.length >= 8 && int.tryParse(s) != null);
+    return s.isEmpty || s == '0' || (s.length >= 6 && int.tryParse(s) != null);
   }
 
   static bool doesHistoryMatchChapter(

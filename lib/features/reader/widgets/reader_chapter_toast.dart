@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:manga_page_view/manga_page_view.dart';
 
 /// Animated floating toast displayed briefly when transitioning between chapters.
@@ -21,7 +21,7 @@ class ReaderChapterToast extends StatelessWidget {
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         child: AnimatedSlide(
-          offset: visible ? Offset.zero : const Offset(0, -0.25),
+          offset: visible ? Offset.zero : const Offset(0, 0.25),
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           child: Center(

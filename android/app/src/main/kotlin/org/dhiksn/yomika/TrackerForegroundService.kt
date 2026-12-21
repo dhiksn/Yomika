@@ -68,21 +68,47 @@ class TrackerForegroundService : Service() {
             }
 
             ACTION_RUN_BACKGROUND_CHECK -> {
+                val isHistoryRefresh = intent.getBooleanExtra("isHistoryRefresh", false)
+                val activeNotifId = if (isHistoryRefresh) {
+                    TrackerNotificationManager.HISTORY_PROGRESS_NOTIFICATION_ID
+                } else {
+                    TrackerNotificationManager.PROGRESS_NOTIFICATION_ID
+                }
                 acquireWakeLock(20 * 60 * 1000L) // 20 minutes max
-                startServiceForeground(0, 0, "Menyiapkan pembaruan...")
+                startServiceForeground(
+                    max = 0,
+                    current = 0,
+                    message = if (isHistoryRefresh) "Menyiapkan daftar riwayat..." else "Menyiapkan pembaruan...",
+                    isHistoryRefresh = isHistoryRefresh,
+                )
                 isRunning = true
                 checkJob?.cancel()
                 checkJob = serviceScope.launch {
                     var checkResult: TrackerCheckExecutor.CheckResult? = null
                     try {
-                        checkResult = TrackerCheckExecutor.executeCheck(this@TrackerForegroundService) { current, total, title ->
-                            notificationManager.showProgressNotification(
-                                total,
-                                current,
-                                "Memeriksa ($current/$total): $title",
-                            )
-                            progressListener?.invoke(current, total, title)
-                        }
+                        checkResult = TrackerCheckExecutor.executeCheck(
+                            context = this@TrackerForegroundService,
+                            isHistoryRefresh = isHistoryRefresh,
+                            onItemProgress = { current, total, title, slug, source, coverUrl ->
+                                if (isHistoryRefresh) {
+                                    notificationManager.showHistoryRefreshNotification(
+                                        max = total,
+                                        current = current,
+                                        title = title,
+                                        slug = slug,
+                                        source = source,
+                                        coverUrl = coverUrl,
+                                    )
+                                } else {
+                                    notificationManager.showProgressNotification(
+                                        total,
+                                        current,
+                                        "Memeriksa ($current/$total): $title",
+                                    )
+                                }
+                                progressListener?.invoke(current, total, title)
+                            },
+                        )
 
                         // Dismiss ongoing progress notification immediately before posting update alerts
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -91,7 +117,11 @@ class TrackerForegroundService : Service() {
                             @Suppress("DEPRECATION")
                             stopForeground(true)
                         }
-                        notificationManager.cancelProgressNotification()
+                        if (isHistoryRefresh) {
+                            notificationManager.cancelHistoryRefreshNotification()
+                        } else {
+                            notificationManager.cancelProgressNotification()
+                        }
 
                         // Post batch update notifications while service and scope are still active
                         val result = checkResult
@@ -109,7 +139,7 @@ class TrackerForegroundService : Service() {
                         android.util.Log.e("TrackerService", "Check error: ${e.message}")
                     } finally {
                         isRunning = false
-                        stopServiceForeground()
+                        stopServiceForeground(notificationId = activeNotifId, isHistoryRefresh = isHistoryRefresh)
                         stopSelf()
                     }
                 }
@@ -127,20 +157,37 @@ class TrackerForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startServiceForeground(max: Int, current: Int, message: String) {
-        val notification = notificationManager.buildProgressNotification(max, current, message)
+    private fun startServiceForeground(
+        max: Int,
+        current: Int,
+        message: String,
+        isHistoryRefresh: Boolean = false,
+    ) {
+        val notifId = if (isHistoryRefresh) {
+            TrackerNotificationManager.HISTORY_PROGRESS_NOTIFICATION_ID
+        } else {
+            TrackerNotificationManager.PROGRESS_NOTIFICATION_ID
+        }
+        val notification = if (isHistoryRefresh) {
+            notificationManager.buildHistoryRefreshNotification(max, current, message)
+        } else {
+            notificationManager.buildProgressNotification(max, current, message)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
-                TrackerNotificationManager.PROGRESS_NOTIFICATION_ID,
+                notifId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
         } else {
-            startForeground(TrackerNotificationManager.PROGRESS_NOTIFICATION_ID, notification)
+            startForeground(notifId, notification)
         }
     }
 
-    private fun stopServiceForeground() {
+    private fun stopServiceForeground(
+        notificationId: Int = TrackerNotificationManager.PROGRESS_NOTIFICATION_ID,
+        isHistoryRefresh: Boolean = false,
+    ) {
         releaseWakeLock()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -151,7 +198,11 @@ class TrackerForegroundService : Service() {
             }
         } catch (_: Exception) {}
         try {
-            notificationManager.cancelProgressNotification()
+            if (isHistoryRefresh || notificationId == TrackerNotificationManager.HISTORY_PROGRESS_NOTIFICATION_ID) {
+                notificationManager.cancelHistoryRefreshNotification()
+            } else {
+                notificationManager.cancelProgressNotification()
+            }
         } catch (_: Exception) {}
     }
 

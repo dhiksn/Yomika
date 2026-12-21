@@ -1,5 +1,5 @@
 import 'dart:math';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Reusable heart badge indicating a manga is in favorites.
 /// Positioned at the top-left corner per UI requirements.

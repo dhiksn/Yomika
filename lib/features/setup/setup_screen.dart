@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/services/tracker_notification_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../main/main_screen.dart';

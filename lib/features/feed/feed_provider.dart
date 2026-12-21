@@ -210,11 +210,101 @@ class FeedUpdateNotifier extends Notifier<FeedUpdateState> {
     return imported;
   }
 
+  /// Checks for new chapters only for manga that exist in the current mode's
+  /// reading history AND are favorited. Checks in the exact order shown in History.
+  Future<int> checkHistoryFavoritesForUpdates({String? modeId}) async {
+    if (state.isChecking) return 0;
+
+    final targetModeId = modeId ?? LocalStorage.getActiveContentModeId();
+    final historyItems = LocalStorage.getHistory(
+      modeId: targetModeId,
+      sortOrder: LocalStorage.getHistorySort(),
+    );
+    final historySlugs = historyItems
+        .map((h) => (h['slug'] as String?)?.trim() ?? '')
+        .where((s) => s.isNotEmpty)
+        .toSet();
+
+    if (historySlugs.isEmpty) {
+      state = state.copyWith(
+        isChecking: false,
+        statusText: 'Tidak ada riwayat favorit untuk diperiksa',
+      );
+      return 0;
+    }
+
+    final favorites = LocalStorage.getSortedFavorites(modeId: targetModeId);
+    final trackedCount = favorites.where((fav) {
+      final slug = (fav['slug'] as String?)?.trim() ?? '';
+      return slug.isNotEmpty && historySlugs.contains(slug);
+    }).length;
+
+    if (trackedCount == 0) {
+      state = state.copyWith(
+        isChecking: false,
+        statusText: 'Tidak ada komik favorit di riwayat',
+      );
+      return 0;
+    }
+
+    state = FeedUpdateState(
+      isChecking: true,
+      statusText: 'Memeriksa bab baru dari riwayat...',
+      totalToCheck: trackedCount,
+      currentChecked: 0,
+      newUpdatesCount: 0,
+      lastChecked: state.lastChecked,
+    );
+
+    await TrackerNotificationService.requestPermission();
+
+    // Push only history ∩ favorites in exact History screen order
+    await syncTrackedMangaConfig(
+      modeId: targetModeId,
+      onlySlugs: historySlugs,
+      ignoreCategoryTracking: true,
+    );
+
+    int newUpdatesFound = 0;
+    try {
+      newUpdatesFound = await TrackerNotificationService.startBackgroundCheck(
+        isHistoryRefresh: true,
+        onProgress: (current, total, title) {
+          state = state.copyWith(
+            currentChecked: current,
+            totalToCheck: total,
+            statusText: 'Memeriksa ($current/$total): $title',
+          );
+        },
+      );
+    } catch (e) {
+      debugPrint('[FeedTracker] Error during history favorites check: $e');
+    } finally {
+      await importPendingUpdates();
+      // Restore full tracked favorites config for scheduled background checks
+      await syncTrackedMangaConfig();
+    }
+
+    state = state.copyWith(
+      isChecking: false,
+      statusText: newUpdatesFound > 0
+          ? 'Ditemukan $newUpdatesFound pembaruan'
+          : 'Semua sudah diperbarui',
+      lastChecked: DateTime.now(),
+    );
+
+    return newUpdatesFound;
+  }
+
   /// Synchronizes tracked manga configuration and baselines to native Android
   /// so that Android AlarmManager & Foreground Service can check updates even when Yomika is closed.
   /// If [modeId] is provided, only manga belonging to that specific content mode will be synced.
   /// If [modeId] is null, ALL modes are synced so a single background check covers every library.
-  static Future<void> syncTrackedMangaConfig({String? modeId}) async {
+  static Future<void> syncTrackedMangaConfig({
+    String? modeId,
+    Set<String>? onlySlugs,
+    bool ignoreCategoryTracking = false,
+  }) async {
     try {
       final allModes = LocalStorage.getContentModes();
       // null → sync semua mode; modeId tertentu → hanya mode itu
@@ -227,9 +317,20 @@ class FeedUpdateNotifier extends Notifier<FeedUpdateState> {
       for (final mode in modesToSync) {
         // Use user's selected favorites sort order so native check strictly follows screen display
         final favorites = LocalStorage.getSortedFavorites(modeId: mode.id);
+        final orderedFavorites = onlySlugs != null
+            ? onlySlugs
+                .map((s) {
+                  for (final f in favorites) {
+                    if ((f['slug'] as String?)?.trim() == s) return f;
+                  }
+                  return null;
+                })
+                .whereType<Map<String, dynamic>>()
+                .toList()
+            : favorites;
         final feedItems = LocalStorage.getFeedItems(modeId: mode.id);
 
-        for (final fav in favorites) {
+        for (final fav in orderedFavorites) {
           final slug = fav['slug'] as String?;
           if (slug != null && slug.isNotEmpty) {
             final cats = (fav['categories'] is List)
@@ -238,7 +339,7 @@ class FeedUpdateNotifier extends Notifier<FeedUpdateState> {
                     ? [fav['category'] as String]
                     : <String>[]);
             bool shouldTrack = true;
-            if (cats.isNotEmpty) {
+            if (!ignoreCategoryTracking && cats.isNotEmpty) {
               shouldTrack = cats.any((c) {
                 final meta = LocalStorage.getCategoryDetails(c, modeId: mode.id);
                 return meta['checkNewChapters'] != false;

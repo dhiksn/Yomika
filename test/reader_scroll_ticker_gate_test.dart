@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,7 +48,10 @@ class _FakeApiClient extends ApiClient {
       manga: slug,
       chapter: chapter,
       totalPages: totalPages,
-      pages: List.generate(totalPages, (i) => MangaPage(page: i + 1, url: '')),
+      pages: List.generate(
+        totalPages,
+        (i) => MangaPage(page: i + 1, url: 'https://example.com/p_$i.png'),
+      ),
     );
   }
 }

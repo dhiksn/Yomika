@@ -45,8 +45,10 @@ class TrackerNotificationManager(private val context: Context) {
     companion object {
         const val CHANNEL_UPDATES = "tracker_updates"
         const val CHANNEL_SERVICE = "tracker_service"
+        const val CHANNEL_HISTORY_REFRESH = "history_refresh"
 
         const val PROGRESS_NOTIFICATION_ID = 1001
+        const val HISTORY_PROGRESS_NOTIFICATION_ID = 1006
         private const val GROUP_NOTIFICATION_ID = 1002
         private const val GROUP_NEW_CHAPTERS = "group_new_chapters"
         const val PERMISSION_REQUEST_CODE = 1010
@@ -174,8 +176,21 @@ class TrackerNotificationManager(private val context: Context) {
                 setSound(null, null)
             }
 
+            // Channel for manual history refresh (distinct from feed tracker)
+            val historyChannel = NotificationChannel(
+                CHANNEL_HISTORY_REFRESH,
+                "Refresh riwayat",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Notifikasi progres pengecekan bab baru dari menu Riwayat"
+                setShowBadge(false)
+                enableVibration(false)
+                setSound(null, null)
+            }
+
             manager.createNotificationChannel(updatesChannel)
             manager.createNotificationChannel(serviceChannel)
+            manager.createNotificationChannel(historyChannel)
         }
     }
 
@@ -295,6 +310,92 @@ class TrackerNotificationManager(private val context: Context) {
         return builder.build()
     }
 
+    fun buildHistoryRefreshNotification(
+        max: Int,
+        current: Int,
+        title: String,
+        coverBitmap: Bitmap? = null,
+    ): android.app.Notification {
+        val cancelIntent = PendingIntent.getBroadcast(
+            context,
+            1007,
+            Intent(ACTION_CANCEL_CHECK).setPackage(context.packageName),
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            },
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_HISTORY_REFRESH).apply {
+            setContentTitle("Refresh riwayat")
+            setContentText(title.ifEmpty { "Menyiapkan daftar riwayat..." })
+            if (max > 0) {
+                setSubText("$current / $max")
+            }
+            setSmallIcon(R.drawable.ic_stat_book_plus)
+            if (coverBitmap != null) {
+                setLargeIcon(createSquareCropBitmap(coverBitmap))
+            }
+            setPriority(NotificationCompat.PRIORITY_LOW)
+            setOngoing(true)
+            setOnlyAlertOnce(true)
+            setSilent(true)
+            if (max > 0) {
+                setProgress(max, current, false)
+            } else {
+                setProgress(0, 0, true)
+            }
+            setContentIntent(createLaunchIntent(HISTORY_PROGRESS_NOTIFICATION_ID))
+            addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Batal",
+                cancelIntent,
+            )
+        }
+        return builder.build()
+    }
+
+    @Volatile
+    private var lastHistoryCoverKey: String? = null
+    @Volatile
+    private var lastHistoryCoverBitmap: Bitmap? = null
+
+    fun showHistoryRefreshNotification(
+        max: Int,
+        current: Int,
+        title: String,
+        slug: String? = null,
+        source: String? = null,
+        coverUrl: String? = null,
+    ) {
+        if (!hasPermission()) return
+        val cacheKey = "${source.orEmpty()}::${slug.orEmpty()}::${coverUrl.orEmpty()}"
+        val bitmap: Bitmap? = if (slug.isNullOrBlank() && coverUrl.isNullOrBlank()) {
+            null
+        } else if (cacheKey == lastHistoryCoverKey) {
+            lastHistoryCoverBitmap
+        } else {
+            val loaded = loadLocalPersistentCover(slug, source)
+                ?: if (!coverUrl.isNullOrBlank()) downloadCoverBitmap(coverUrl, source, slug) else null
+            lastHistoryCoverKey = cacheKey
+            lastHistoryCoverBitmap = loaded
+            loaded
+        }
+        try {
+            notificationManager.notify(
+                HISTORY_PROGRESS_NOTIFICATION_ID,
+                buildHistoryRefreshNotification(max, current, title, bitmap),
+            )
+        } catch (_: SecurityException) {}
+    }
+
+    fun cancelHistoryRefreshNotification() {
+        try {
+            notificationManager.cancel(HISTORY_PROGRESS_NOTIFICATION_ID)
+        } catch (_: Exception) {}
+    }
+
     fun showProgressNotification(max: Int, current: Int, message: String) {
         if (!hasPermission()) return
         try {
@@ -343,17 +444,15 @@ class TrackerNotificationManager(private val context: Context) {
         val itemsWithBitmaps: List<ItemWithBitmap> = coroutineScope {
             items.map { item ->
                 async {
-                    val bitmap: Bitmap? = if (!item.coverUrl.isNullOrEmpty()) {
-                        try {
-                            imageSemaphore.withPermit {
-                                withTimeoutOrNull(4000L) {
-                                    downloadCoverBitmap(item.coverUrl, item.source)
-                                }
+                    val bitmap: Bitmap? = try {
+                        imageSemaphore.withPermit {
+                            withTimeoutOrNull(8000L) {
+                                downloadCoverBitmap(item.coverUrl.orEmpty(), item.source, item.slug)
                             }
-                        } catch (_: Exception) {
-                            null
                         }
-                    } else null
+                    } catch (_: Exception) {
+                        null
+                    }
                     ItemWithBitmap(item, bitmap)
                 }
             }.awaitAll()
@@ -369,8 +468,8 @@ class TrackerNotificationManager(private val context: Context) {
             val childBuilder = NotificationCompat.Builder(context, CHANNEL_UPDATES).apply {
                 setContentTitle(item.title)
                 setContentText(summary)
-                if (item.source.isNotEmpty()) {
-                    setSubText(item.source)
+                if (item.title.isNotEmpty()) {
+                    setSubText(item.title)
                 }
                 setSmallIcon(R.drawable.ic_stat_book_plus)
                 setNumber(item.newChaptersCount)
@@ -485,8 +584,8 @@ class TrackerNotificationManager(private val context: Context) {
             val builder = NotificationCompat.Builder(context, CHANNEL_UPDATES).apply {
                 setContentTitle(title)
                 setContentText(summary)
-                if (source.isNotEmpty()) {
-                    setSubText(source)
+                if (title.isNotEmpty()) {
+                    setSubText(title)
                 }
                 setSmallIcon(R.drawable.ic_stat_book_plus)
                 setNumber(newChaptersCount)
@@ -529,13 +628,9 @@ class TrackerNotificationManager(private val context: Context) {
             } catch (_: SecurityException) {}
         }
 
-        if (!coverUrl.isNullOrEmpty()) {
-            CoroutineScope(Dispatchers.IO).launch {
-                val bitmap = downloadCoverBitmap(coverUrl, source)
-                postNotification(bitmap)
-            }
-        } else {
-            postNotification(null)
+        CoroutineScope(Dispatchers.IO).launch {
+            val bitmap = downloadCoverBitmap(coverUrl.orEmpty(), source, slug)
+            postNotification(bitmap)
         }
     }
 
@@ -647,7 +742,65 @@ class TrackerNotificationManager(private val context: Context) {
             .build()
     }
 
-    private fun downloadCoverBitmap(rawUrl: String, source: String? = null): Bitmap? {
+    private fun normalizeCoverUrl(raw: String): String {
+        var url = raw.trim()
+        if (url.isEmpty()) return ""
+        if (url.startsWith("//")) {
+            url = "https:$url"
+        } else if (url.startsWith("http://")) {
+            url = url.replaceFirst("http://", "https://")
+        }
+        url = url.replace(" ", "%20")
+        // Migrate dead Komiku CDN domain (matching Flutter CachedCover.normalizeUrl)
+        url = Regex("^(https?://(?:i\\d+\\.wp\\.com/)?)thumbnail\\.komiku\\.org(?=/|$)", RegexOption.IGNORE_CASE)
+            .replace(url) { match -> "${match.groupValues[1]}thumbnail.komiku.to" }
+        return url
+    }
+
+    private fun loadLocalPersistentCover(slug: String?, source: String?): Bitmap? {
+        if (slug.isNullOrBlank()) return null
+        return try {
+            val cleanSlug = slug.trim()
+                .replace(Regex("^/+|/+$"), "")
+                .replace(Regex("^manga/", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^/+|/+$"), "")
+                .lowercase()
+                .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            if (cleanSlug.isEmpty()) return null
+
+            val coversDir = File(context.applicationInfo.dataDir, "app_flutter/cached_covers")
+            if (!coversDir.exists() || !coversDir.isDirectory) return null
+
+            val candidates = mutableListOf<String>()
+            val cleanSrc = source?.trim()?.lowercase()?.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").orEmpty()
+            if (cleanSrc.isNotEmpty()) {
+                candidates.add("${cleanSrc}_$cleanSlug")
+            }
+            candidates.add(cleanSlug)
+
+            val exts = listOf("jpg", "jpeg", "png", "webp")
+            for (base in candidates) {
+                for (ext in exts) {
+                    val file = File(coversDir, "$base.$ext")
+                    if (file.exists() && file.isFile && file.length() > 100) {
+                        val bmp = file.inputStream().use { decodeAndScaleBitmap(it) }
+                        if (bmp != null) return bmp
+                    }
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun downloadCoverBitmap(rawUrl: String, source: String? = null, slug: String? = null): Bitmap? {
+        // 0. Try Flutter's persistent local cover cache first (instant & works offline)
+        val localBitmap = loadLocalPersistentCover(slug, source)
+        if (localBitmap != null) {
+            return localBitmap
+        }
+
         val trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return null
 
@@ -670,7 +823,7 @@ class TrackerNotificationManager(private val context: Context) {
         }
 
         // 1. Resolve full URL if relative
-        val fullUrl = when {
+        val resolvedUrl = when {
             trimmed.startsWith("//") -> "https:$trimmed"
             trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
             trimmed.startsWith("/") -> {
@@ -685,14 +838,17 @@ class TrackerNotificationManager(private val context: Context) {
         }
 
         // 2. Check if it's a local file path
-        if (fullUrl.startsWith("/")) {
-            val file = File(fullUrl)
+        if (resolvedUrl.startsWith("/")) {
+            val file = File(resolvedUrl)
             if (file.exists() && file.isFile) {
                 return try {
                     file.inputStream().use { decodeAndScaleBitmap(it) }
                 } catch (_: Exception) { null }
             }
         }
+
+        val fullUrl = normalizeCoverUrl(resolvedUrl)
+        if (fullUrl.isEmpty()) return null
 
         // 3. Determine Referer header based on source or URL patterns (matching CachedCover)
         fun getReferer(urlStr: String): String {
@@ -739,7 +895,17 @@ class TrackerNotificationManager(private val context: Context) {
             return directBitmap
         }
 
-        // 5. Fallback via wsrv.nl proxy (matching Flutter CachedCover Attempt 2)
+        // 5. Fallback via i0.wp.com proxy (matching Flutter CachedCover Attempt 1)
+        if (!fullUrl.contains(".wp.com") && !fullUrl.contains("wsrv.nl")) {
+            val noScheme = fullUrl.replaceFirst(Regex("^https?://"), "")
+            val wpUrl = "https://i0.wp.com/$noScheme"
+            val wpBitmap = tryFetchWithOkHttp(wpUrl, "", ua)
+            if (wpBitmap != null) {
+                return wpBitmap
+            }
+        }
+
+        // 6. Fallback via wsrv.nl proxy (matching Flutter CachedCover Attempt 2)
         return try {
             val encoded = URLEncoder.encode(fullUrl, "UTF-8")
             val proxyUrl = "https://wsrv.nl/?url=$encoded&w=320&output=jpg"

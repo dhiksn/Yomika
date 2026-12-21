@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../shared/models/chapter_pages.dart';
 import '../../../shared/widgets/cached_cover.dart';
 import '../../../shared/widgets/webtoon_safe_image.dart';
@@ -45,6 +45,7 @@ class ReaderPageItem extends StatefulWidget {
 }
 
 class _ReaderPageItemState extends State<ReaderPageItem> {
+  final GlobalKey _webtoonImageKey = GlobalKey();
   int _localRetry = 0;
 
   void _handleRetry() {
@@ -99,6 +100,7 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
       imageBuilder: (context, imageProvider) {
         if (isWebtoon) {
           return WebtoonSafeImage(
+            key: _webtoonImageKey,
             imageProvider: imageProvider,
             fit: BoxFit.fitWidth,
             width: double.infinity,
@@ -127,6 +129,7 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
           pageNumber: page.page,
           percent: pct,
           height: isWebtoon ? placeholderHeight : null,
+          isScrolling: isScrolling,
         );
       },
       errorWidget: (context, url, error) {
@@ -165,11 +168,13 @@ class _PageLoadingPlaceholder extends StatelessWidget {
   final int pageNumber;
   final int? percent;
   final double? height;
+  final ValueListenable<bool>? isScrolling;
 
   const _PageLoadingPlaceholder({
     required this.pageNumber,
     this.percent,
     this.height,
+    this.isScrolling,
   });
 
   @override
@@ -183,19 +188,32 @@ class _PageLoadingPlaceholder extends StatelessWidget {
         ? boxHeight
         : viewportHeight;
 
+    final spinner = SizedBox(
+      width: 34,
+      height: 34,
+      child: CircularProgressIndicator(
+        value: percent != null ? percent! / 100.0 : null,
+        strokeWidth: 2.8,
+        color: Colors.white70,
+      ),
+    );
+
+    final gatedSpinner = isScrolling == null
+        ? spinner
+        : ValueListenableBuilder<bool>(
+            valueListenable: isScrolling!,
+            builder: (context, scrolling, child) => TickerMode(
+              enabled: !scrolling,
+              child: child!,
+            ),
+            child: spinner,
+          );
+
     final indicator = RepaintBoundary(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: 34,
-            height: 34,
-            child: CircularProgressIndicator(
-              value: percent != null ? percent! / 100.0 : null,
-              strokeWidth: 2.8,
-              color: Colors.white70,
-            ),
-          ),
+          gatedSpinner,
           const SizedBox(height: 10),
           Text(
             percent != null

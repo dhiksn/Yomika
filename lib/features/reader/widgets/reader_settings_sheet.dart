@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/widgets/predictive_back_bottom_sheet.dart';
 import '../../../shared/widgets/reader_mode_icons.dart';
@@ -262,10 +262,36 @@ class ReaderSettingsSheet extends ConsumerWidget {
                     child: SegmentedButton<String>(
                       showSelectedIcon: false,
                       segments: const [
-                        ButtonSegment(value: 'origin', label: Text('Origin')),
-                        ButtonSegment(value: 'mirror', label: Text('Mirror')),
+                        ButtonSegment(
+                          value: 'origin',
+                          label: Text(
+                            'Utama',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: 's1',
+                          label: Text(
+                            'Cadangan 1',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: 's2',
+                          label: Text(
+                            'Super Kencang',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
-                      selected: {activeKomikuServer},
+                      selected: {
+                        const {'origin', 's1', 's2'}.contains(activeKomikuServer)
+                            ? activeKomikuServer
+                            : 'origin',
+                      },
                       onSelectionChanged: (v) {
                         onKomikuServerChanged(v.first);
                         Navigator.pop(context);

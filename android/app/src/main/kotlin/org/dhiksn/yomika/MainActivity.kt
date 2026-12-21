@@ -262,8 +262,10 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(true)
                     }
                     "startBackgroundCheck" -> {
+                        val isHistoryRefresh = call.argument<Boolean>("isHistoryRefresh") ?: false
                         val serviceIntent = Intent(this, TrackerForegroundService::class.java).apply {
                             action = TrackerForegroundService.ACTION_RUN_BACKGROUND_CHECK
+                            putExtra("isHistoryRefresh", isHistoryRefresh)
                         }
                         ContextCompat.startForegroundService(this, serviceIntent)
                         result.success(true)

@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rive/rive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/storage/local_storage.dart';
@@ -39,6 +40,11 @@ void callbackDispatcher() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await RiveNative.init();
+  } catch (e) {
+    debugPrint('[RiveNative] Inisialisasi gagal: $e');
+  }
   PaintingBinding.instance.imageCache.maximumSizeBytes = 120 << 20; // 120 MB
   PaintingBinding.instance.imageCache.maximumSize = 60;
   await LocalStorage.init();

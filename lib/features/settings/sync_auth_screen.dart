@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
@@ -334,8 +334,8 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
         ),
       );
 
-      // Jalankan sinkronisasi pertama kali di background untuk mode ini
-      SyncService.syncNow(modeId: _currentModeId);
+      // Jalankan sinkronisasi pertama kali di background dengan notifikasi progres
+      SyncService.syncNow(modeId: _currentModeId, showNotification: true);
 
       Navigator.pop(context, true);
     } catch (e) {
