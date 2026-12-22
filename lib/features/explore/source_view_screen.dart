@@ -173,6 +173,9 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     _isLoadingMoreNotifier.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
+    for (final notifier in _genreUpdateNotifiers.values) {
+      notifier.dispose();
+    }
     super.dispose();
   }
 
@@ -521,6 +524,14 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
 
   static final Map<String, List<String>> _inMemoryGenresCache = {};
   final Set<String> _pendingGenreFetches = {};
+  final Map<String, ValueNotifier<int>> _genreUpdateNotifiers = {};
+
+  ValueNotifier<int> _genreUpdatesFor(MangaItem item) {
+    final key = '${widget.sourceId}_${item.slug}';
+    final notifier = _genreUpdateNotifiers.putIfAbsent(key, () => ValueNotifier(0));
+    if (item.genres.isEmpty) _getItemGenres(item);
+    return notifier;
+  }
 
   List<String> _getItemGenres(MangaItem item) {
     if (item.genres.isNotEmpty) {
@@ -553,9 +564,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
         if (genreNames.isNotEmpty) {
           _inMemoryGenresCache[key] = genreNames;
           await LocalStorage.saveCachedMangaGenres(widget.sourceId, item.slug, genreNames);
-          if (mounted) {
-            setState(() {});
-          }
+          if (mounted) _genreUpdateNotifiers[key]?.value++;
         }
       }
     }).catchError((_) {
@@ -1808,18 +1817,25 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (_itemSubtitle(item).isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      _itemSubtitle(item),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ],
+                  ValueListenableBuilder<int>(
+                    valueListenable: _genreUpdatesFor(item),
+                    builder: (context, _, _) {
+                      final subtitle = _itemSubtitle(item);
+                      if (subtitle.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -1918,8 +1934,9 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                       height: 1.25,
                     ),
                   ),
-                  Builder(
-                    builder: (context) {
+                  ValueListenableBuilder<int>(
+                    valueListenable: _genreUpdatesFor(item),
+                    builder: (context, _, _) {
                       final genres = _getItemGenres(item);
                       if (genres.isNotEmpty) {
                         return Padding(
