@@ -59,22 +59,29 @@ class AppHttpOverrides extends HttpOverrides {
       if (targets.isEmpty || targets.last != uri.host) targets.add(uri.host);
       Object? lastError;
       for (final target in targets) {
+        ConnectionTask<Socket>? task;
+        Socket? socket;
         try {
-          final task = await Socket.startConnect(target, port);
-          final socket = await task.socket.timeout(const Duration(seconds: 3));
+          task = await Socket.startConnect(target, port);
+          socket = await task.socket.timeout(const Duration(seconds: 3));
           if (uri.scheme == 'https') {
+            // Await TLS here: returning its pending future bypasses this loop's
+            // fallback when a resolved address connects but stalls at handshake.
+            final secureSocket = await SecureSocket.secure(
+              socket,
+              host: uri.host,
+              onBadCertificate: sslBypass ? (_) => true : null,
+            ).timeout(const Duration(seconds: 3));
             return ConnectionTask.fromSocket(
-              SecureSocket.secure(
-                socket,
-                host: uri.host,
-                onBadCertificate: sslBypass ? (_) => true : null,
-              ),
+              Future.value(secureSocket),
               task.cancel,
             );
           }
           return ConnectionTask.fromSocket(Future.value(socket), task.cancel);
         } catch (error) {
           lastError = error;
+          socket?.destroy();
+          task?.cancel();
         }
       }
       throw lastError ?? SocketException('Unable to connect to ${uri.host}');
