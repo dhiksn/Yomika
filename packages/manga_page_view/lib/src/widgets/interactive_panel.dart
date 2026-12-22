@@ -79,8 +79,13 @@ class InteractivePanelState extends State<InteractivePanel>
     duration: widget.initialFadeInDuration,
   );
 
+  VoidCallback? _flingXUpdateListener;
+  VoidCallback? _flingYUpdateListener;
   VoidCallback? _offsetAnimationUpdateListener;
   VoidCallback? _zoomAnimationUpdateListener;
+  late final CurvedAnimation _firstAppearanceOpacity;
+  CurvedAnimation? _offsetCurvedAnimation;
+  CurvedAnimation? _zoomCurvedAnimation;
 
   final _activePointers = <int, VelocityTracker>{};
   final _activePositions = <int, Offset>{};
@@ -117,14 +122,23 @@ class InteractivePanelState extends State<InteractivePanel>
     super.initState();
     _offset.addListener(_sendScrollInfo);
     _zoomLevel.addListener(_sendScrollInfo);
+    _flingXAnimation.addListener(_onFlingXUpdate);
+    _flingYAnimation.addListener(_onFlingYUpdate);
     _offsetAnimation.addListener(_onAnimateOffsetUpdate);
     _zoomAnimation.addListener(_onAnimateZoomUpdate);
+    _firstAppearanceOpacity = CurvedAnimation(
+      parent: _firstAppearanceAnimation,
+      curve: widget.initialFadeInCurve,
+    );
     _scrollRegionChange.addListener(_updateScrollableRegion);
     _childSize.addListener(_onChildSizeChanged);
   }
 
   @override
   void dispose() {
+    _offsetCurvedAnimation?.dispose();
+    _zoomCurvedAnimation?.dispose();
+    _firstAppearanceOpacity.dispose();
     _offset.dispose();
     _zoomLevel.dispose();
     _viewport.dispose();
@@ -599,12 +613,16 @@ class InteractivePanelState extends State<InteractivePanel>
     );
   }
 
-  // Slowly moves zoom to target level
+  // Slowly moves zoom to target level only if currently out of bounds
   void _settleZoom() {
-    final settledZoomLevel = _zoomLevel.value.clamp(
+    final currentZoom = _zoomLevel.value;
+    final settledZoomLevel = currentZoom.clamp(
       widget.minZoomLevel,
       widget.maxZoomLevel,
     );
+    if ((settledZoomLevel - currentZoom).abs() < 0.0001) {
+      return;
+    }
     _animateZoomChange(
       settledZoomLevel,
       defaultZoomAnimationDuration,
@@ -618,44 +636,17 @@ class InteractivePanelState extends State<InteractivePanel>
     Offset velocity = Offset.zero,
     bool forceAllowOverscroll = false,
   }) {
-    void settleOnAxis({
-      required double currentOffset,
-      required (double, double) bounds,
-      required double velocity,
-      required AnimationController flingAnimation,
-      Function(double offset)? update,
-    }) {
-      onAnimationUpdate() {
-        update?.call(flingAnimation.value);
-        if (flingAnimation.isCompleted) {
-          flingAnimation.removeListener(onAnimationUpdate);
-        }
-      }
+    final xMin = math.min(_scrollableRegion.left, _scrollableRegion.right);
+    final xMax = math.max(_scrollableRegion.left, _scrollableRegion.right);
+    final yMin = math.min(_scrollableRegion.top, _scrollableRegion.bottom);
+    final yMax = math.max(_scrollableRegion.top, _scrollableRegion.bottom);
 
-      final simulation = BouncingScrollSimulation(
-        position: currentOffset,
-        velocity: velocity,
-        leadingExtent: bounds.$1 > bounds.$2 ? bounds.$2 : bounds.$1,
-        trailingExtent: bounds.$1 > bounds.$2 ? bounds.$1 : bounds.$2,
-        spring: SpringDescription.withDampingRatio(
-          mass: 0.5,
-          stiffness: 100.0,
-          ratio: 1.1,
-        ),
-      );
-
-      flingAnimation
-        ..addListener(onAnimationUpdate)
-        ..animateWith(simulation);
-    }
-
-    settleOnAxis(
-      currentOffset: _offset.value.dx,
-      velocity: -velocity.dx,
-      bounds: (_scrollableRegion.left, _scrollableRegion.right),
-      flingAnimation: _flingXAnimation,
-      update: (val) {
-        var newX = val;
+    final xOutOfBounds = _offset.value.dx < xMin || _offset.value.dx > xMax;
+    final canScrollX = (xMax - xMin).abs() > 0.5 || xOutOfBounds;
+    final velX = -velocity.dx;
+    if (canScrollX && (velX.abs() > 1.0 || xOutOfBounds)) {
+      _flingXUpdateListener = () {
+        var newX = _flingXAnimation.value;
         if (!forceAllowOverscroll && !widget.horizontalOverscroll) {
           newX = _limitBound(
             newX,
@@ -663,16 +654,33 @@ class InteractivePanelState extends State<InteractivePanel>
             _scrollableRegion.right,
           );
         }
-        _offset.value = Offset(newX, _offset.value.dy);
-      },
-    );
-    settleOnAxis(
-      currentOffset: _offset.value.dy,
-      velocity: -velocity.dy,
-      bounds: (_scrollableRegion.top, _scrollableRegion.bottom),
-      flingAnimation: _flingYAnimation,
-      update: (val) {
-        var newY = val;
+        if (newX != _offset.value.dx) {
+          _offset.value = Offset(newX, _offset.value.dy);
+        }
+      };
+      final simulation = BouncingScrollSimulation(
+        position: _offset.value.dx,
+        velocity: velX,
+        leadingExtent: xMin,
+        trailingExtent: xMax,
+        spring: SpringDescription.withDampingRatio(
+          mass: 0.5,
+          stiffness: 100.0,
+          ratio: 1.1,
+        ),
+      );
+      _flingXAnimation.animateWith(simulation);
+    } else {
+      _flingXAnimation.stop();
+      _flingXUpdateListener = null;
+    }
+
+    final yOutOfBounds = _offset.value.dy < yMin || _offset.value.dy > yMax;
+    final canScrollY = (yMax - yMin).abs() > 0.5 || yOutOfBounds;
+    final velY = -velocity.dy;
+    if (canScrollY && (velY.abs() > 1.0 || yOutOfBounds)) {
+      _flingYUpdateListener = () {
+        var newY = _flingYAnimation.value;
         if (!forceAllowOverscroll && !widget.verticalOverscroll) {
           newY = _limitBound(
             newY,
@@ -680,9 +688,26 @@ class InteractivePanelState extends State<InteractivePanel>
             _scrollableRegion.bottom,
           );
         }
-        _offset.value = Offset(_offset.value.dx, newY);
-      },
-    );
+        if (newY != _offset.value.dy) {
+          _offset.value = Offset(_offset.value.dx, newY);
+        }
+      };
+      final simulation = BouncingScrollSimulation(
+        position: _offset.value.dy,
+        velocity: velY,
+        leadingExtent: yMin,
+        trailingExtent: yMax,
+        spring: SpringDescription.withDampingRatio(
+          mass: 0.5,
+          stiffness: 100.0,
+          ratio: 1.1,
+        ),
+      );
+      _flingYAnimation.animateWith(simulation);
+    } else {
+      _flingYAnimation.stop();
+      _flingYUpdateListener = null;
+    }
   }
 
   void _animateZoomChange(
@@ -693,10 +718,13 @@ class InteractivePanelState extends State<InteractivePanel>
     Offset? focalPoint,
   }) {
     final currentLevel = _zoomLevel.value;
+    _zoomCurvedAnimation?.dispose();
+    final curved = CurvedAnimation(parent: _zoomAnimation, curve: curve);
+    _zoomCurvedAnimation = curved;
     final zoomTween = Tween<double>(
       begin: currentLevel,
       end: targetLevel,
-    ).animate(CurvedAnimation(parent: _zoomAnimation, curve: curve));
+    ).animate(curved);
 
     _zoomAnimationUpdateListener = () {
       final currentZoom = _zoomLevel.value;
@@ -730,11 +758,14 @@ class InteractivePanelState extends State<InteractivePanel>
     VoidCallback? onEnd,
   }) {
     final currentOffset = _offset.value;
+    _offsetCurvedAnimation?.dispose();
+    final curved = CurvedAnimation(parent: _offsetAnimation, curve: curve);
+    _offsetCurvedAnimation = curved;
 
     final offsetTween = Tween<Offset>(
       begin: currentOffset,
       end: _limitOffsetInScrollable(targetOffset),
-    ).animate(CurvedAnimation(parent: _offsetAnimation, curve: curve));
+    ).animate(curved);
 
     _offsetAnimationUpdateListener = () {
       _offset.value = offsetTween.value;
@@ -747,6 +778,14 @@ class InteractivePanelState extends State<InteractivePanel>
     _offsetAnimation
       ..duration = duration
       ..forward(from: 0);
+  }
+
+  void _onFlingXUpdate() {
+    _flingXUpdateListener?.call();
+  }
+
+  void _onFlingYUpdate() {
+    _flingYUpdateListener?.call();
   }
 
   void _onAnimateOffsetUpdate() {
@@ -841,20 +880,23 @@ class InteractivePanelState extends State<InteractivePanel>
               if (_doubleTapDetector.isActive(event.timeStamp)) {
                 _doubleTapDetector.reset();
               }
-              final magnitude = tracker.getVelocity().pixelsPerSecond.distance;
+              final velocity = tracker.getVelocity();
+              final magnitude = velocity.pixelsPerSecond.distance;
               if (magnitude > 300 ||
                   !_doubleTapDetector.isAwaitingSecondTap(
                     event.timeStamp,
                     event.localPosition,
                   )) {
-                _handleFling(tracker.getVelocity());
+                _handleFling(velocity);
               }
             }
             _handleLift();
           }
         },
         onPointerCancel: (event) {
-          // TODO: Is this needed?
+          _activePointers.remove(event.pointer);
+          _activePositions.remove(event.pointer);
+          _handleLift();
         },
         onPointerMove: (event) {
           // Only detects left mouse click or touch
@@ -952,10 +994,7 @@ class InteractivePanelState extends State<InteractivePanel>
                   return Transform.translate(offset: -offset, child: child);
                 },
                 child: FadeTransition(
-                  opacity: CurvedAnimation(
-                    parent: _firstAppearanceAnimation,
-                    curve: widget.initialFadeInCurve,
-                  ),
+                  opacity: _firstAppearanceOpacity,
                   child: NotificationListener(
                     onNotification: (event) {
                       if (event is SizeChangedLayoutNotification) {

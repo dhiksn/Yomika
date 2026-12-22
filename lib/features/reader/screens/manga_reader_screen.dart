@@ -659,13 +659,18 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     });
   }
 
+  int _lastScrollActivityMs = 0;
+
   void _markScrollActivity() {
     _pageController.markUserInteraction();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     if (!_scrollingNotifier.value) {
       _scrollingNotifier.value = true;
     }
+    if (nowMs - _lastScrollActivityMs < 80) return;
+    _lastScrollActivityMs = nowMs;
     _scrollIdleTimer?.cancel();
-    _scrollIdleTimer = Timer(const Duration(milliseconds: 180), () {
+    _scrollIdleTimer = Timer(const Duration(milliseconds: 220), () {
       _scrollingNotifier.value = false;
     });
   }

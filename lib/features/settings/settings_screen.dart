@@ -137,7 +137,7 @@ class SettingsScreen extends ConsumerWidget {
             context: context,
             icon: Icons.info_outline_rounded,
             title: 'Tentang',
-            subtitle: 'Versi 1.4.3 • Cek pembaruan',
+            subtitle: 'Versi 1.4.4 • Cek pembaruan',
             destination: const AboutSettingsScreen(),
           ),
 

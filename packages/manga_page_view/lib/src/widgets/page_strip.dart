@@ -132,25 +132,25 @@ class PageStripState extends State<PageStrip> {
         if (!_loadedWidgets.containsKey(i)) {
           pageToLoad.add(i);
         }
-        // Inverted because we iterate in reverse earlier
-        final firstPageVisible = pageInView.last;
-        final lastPageVisible = pageInView.first;
+      }
+      // Inverted because we iterate in reverse earlier
+      final firstPageVisible = pageInView.last;
+      final lastPageVisible = pageInView.first;
 
-        for (int p = 1; p <= widget.precacheAhead; p++) {
-          final nextPage = lastPageVisible + p;
-          if (nextPage >= 0 &&
-              nextPage < widget.pageCount &&
-              !_loadedWidgets.containsKey(nextPage)) {
-            pageToLoad.add(nextPage);
-          }
+      for (int p = 1; p <= widget.precacheAhead; p++) {
+        final nextPage = lastPageVisible + p;
+        if (nextPage >= 0 &&
+            nextPage < widget.pageCount &&
+            !_loadedWidgets.containsKey(nextPage)) {
+          pageToLoad.add(nextPage);
         }
-        for (int p = 1; p <= widget.precacheBehind; p++) {
-          final nextPage = firstPageVisible - p;
-          if (nextPage >= 0 &&
-              nextPage < widget.pageCount &&
-              !_loadedWidgets.containsKey(nextPage)) {
-            pageToLoad.add(nextPage);
-          }
+      }
+      for (int p = 1; p <= widget.precacheBehind; p++) {
+        final nextPage = firstPageVisible - p;
+        if (nextPage >= 0 &&
+            nextPage < widget.pageCount &&
+            !_loadedWidgets.containsKey(nextPage)) {
+          pageToLoad.add(nextPage);
         }
       }
       if (pageToLoad.isNotEmpty) {

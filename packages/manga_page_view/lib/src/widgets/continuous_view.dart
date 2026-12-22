@@ -48,6 +48,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   Offset _currentOffset = Offset.zero;
   int _currentPage = 0;
   late double _currentZoomLevel = widget.options.initialZoomLevel;
+  double _lastReportedProgress = -1.0;
   bool _isChangingPage = false;
   Offset _pendingAnchorDelta = Offset.zero;
   bool _anchorCallbackScheduled = false;
@@ -384,8 +385,12 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
       _updateIntraPageRatio();
     }
     final fraction = _offsetToFraction(_currentOffset);
-
-    widget.onProgressChange?.call(fraction);
+    if ((_lastReportedProgress - fraction).abs() >= 0.0005 ||
+        fraction == 0.0 ||
+        fraction == 1.0) {
+      _lastReportedProgress = fraction;
+      widget.onProgressChange?.call(fraction);
+    }
   }
 
   void _updateIntraPageRatio() {

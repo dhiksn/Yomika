@@ -2,7 +2,7 @@
 
 Aplikasi pembaca komik/manga Android berbasis **Flutter** dan **Material 3**, dirancang bebas iklan dengan pengalaman baca yang halus, sinkronisasi lintas perangkat, dan pembaruan langsung dari GitHub Releases. Terinspirasi oleh **Kotatsu Redo**.
 
-> Versi saat ini: **1.4.1** (`org.dhiksn.yomika`)
+> Versi saat ini: **1.4.4** (`org.dhiksn.yomika`)
 
 ---
 
