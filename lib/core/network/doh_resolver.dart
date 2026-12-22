@@ -15,10 +15,10 @@ class _DirectHttpOverrides extends HttpOverrides {}
 
 /// Lightweight DNS-over-HTTPS (DoH) IPv4 resolver for Dart [HttpClient].
 ///
-/// Queries DoH endpoints by IP literal (`1.1.1.1`, `8.8.8.8`, `94.140.14.14`,
-/// `9.9.9.9`) so mobile ISP DNS poisoning and slow IPv6 cellular routes (e.g.
-/// Indosat) cannot stall or hijack domain resolution for API or image fetches.
+/// Uses provider hostnames for valid TLS/SNI, with trusted bootstrap IPs to avoid
+/// requiring system DNS to resolve the DoH endpoint itself.
 class DohResolver {
+  static const _requestTimeout = Duration(seconds: 2);
   static String _provider = 'cloudflare';
   static String _customUrl = '';
   static String? _customHost;
@@ -28,12 +28,31 @@ class DohResolver {
 
   static HttpClient? _client;
 
-  static HttpClient get _rawClient => _client ??= HttpOverrides.runZoned<HttpClient>(
-        () => HttpClient()
-          ..connectionTimeout = const Duration(seconds: 3)
-          ..idleTimeout = const Duration(seconds: 10),
-        createHttpClient: (_) =>
-            _DirectHttpOverrides().createHttpClient(null),
+  static HttpClient get _rawClient =>
+      _client ??= HttpOverrides.runZoned<HttpClient>(
+        () {
+          final client = HttpClient()
+            ..connectionTimeout = _requestTimeout
+            ..idleTimeout = const Duration(seconds: 10);
+          client.connectionFactory = (uri, proxyHost, proxyPort) async {
+            final port = uri.port > 0 ? uri.port : 443;
+            final task = proxyHost != null && proxyPort != null
+                ? await Socket.startConnect(proxyHost, proxyPort)
+                : await Socket.startConnect(
+                    _bootstrapAddress(uri) ?? uri.host,
+                    port,
+                  );
+            if (uri.scheme != 'https' || proxyHost != null) return task;
+            return ConnectionTask.fromSocket(
+              task.socket.then(
+                (socket) => SecureSocket.secure(socket, host: uri.host),
+              ),
+              task.cancel,
+            );
+          };
+          return client;
+        },
+        createHttpClient: (_) => _DirectHttpOverrides().createHttpClient(null),
       );
 
   static String get provider => _provider;
@@ -65,6 +84,16 @@ class DohResolver {
     if (_customHost != null && _customHost == clean) return true;
     return false;
   }
+
+  /// Bootstrap IPs avoid ISP DNS for DoH itself while preserving hostname SNI
+  /// and certificate validation. Unknown/custom endpoints use system DNS.
+  static String? _bootstrapAddress(Uri uri) => switch (uri.host.toLowerCase()) {
+    'cloudflare-dns.com' => '1.1.1.1',
+    'dns.google' => '8.8.8.8',
+    'dns.adguard-dns.com' => '94.140.14.14',
+    'dns.quad9.net' => '9.9.9.9',
+    _ => null,
+  };
 
   /// Resolves [host] to IPv4 addresses via the configured DoH provider.
   /// Returns an empty list if DoH is disabled or all DoH attempts fail so the
@@ -100,7 +129,9 @@ class DohResolver {
     final endpoints = _endpointsFor(host);
     for (final uri in endpoints) {
       try {
-        final body = await (jsonFetcher != null ? jsonFetcher(uri) : _fetchJson(uri));
+        final body = await (jsonFetcher != null
+            ? jsonFetcher(uri)
+            : _fetchJson(uri));
         if (body == null || body.isEmpty) continue;
         final parsed = parseDnsJsonResponse(body);
         if (parsed.addresses.isNotEmpty) {
@@ -112,6 +143,12 @@ class DohResolver {
         }
       } catch (_) {}
     }
+    // ponytail: short negative cache; prevents every image from re-querying a
+    // broken DoH path while preserving quick recovery after network changes.
+    _cache[host] = _DohCacheEntry(
+      const [],
+      DateTime.now().add(const Duration(seconds: 15)),
+    );
     return const [];
   }
 
@@ -120,58 +157,63 @@ class DohResolver {
     switch (_provider) {
       case 'google':
         return [
-          Uri.parse('https://8.8.8.8/resolve?name=$encoded&type=A'),
-          Uri.parse('https://1.1.1.1/dns-query?name=$encoded&type=A'),
+          Uri.parse('https://dns.google/resolve?name=$encoded&type=A'),
+          Uri.parse(
+            'https://cloudflare-dns.com/dns-query?name=$encoded&type=A',
+          ),
         ];
       case 'adguard':
         return [
-          Uri.parse('https://94.140.14.14/dns-query?name=$encoded&type=A'),
-          Uri.parse('https://1.1.1.1/dns-query?name=$encoded&type=A'),
+          Uri.parse(
+            'https://dns.adguard-dns.com/dns-query?name=$encoded&type=A',
+          ),
+          Uri.parse(
+            'https://cloudflare-dns.com/dns-query?name=$encoded&type=A',
+          ),
         ];
       case 'quad9':
         return [
-          Uri.parse('https://9.9.9.9:5053/dns-query?name=$encoded&type=A'),
-          Uri.parse('https://1.1.1.1/dns-query?name=$encoded&type=A'),
+          Uri.parse('https://dns.quad9.net/dns-query?name=$encoded&type=A'),
+          Uri.parse(
+            'https://cloudflare-dns.com/dns-query?name=$encoded&type=A',
+          ),
         ];
       case 'custom':
         if (_customUrl.isNotEmpty) {
           final sep = _customUrl.contains('?') ? '&' : '?';
-          return [
-            Uri.parse('$_customUrl${sep}name=$encoded&type=A'),
-          ];
+          return [Uri.parse('$_customUrl${sep}name=$encoded&type=A')];
         }
         return [
-          Uri.parse('https://1.1.1.1/dns-query?name=$encoded&type=A'),
+          Uri.parse(
+            'https://cloudflare-dns.com/dns-query?name=$encoded&type=A',
+          ),
         ];
       case 'cloudflare':
       default:
         return [
-          Uri.parse('https://1.1.1.1/dns-query?name=$encoded&type=A'),
-          Uri.parse('https://8.8.8.8/resolve?name=$encoded&type=A'),
+          Uri.parse(
+            'https://cloudflare-dns.com/dns-query?name=$encoded&type=A',
+          ),
+          Uri.parse('https://dns.google/resolve?name=$encoded&type=A'),
         ];
     }
   }
 
   static Future<String?> _fetchJson(Uri uri) async {
-    final req = await _rawClient
-        .getUrl(uri)
-        .timeout(const Duration(seconds: 3));
+    final req = await _rawClient.getUrl(uri).timeout(_requestTimeout);
     req.headers.set(HttpHeaders.acceptHeader, 'application/dns-json');
-    final resp = await req.close().timeout(const Duration(seconds: 3));
+    final resp = await req.close().timeout(_requestTimeout);
     if (resp.statusCode != HttpStatus.ok) {
       await resp.drain<void>();
       return null;
     }
-    return resp
-        .transform(utf8.decoder)
-        .join()
-        .timeout(const Duration(seconds: 3));
+    return resp.transform(utf8.decoder).join().timeout(_requestTimeout);
   }
 
   /// Parses an RFC 8484 / DNS-JSON response body into IPv4 [InternetAddress]es
   /// and a clamped cache TTL in seconds (`60..600`).
   static ({List<InternetAddress> addresses, int ttlSeconds})
-      parseDnsJsonResponse(String body) {
+  parseDnsJsonResponse(String body) {
     final decoded = jsonDecode(body);
     if (decoded is! Map<String, dynamic>) {
       return (addresses: const [], ttlSeconds: 60);
@@ -201,9 +243,6 @@ class DohResolver {
       }
     }
 
-    return (
-      addresses: addresses,
-      ttlSeconds: minTtl.clamp(60, 600),
-    );
+    return (addresses: addresses, ttlSeconds: minTtl.clamp(60, 600));
   }
 }

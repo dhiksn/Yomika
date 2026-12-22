@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import '../storage/local_storage.dart';
 import 'doh_resolver.dart';
 
@@ -17,7 +18,11 @@ class AppHttpOverrides extends HttpOverrides {
     // Apply SSL bypass if enabled in settings
     final sslBypass = LocalStorage.isSslBypassEnabled();
     if (sslBypass) {
-      client.badCertificateCallback = (X509Certificate cert, String host, int port) => true;
+      client.badCertificateCallback = (
+        X509Certificate cert,
+        String host,
+        int port,
+      ) => true;
     }
 
     // Apply manual proxy if enabled in settings
@@ -44,27 +49,35 @@ class AppHttpOverrides extends HttpOverrides {
         return Socket.startConnect(proxyHost, proxyPort);
       }
       final port = uri.port > 0 ? uri.port : (uri.scheme == 'https' ? 443 : 80);
-      Object target = uri.host;
+      final targets = <Object>[];
       if (DohResolver.isEnabled && !DohResolver.shouldBypassHost(uri.host)) {
         final resolved = await DohResolver.resolveHost(uri.host);
-        if (resolved.isNotEmpty) {
-          target = resolved.first;
+        targets.addAll(resolved);
+      }
+      // ponytail: try DoH IPv4 first, then system DNS; add address racing only
+      // if measured connection failures justify the extra networking logic.
+      if (targets.isEmpty || targets.last != uri.host) targets.add(uri.host);
+      Object? lastError;
+      for (final target in targets) {
+        try {
+          final task = await Socket.startConnect(target, port);
+          final socket = await task.socket.timeout(const Duration(seconds: 3));
+          if (uri.scheme == 'https') {
+            return ConnectionTask.fromSocket(
+              SecureSocket.secure(
+                socket,
+                host: uri.host,
+                onBadCertificate: sslBypass ? (_) => true : null,
+              ),
+              task.cancel,
+            );
+          }
+          return ConnectionTask.fromSocket(Future.value(socket), task.cancel);
+        } catch (error) {
+          lastError = error;
         }
       }
-      final task = await Socket.startConnect(target, port);
-      if (uri.scheme == 'https') {
-        return ConnectionTask.fromSocket(
-          task.socket.then(
-            (socket) => SecureSocket.secure(
-              socket,
-              host: uri.host,
-              onBadCertificate: sslBypass ? (_) => true : null,
-            ),
-          ),
-          task.cancel,
-        );
-      }
-      return task;
+      throw lastError ?? SocketException('Unable to connect to ${uri.host}');
     };
 
     return client;

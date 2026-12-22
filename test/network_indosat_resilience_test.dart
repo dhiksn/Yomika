@@ -43,7 +43,7 @@ void main() {
       jsonFetcher: (uri) async {
         requestedUris.add(uri);
         calls++;
-        if (uri.host == '1.1.1.1') {
+        if (uri.host == 'cloudflare-dns.com') {
           return null; // Simulate primary DoH timeout/failure
         }
         return '{"Status":0,"Answer":[{"name":"cdn.example.com","type":1,"TTL":120,"data":"104.21.10.5"},{"name":"cdn.example.com","type":28,"TTL":120,"data":"2606:4700::1"}]}';
@@ -51,7 +51,10 @@ void main() {
     );
 
     expect(first.map((e) => e.address), ['104.21.10.5']);
-    expect(requestedUris.map((u) => u.host), ['1.1.1.1', '8.8.8.8']);
+    expect(requestedUris.map((u) => u.host), [
+      'cloudflare-dns.com',
+      'dns.google',
+    ]);
     expect(calls, 2);
 
     // Subsequent lookup hits in-memory TTL cache without calling jsonFetcher again
@@ -78,6 +81,29 @@ void main() {
     expect(disabled, isEmpty);
     expect(calls, 2);
   });
+
+  test(
+    'DohResolver briefly caches failures to avoid repeating doomed lookups',
+    () async {
+      var calls = 0;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        expect(
+          await DohResolver.resolveHost(
+            'slow.example.com',
+            jsonFetcher: (_) async {
+              calls++;
+              return null;
+            },
+          ),
+          isEmpty,
+        );
+      }
+      expect(
+        calls,
+        2,
+      ); // Primary and fallback once; next attempt uses negative cache.
+    },
+  );
 
   test('DohResolver bypasses IP literals, localhost, and custom DoH host', () {
     expect(DohResolver.shouldBypassHost('1.1.1.1'), isTrue);
