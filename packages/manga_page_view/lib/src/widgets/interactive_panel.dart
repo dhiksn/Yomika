@@ -81,6 +81,8 @@ class InteractivePanelState extends State<InteractivePanel>
 
   VoidCallback? _flingXUpdateListener;
   VoidCallback? _flingYUpdateListener;
+  double _flingXShift = 0.0;
+  double _flingYShift = 0.0;
   VoidCallback? _offsetAnimationUpdateListener;
   VoidCallback? _zoomAnimationUpdateListener;
   late final CurvedAnimation _firstAppearanceOpacity;
@@ -208,6 +210,12 @@ class InteractivePanelState extends State<InteractivePanel>
 
   void adjustOffsetBy(Offset delta) {
     if (!mounted || delta == Offset.zero) return;
+    if (_flingXAnimation.isAnimating) {
+      _flingXShift += delta.dx;
+    }
+    if (_flingYAnimation.isAnimating) {
+      _flingYShift += delta.dy;
+    }
     if (_childKey.currentContext != null) {
       _updateChildSize();
       _updateScrollableRegion();
@@ -267,6 +275,8 @@ class InteractivePanelState extends State<InteractivePanel>
   void _stopFlinging() {
     _flingXAnimation.stop();
     _flingYAnimation.stop();
+    _flingXShift = 0.0;
+    _flingYShift = 0.0;
   }
 
   void _handlePanDrag(Offset delta) {
@@ -644,9 +654,10 @@ class InteractivePanelState extends State<InteractivePanel>
     final xOutOfBounds = _offset.value.dx < xMin || _offset.value.dx > xMax;
     final canScrollX = (xMax - xMin).abs() > 0.5 || xOutOfBounds;
     final velX = -velocity.dx;
+    _flingXShift = 0.0;
     if (canScrollX && (velX.abs() > 1.0 || xOutOfBounds)) {
       _flingXUpdateListener = () {
-        var newX = _flingXAnimation.value;
+        var newX = _flingXAnimation.value + _flingXShift;
         if (!forceAllowOverscroll && !widget.horizontalOverscroll) {
           newX = _limitBound(
             newX,
@@ -678,9 +689,10 @@ class InteractivePanelState extends State<InteractivePanel>
     final yOutOfBounds = _offset.value.dy < yMin || _offset.value.dy > yMax;
     final canScrollY = (yMax - yMin).abs() > 0.5 || yOutOfBounds;
     final velY = -velocity.dy;
+    _flingYShift = 0.0;
     if (canScrollY && (velY.abs() > 1.0 || yOutOfBounds)) {
       _flingYUpdateListener = () {
-        var newY = _flingYAnimation.value;
+        var newY = _flingYAnimation.value + _flingYShift;
         if (!forceAllowOverscroll && !widget.verticalOverscroll) {
           newY = _limitBound(
             newY,
@@ -806,6 +818,9 @@ class InteractivePanelState extends State<InteractivePanel>
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _updateScrollableRegion();
+      if (_flingXAnimation.isAnimating || _flingYAnimation.isAnimating) {
+        return;
+      }
       final clamped = _limitOffsetInScrollable(_offset.value);
       if (clamped != _offset.value) {
         _offset.value = clamped;
