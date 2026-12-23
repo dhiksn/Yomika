@@ -95,20 +95,12 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     }
   }
 
-  void _disposeSlices({bool defer = false}) {
-    final oldSlices = _slices;
-    _slices = null;
-    if (oldSlices == null || oldSlices.isEmpty) return;
-    if (defer) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        for (final slice in oldSlices) {
-          slice.dispose();
-        }
-      });
-    } else {
-      for (final slice in oldSlices) {
+  void _disposeSlices() {
+    if (_slices != null) {
+      for (final slice in _slices!) {
         slice.dispose();
       }
+      _slices = null;
     }
   }
 
@@ -140,7 +132,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
         _slices = [clone];
       } else {
         setState(() {
-          _disposeSlices(defer: true);
+          _disposeSlices();
           _slices = [clone];
         });
       }
@@ -223,7 +215,7 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
     }
 
     setState(() {
-      _disposeSlices(defer: true);
+      _disposeSlices();
       _slices = slices;
     });
     _notifyReady();
