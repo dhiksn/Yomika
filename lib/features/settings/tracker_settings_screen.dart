@@ -1,6 +1,9 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/tracker_notification_service.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../feed/feed_provider.dart';
 
 class TrackerSettingsScreen extends StatefulWidget {
@@ -55,32 +58,84 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen>
       {'hours': 24, 'label': 'Setiap 24 jam (1x sehari)', 'desc': 'Hanya sekali sehari'},
     ];
 
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    GlassDialog.show<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Frekuensi Pengecekan Bab', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['hours'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(opt['label'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            subtitle: Text(opt['desc'] as String, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setTrackerFrequencyHours(opt['hours'] as int);
-              await FeedUpdateNotifier.syncTrackedMangaConfig();
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
+      barrierDismissible: true,
+      settings: glassOverlaySettings(context),
+      barrierColor: glassOverlayBarrierColor(context),
+      maxWidth: 340,
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Material(
+            type: MaterialType.transparency,
+            child: DefaultTextStyle(
+              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Frekuensi Pengecekan Bab',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ...options.map((opt) {
+                    final isSelected = current == opt['hours'];
+                    return ListTile(
+                      dense: true,
+                      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+                      title: Text(
+                        opt['label'] as String,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(
+                        opt['desc'] as String,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: isSelected
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: theme.colorScheme.primary,
+                              size: 20,
+                            )
+                          : null,
+                      onTap: () async {
+                        await LocalStorage.setTrackerFrequencyHours(opt['hours'] as int);
+                        await FeedUpdateNotifier.syncTrackedMangaConfig();
+                        if (!dialogCtx.mounted) return;
+                        Navigator.pop(dialogCtx);
+                        setState(() {});
+                      },
+                    );
+                  }),
+                ],
+              ),
+            ),
           );
-        }).toList(),
+        },
       ),
+      actions: [
+        GlassDialogAction(
+          label: 'Tutup',
+          foregroundColor: scheme.primary,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 
@@ -91,9 +146,27 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen>
     final frequencyHours = LocalStorage.getTrackerFrequencyHours();
     final isWifiOnly = LocalStorage.isTrackerWifiOnly();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Periksa Bab Baru'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Periksa Bab Baru',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         children: [
