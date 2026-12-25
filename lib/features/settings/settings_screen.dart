@@ -13,7 +13,7 @@ import 'services_settings_screen.dart';
 import 'backup_settings_screen.dart';
 import 'about_settings_screen.dart';
 import '../security/security_settings_screen.dart';
-import '../translator/widgets/translation_settings_sheet.dart';
+import '../translator/widgets/glass_translation_settings_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -102,7 +102,7 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: LocalStorage.isAutoTranslateEnabled()
                 ? 'Aktif (${LocalStorage.getTranslatorSourceLang().toUpperCase()} → ${LocalStorage.getTranslatorTargetLang().toUpperCase()}) • Model Offline'
                 : 'Penerjemah balon manga otomatis via Google ML Kit',
-            onTapCustom: () => TranslationSettingsSheet.show(context),
+            onTapCustom: () => showGlassTranslationSettingsSheet(context),
           ),
 
           // 4. Penyimpanan dan jaringan (Storage & Network)
