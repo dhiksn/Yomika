@@ -277,6 +277,15 @@ class _GlassFloatingNavbarState extends State<GlassFloatingNavbar>
   @override
   Widget build(BuildContext context) {
     final tabs = _buildTabs();
+    final colorScheme = Theme.of(context).colorScheme;
+    // Samakan dengan warna navbar lama: pill secondaryContainer, ikon/label
+    // terpilih onSecondaryContainer, nonaktif onSurface 65%.
+    final selectedColor = colorScheme.onSecondaryContainer;
+    final unselectedColor = colorScheme.onSurface.withValues(alpha: 0.65);
+    final indicatorColor = colorScheme.secondaryContainer;
+    final selectedLabelStyle = const TextStyle(fontWeight: FontWeight.w700);
+    final unselectedLabelStyle = const TextStyle(fontWeight: FontWeight.w500);
+
     final Widget bar;
     if (widget.isFloating) {
       bar = Padding(
@@ -285,6 +294,13 @@ class _GlassFloatingNavbarState extends State<GlassFloatingNavbar>
           tabs: tabs,
           selectedIndex: widget.currentIndex,
           onTabSelected: _handleTabSelected,
+          indicatorColor: indicatorColor,
+          selectedIconColor: selectedColor,
+          unselectedIconColor: unselectedColor,
+          selectedLabelColor: selectedColor,
+          unselectedLabelColor: unselectedColor,
+          selectedLabelStyle: selectedLabelStyle,
+          unselectedLabelStyle: unselectedLabelStyle,
           horizontalPadding: 0,
           verticalPadding: 0,
           barHeight: 64,
@@ -299,6 +315,13 @@ class _GlassFloatingNavbarState extends State<GlassFloatingNavbar>
         tabs: tabs,
         selectedIndex: widget.currentIndex,
         onTabSelected: _handleTabSelected,
+        indicatorColor: indicatorColor,
+        selectedIconColor: selectedColor,
+        unselectedIconColor: unselectedColor,
+        selectedLabelColor: selectedColor,
+        unselectedLabelColor: unselectedColor,
+        selectedLabelStyle: selectedLabelStyle,
+        unselectedLabelStyle: unselectedLabelStyle,
         horizontalPadding: 0,
         verticalPadding: 0,
         barHeight: 72,
