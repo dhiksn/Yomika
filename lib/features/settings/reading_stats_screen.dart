@@ -1,5 +1,8 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class ReadingStatsScreen extends StatefulWidget {
   const ReadingStatsScreen({super.key});
@@ -26,34 +29,77 @@ class _ReadingStatsScreenState extends State<ReadingStatsScreen> {
   }
 
   void _confirmResetStats() {
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    BuildContext? dialogContext;
+    GlassDialog.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reset Statistik Membaca?'),
-        content: const Text(
-          'Seluruh data durasi waktu, jumlah bab, dan halaman yang telah dibaca akan dihapus secara permanen.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () async {
-              await LocalStorage.clearReadingStats();
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (!mounted) return;
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Statistik membaca berhasil direset.')),
-              );
-            },
-            child: const Text('Reset'),
-          ),
-        ],
+      barrierDismissible: true,
+      settings: glassOverlaySettings(context),
+      barrierColor: glassOverlayBarrierColor(context),
+      maxWidth: 340,
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          final theme = Theme.of(dialogCtx);
+          return Material(
+            type: MaterialType.transparency,
+            child: DefaultTextStyle(
+              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Reset Statistik Membaca?',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Seluruh data durasi waktu, jumlah bab, dan halaman yang telah dibaca akan dihapus secara permanen.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.35,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
+      actions: [
+        GlassDialogAction(
+          label: 'Batal',
+          foregroundColor: scheme.primary,
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassDialogAction(
+          label: 'Reset',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () async {
+            await LocalStorage.clearReadingStats();
+            final ctx = dialogContext;
+            if (ctx == null || !ctx.mounted) return;
+            Navigator.pop(ctx);
+            if (!mounted) return;
+            setState(() {});
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Statistik membaca berhasil direset.')),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -75,13 +121,32 @@ class _ReadingStatsScreenState extends State<ReadingStatsScreen> {
         return secB.compareTo(secA);
       });
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Statistik Membaca'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Statistik Membaca',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
         actions: [
           if (totalSeconds > 0 || totalPages > 0)
             IconButton(
               icon: const Icon(Icons.delete_sweep_outlined),
+              color: colorScheme.onSurface,
               tooltip: 'Reset Statistik',
               onPressed: _confirmResetStats,
             ),
