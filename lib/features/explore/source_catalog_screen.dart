@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,7 @@ import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../details/manga_details_screen.dart';
 import '../../core/services/network_service.dart';
 
@@ -122,9 +124,27 @@ class _SourceCatalogScreenState extends ConsumerState<SourceCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return ScaffoldMessenger(
-      child: Scaffold(
-        appBar: AppBar(title: Text(widget.title)),
+      child: GlassPageScaffold(
+        appBar: GlassAppBar(
+          centerTitle: false,
+          toolbarHeight: kToolbarHeight,
+          surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+          automaticSurfaceVisibility: false,
+          backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+          bottomBorder: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            color: colorScheme.onSurface,
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: () => Navigator.maybePop(context),
+          ),
+          title: Text(widget.title, style: theme.appBarTheme.titleTextStyle),
+        ),
         body: NotificationListener<ScrollNotification>(
           onNotification: (scrollInfo) {
             if (scrollInfo.metrics.pixels >=

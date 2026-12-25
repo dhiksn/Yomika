@@ -1,6 +1,8 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import 'sync_settings_screen.dart';
 import 'reading_stats_screen.dart';
 
@@ -38,9 +40,24 @@ class _ServicesSettingsScreenState extends State<ServicesSettingsScreen> {
     final isStats = LocalStorage.isReadingStatsEnabled();
     final isReadingTime = LocalStorage.isReadingTimeEstimationEnabled();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Layanan'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text('Layanan', style: theme.appBarTheme.titleTextStyle),
       ),
       body: ListView(
         children: [

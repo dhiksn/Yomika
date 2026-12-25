@@ -1,9 +1,11 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/cached_cover.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class SupportedDomainItem {
   final String sourceId;
@@ -295,9 +297,27 @@ class _SupportedDomainsScreenState extends ConsumerState<SupportedDomainsScreen>
 
     final totalDomains = kSupportedDomains.fold<int>(0, (sum, item) => sum + item.domains.length);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Domain yang Didukung'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Domain yang Didukung',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
