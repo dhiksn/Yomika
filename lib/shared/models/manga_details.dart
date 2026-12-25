@@ -89,7 +89,7 @@ class MangaDetails {
       id: json['id'] as String? ?? json['mangaId'] as String? ?? json['manga_id'] as String?,
       source: json['source'] as String? ?? defaultSource,
       title: json['title'] as String? ?? '',
-      altTitle: json['altTitle'] as String? ?? json['title_alt'] as String?,
+      altTitle: _parseAltTitle(json['altTitle']) ?? _parseAltTitle(json['title_alt']),
       cover: json['cover'] as String?,
       synopsis: json['synopsis'] as String? ?? json['sinopsis'] as String?,
       author: json['author'] as String?,
@@ -104,4 +104,22 @@ class MangaDetails {
       series: series,
     );
   }
+}
+
+/// Parses an alt-title field that may be either a plain [String] or a
+/// [List] of strings (as returned by sources like Hatsu).
+/// Returns null if the value is null or empty after joining.
+String? _parseAltTitle(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is String) return raw.trim().isEmpty ? null : raw.trim();
+  if (raw is List) {
+    final joined = raw
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+    return joined.isEmpty ? null : joined;
+  }
+  final str = raw.toString().trim();
+  return str.isEmpty ? null : str;
 }

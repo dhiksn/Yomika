@@ -153,8 +153,27 @@ class PageStripState extends State<PageStrip> {
           pageToLoad.add(nextPage);
         }
       }
-      if (pageToLoad.isNotEmpty) {
+
+      // Evict far off-screen pages to free GPU textures while preserving
+      // their exact measured bounds in _pageBounds so layout never jumps.
+      final int evictBehind = max(widget.precacheBehind + 3, 5);
+      final int evictAhead = max(widget.precacheAhead + 3, 6);
+      final int minKeep = (firstPageVisible - evictBehind).clamp(0, widget.pageCount - 1);
+      final int maxKeep = (lastPageVisible + evictAhead).clamp(0, widget.pageCount - 1);
+      final pagesToEvict = <int>[];
+      if (_loadedWidgets.length > 12) {
+        for (final loadedIdx in _loadedWidgets.keys) {
+          if (loadedIdx < minKeep || loadedIdx > maxKeep) {
+            pagesToEvict.add(loadedIdx);
+          }
+        }
+      }
+
+      if (pageToLoad.isNotEmpty || pagesToEvict.isNotEmpty) {
         setState(() {
+          for (final idx in pagesToEvict) {
+            _loadedWidgets.remove(idx);
+          }
           for (final index in pageToLoad) {
             _loadedWidgets[index] = widget.pageBuilder(context, index);
           }
@@ -208,6 +227,7 @@ class PageStripState extends State<PageStrip> {
 
   Widget _buildPage(BuildContext context, int index) {
     return Builder(
+      key: ValueKey('mpv_page_$index'),
       builder: (context) {
         return NotificationListener(
           onNotification: (event) {
@@ -219,7 +239,7 @@ class PageStripState extends State<PageStrip> {
           },
           child: SizeChangedLayoutNotifier(
             child: _loadedWidgets[index] ??
-                SizedBox.fromSize(size: widget.initialPageSize),
+                SizedBox.fromSize(size: _pageBounds[index].size),
           ),
         );
       },

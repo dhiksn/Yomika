@@ -1008,9 +1008,8 @@ class InteractivePanelState extends State<InteractivePanel>
                 builder: (context, offset, child) {
                   return Transform.translate(offset: -offset, child: child);
                 },
-                child: FadeTransition(
-                  opacity: _firstAppearanceOpacity,
-                  child: NotificationListener(
+                child: () {
+                  final content = NotificationListener(
                     onNotification: (event) {
                       if (event is SizeChangedLayoutNotification) {
                         _updateChildSize();
@@ -1022,8 +1021,15 @@ class InteractivePanelState extends State<InteractivePanel>
                       key: _childKey,
                       child: widget.child,
                     ),
-                  ),
-                ),
+                  );
+                  if (widget.initialFadeInDuration == Duration.zero) {
+                    return content;
+                  }
+                  return FadeTransition(
+                    opacity: _firstAppearanceOpacity,
+                    child: content,
+                  );
+                }(),
               ),
             ),
           ),
