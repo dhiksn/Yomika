@@ -103,7 +103,7 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
       context: context,
       barrierDismissible: false,
       barrierColor: glassOverlayBarrierColor(context),
-      builder: (dialogContext) => _UpdateDownloadDialog(info: info),
+      builder: (dialogContext) => UpdateDownloadDialog(info: info),
     );
   }
 
@@ -262,16 +262,16 @@ enum _DownloadState {
   error,
 }
 
-class _UpdateDownloadDialog extends StatefulWidget {
+class UpdateDownloadDialog extends StatefulWidget {
   final AppUpdateInfo info;
 
-  const _UpdateDownloadDialog({required this.info});
+  const UpdateDownloadDialog({super.key, required this.info});
 
   @override
-  State<_UpdateDownloadDialog> createState() => _UpdateDownloadDialogState();
+  State<UpdateDownloadDialog> createState() => _UpdateDownloadDialogState();
 }
 
-class _UpdateDownloadDialogState extends State<_UpdateDownloadDialog> {
+class _UpdateDownloadDialogState extends State<UpdateDownloadDialog> {
   _DownloadState _state = _DownloadState.idle;
   int _received = 0;
   int _total = 0;
