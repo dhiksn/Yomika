@@ -1,5 +1,8 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class ReaderSettingsScreen extends StatefulWidget {
   const ReaderSettingsScreen({super.key});
@@ -9,141 +12,145 @@ class ReaderSettingsScreen extends StatefulWidget {
 }
 
 class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
-  void _showOrientationDialog() {
-    final current = LocalStorage.getReaderOrientation();
-    final options = [
-      {'label': 'Otomatis (Ikuti Sistem)', 'value': 'system', 'desc': 'Mengikuti sensor rotasi perangkat'},
-      {'label': 'Terkunci Potret (Portrait)', 'value': 'portrait', 'desc': 'Selalu tegak lurus, nyaman untuk satu tangan'},
-      {'label': 'Terkunci Lanskap (Landscape)', 'value': 'landscape', 'desc': 'Layar lebar, ideal untuk double-page spread'},
-    ];
-
-    showDialog(
+  void _showChoiceDialog({
+    required String title,
+    required List<Map<String, dynamic>> options,
+    required dynamic currentValue,
+    required Future<void> Function(dynamic value) onSelected,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    GlassDialog.show<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Orientasi Layar Pembaca', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['value'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(opt['label']!, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setReaderOrientation(opt['value']!);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
+      barrierDismissible: true,
+      settings: glassOverlaySettings(context),
+      barrierColor: glassOverlayBarrierColor(context),
+      maxWidth: 340,
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Material(
+            type: MaterialType.transparency,
+            child: DefaultTextStyle(
+              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ...options.map((opt) {
+                    final isSelected = currentValue == opt['value'];
+                    final desc = opt['desc'] as String?;
+                    return ListTile(
+                      dense: true,
+                      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+                      title: Text(
+                        opt['label'] as String,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: desc != null
+                          ? Text(
+                              desc,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            )
+                          : null,
+                      trailing: isSelected
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: theme.colorScheme.primary,
+                              size: 20,
+                            )
+                          : null,
+                      onTap: () async {
+                        await onSelected(opt['value']);
+                        if (!dialogCtx.mounted) return;
+                        Navigator.pop(dialogCtx);
+                        setState(() {});
+                      },
+                    );
+                  }),
+                ],
+              ),
+            ),
           );
-        }).toList(),
+        },
       ),
+      actions: [
+        GlassDialogAction(
+          label: 'Tutup',
+          foregroundColor: scheme.primary,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+
+  void _showOrientationDialog() {
+    _showChoiceDialog(
+      title: 'Orientasi Layar Pembaca',
+      currentValue: LocalStorage.getReaderOrientation(),
+      options: const [
+        {'label': 'Otomatis (Ikuti Sistem)', 'value': 'system', 'desc': 'Mengikuti sensor rotasi perangkat'},
+        {'label': 'Terkunci Potret (Portrait)', 'value': 'portrait', 'desc': 'Selalu tegak lurus, nyaman untuk satu tangan'},
+        {'label': 'Terkunci Lanskap (Landscape)', 'value': 'landscape', 'desc': 'Layar lebar, ideal untuk double-page spread'},
+      ],
+      onSelected: (value) => LocalStorage.setReaderOrientation(value as String),
     );
   }
 
   void _showCdnDialog() {
-    final currentCdn = LocalStorage.getReaderCdn();
-    final cdns = ['cdn1', 'cdn2', 'cdn3'];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Server CDN Gambar Softkomik', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: cdns.map((cdn) {
-          final isSelected = currentCdn == cdn;
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(cdn.toUpperCase(), style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setReaderCdn(cdn);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Server CDN Gambar Softkomik',
+      currentValue: LocalStorage.getReaderCdn(),
+      options: const [
+        {'label': 'CDN1', 'value': 'cdn1'},
+        {'label': 'CDN2', 'value': 'cdn2'},
+        {'label': 'CDN3', 'value': 'cdn3'},
+      ],
+      onSelected: (value) => LocalStorage.setReaderCdn(value as String),
     );
   }
 
   void _showShinigamiServerDialog() {
-    final currentServer = LocalStorage.getShinigamiServer();
-    final servers = [
-      {'id': 1, 'name': 'Server 1 (storage.shngm.id)'},
-      {'id': 2, 'name': 'Server 2 (delivery.shngm.id)'},
-      {'id': 3, 'name': 'Server 3 (mirror1.shngm.id)'},
-      {'id': 4, 'name': 'Server 4 (mirror2.shngm.id)'},
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Default Server Shinigami', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: servers.map((s) {
-          final isSelected = currentServer == s['id'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(s['name'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setShinigamiServer(s['id'] as int);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Default Server Shinigami',
+      currentValue: LocalStorage.getShinigamiServer(),
+      options: const [
+        {'label': 'Server 1 (storage.shngm.id)', 'value': 1},
+        {'label': 'Server 2 (delivery.shngm.id)', 'value': 2},
+        {'label': 'Server 3 (mirror1.shngm.id)', 'value': 3},
+        {'label': 'Server 4 (mirror2.shngm.id)', 'value': 4},
+      ],
+      onSelected: (value) => LocalStorage.setShinigamiServer(value as int),
     );
   }
 
   void _showKomikuServerDialog() {
-    final currentServer = LocalStorage.getKomikuServer();
-    final servers = [
-      {'id': 'origin', 'name': 'Utama (img.komiku.org)'},
-      {'id': 's1', 'name': 'Cadangan 1 (image1.komiku.to)'},
-      {'id': 's2', 'name': 'Super Kencang 1 (image2.komiku.to)'},
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Default Server Komiku', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: servers.map((s) {
-          final isSelected = currentServer == s['id'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(s['name'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setKomikuServer(s['id'] as String);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Default Server Komiku',
+      currentValue: LocalStorage.getKomikuServer(),
+      options: const [
+        {'label': 'Utama (img.komiku.org)', 'value': 'origin'},
+        {'label': 'Cadangan 1 (image1.komiku.to)', 'value': 's1'},
+        {'label': 'Super Kencang 1 (image2.komiku.to)', 'value': 's2'},
+      ],
+      onSelected: (value) => LocalStorage.setKomikuServer(value as String),
     );
   }
 
@@ -156,9 +163,27 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
     final currentShinigamiServer = LocalStorage.getShinigamiServer();
     final currentKomikuServer = LocalStorage.getKomikuServer();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pengaturan Pembaca'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Pengaturan Pembaca',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         children: [

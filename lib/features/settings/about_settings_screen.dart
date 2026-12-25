@@ -1,9 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/app_update_service.dart';
+import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class AboutSettingsScreen extends StatefulWidget {
   const AboutSettingsScreen({super.key});
@@ -99,6 +102,7 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
+      barrierColor: glassOverlayBarrierColor(context),
       builder: (dialogContext) => _UpdateDownloadDialog(info: info),
     );
   }
@@ -119,9 +123,27 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tentang'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Tentang',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         children: [
@@ -369,20 +391,37 @@ class _UpdateDownloadDialogState extends State<_UpdateDownloadDialog> {
     final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
     final percentText = progress != null ? '${(progress * 100).round()}%' : '';
 
-    return AlertDialog(
-      title: Text('Pembaruan Tersedia (${info.tagName})'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'v${info.currentVersion}  →  v${info.version}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.primary,
-              ),
-            ),
+    final scheme = theme.colorScheme;
+    return GlassDialog(
+      settings: glassOverlaySettings(context),
+      maxWidth: 360,
+      content: Material(
+        type: MaterialType.transparency,
+        child: DefaultTextStyle(
+          style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pembaruan Tersedia (${info.tagName})',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'v${info.currentVersion}  →  v${info.version}',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
             const SizedBox(height: 4),
             Text(
               '${info.apkName} • ${AppUpdateService.formatBytes(info.apkSizeBytes)}',
@@ -468,24 +507,31 @@ class _UpdateDownloadDialogState extends State<_UpdateDownloadDialog> {
                 ),
               ),
             ],
-          ],
+              ],
+            ),
+          ),
         ),
       ),
       actions: [
-        TextButton(
+        GlassDialogAction(
+          label: _state == _DownloadState.downloading ? 'Batal' : 'Tutup',
+          foregroundColor: scheme.primary,
           onPressed: _cancelOrClose,
-          child: Text(_state == _DownloadState.downloading ? 'Batal' : 'Tutup'),
         ),
         if (_state == _DownloadState.idle || _state == _DownloadState.error)
-          FilledButton(
+          GlassDialogAction(
+            label: _state == _DownloadState.error ? 'Unduh Ulang' : 'Unduh & Pasang',
+            tintColor: scheme.primary,
+            foregroundColor: scheme.onPrimary,
             onPressed: _startDownload,
-            child: Text(_state == _DownloadState.error ? 'Unduh Ulang' : 'Unduh & Pasang'),
           ),
         if (_state == _DownloadState.readyToInstall ||
             _state == _DownloadState.permissionRequired)
-          FilledButton(
+          GlassDialogAction(
+            label: 'Pasang Sekarang',
+            tintColor: scheme.primary,
+            foregroundColor: scheme.onPrimary,
             onPressed: _triggerInstall,
-            child: const Text('Pasang Sekarang'),
           ),
       ],
     );
