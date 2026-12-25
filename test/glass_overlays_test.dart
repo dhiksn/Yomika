@@ -183,8 +183,11 @@ void main() {
     expect(results, contains('transfer:true'));
     await tester.runAsync(() async {
       for (var i = 0; i < 30; i++) {
-        if (LocalStorage.getHistory(modeId: ContentMode.defaultRestrictedId)
-            .any((item) => item['slug'] == 'manga-1')) {
+        final moved = LocalStorage.getHistory(modeId: ContentMode.defaultRestrictedId)
+            .any((item) => item['slug'] == 'manga-1');
+        final cleared = LocalStorage.getHistory(modeId: ContentMode.defaultNormalId).isEmpty;
+        if (moved && cleared) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
           break;
         }
         await Future<void>.delayed(const Duration(milliseconds: 100));

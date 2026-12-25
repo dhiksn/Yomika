@@ -1,5 +1,8 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import 'security_service.dart';
 
 class SecuritySettingsScreen extends StatefulWidget {
@@ -70,117 +73,225 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       {'label': 'Setelah 30 menit di latar belakang', 'value': 30},
     ];
 
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    GlassDialog.show<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Waktu Kunci Otomatis', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        children: options.map((opt) {
-          final isSelected = current == opt['value'];
-          return ListTile(
-            dense: true,
-            title: Text(opt['label'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setAppLockTimeout(opt['value'] as int);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
+      barrierDismissible: true,
+      settings: glassOverlaySettings(context),
+      barrierColor: glassOverlayBarrierColor(context),
+      maxWidth: 340,
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Material(
+            type: MaterialType.transparency,
+            child: DefaultTextStyle(
+              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Waktu Kunci Otomatis',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ...options.map((opt) {
+                    final isSelected = current == opt['value'];
+                    return ListTile(
+                      dense: true,
+                      title: Text(
+                        opt['label'] as String,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                      trailing: isSelected
+                          ? Icon(
+                              Icons.check_circle_rounded,
+                              color: theme.colorScheme.primary,
+                              size: 20,
+                            )
+                          : null,
+                      onTap: () async {
+                        await LocalStorage.setAppLockTimeout(opt['value'] as int);
+                        if (!dialogCtx.mounted) return;
+                        Navigator.pop(dialogCtx);
+                        setState(() {});
+                      },
+                    );
+                  }),
+                ],
+              ),
+            ),
           );
-        }).toList(),
+        },
       ),
+      actions: [
+        GlassDialogAction(
+          label: 'Tutup',
+          foregroundColor: scheme.primary,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 
   void _showSetPinDialog() {
     final controller = TextEditingController();
-    showDialog(
+    final hasPin = LocalStorage.getInAppPin().isNotEmpty;
+    final scheme = Theme.of(context).colorScheme;
+    BuildContext? dialogContext;
+    GlassDialog.show<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Atur PIN Cadangan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan 4-6 angka PIN sebagai alternatif jika biometrik tidak dapat membaca sidik jari:',
-              style: TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              style: const TextStyle(fontSize: 20, letterSpacing: 8, fontWeight: FontWeight.bold),
-              decoration: const InputDecoration(
-                hintText: 'PIN Baru',
-                border: OutlineInputBorder(),
-                isDense: true,
+      barrierDismissible: true,
+      settings: glassOverlaySettings(context),
+      barrierColor: glassOverlayBarrierColor(context),
+      maxWidth: 340,
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          final theme = Theme.of(dialogCtx);
+          return Material(
+            type: MaterialType.transparency,
+            child: DefaultTextStyle(
+              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Atur PIN Cadangan',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Masukkan 4-6 angka PIN sebagai alternatif jika biometrik tidak dapat membaca sidik jari:',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: controller,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    style: const TextStyle(fontSize: 20, letterSpacing: 8, fontWeight: FontWeight.bold),
+                    decoration: const InputDecoration(
+                      hintText: 'PIN Baru',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-        actions: [
-          if (LocalStorage.getInAppPin().isNotEmpty)
-            TextButton(
-              onPressed: () async {
-                await LocalStorage.setInAppPin('');
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                setState(() {});
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                    content: Text('PIN cadangan dihapus'),
-                  ),
-                );
-              },
-              child: const Text('Hapus PIN', style: TextStyle(color: Colors.red)),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final pin = controller.text.trim();
-              if (pin.length >= 4) {
-                await LocalStorage.setInAppPin(pin);
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                setState(() {});
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                    content: Text('PIN cadangan berhasil disimpan'),
-                  ),
-                );
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+          );
+        },
       ),
+      actions: [
+        if (hasPin)
+          GlassDialogAction(
+            label: 'Hapus PIN',
+            foregroundColor: scheme.error,
+            onPressed: () async {
+              await LocalStorage.setInAppPin('');
+              final ctx = dialogContext;
+              if (ctx == null || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              setState(() {});
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                  content: Text('PIN cadangan dihapus'),
+                ),
+              );
+            },
+          ),
+        GlassDialogAction(
+          label: 'Batal',
+          foregroundColor: scheme.primary,
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassDialogAction(
+          label: 'Simpan',
+          tintColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          onPressed: () async {
+            final pin = controller.text.trim();
+            if (pin.length >= 4) {
+              await LocalStorage.setInAppPin(pin);
+              final ctx = dialogContext;
+              if (ctx == null || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              setState(() {});
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                  content: Text('PIN cadangan berhasil disimpan'),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final isLock = LocalStorage.isAppLockEnabled();
     final isBiometric = LocalStorage.isBiometricEnabled();
     final timeout = LocalStorage.getAppLockTimeout();
     final hasPin = LocalStorage.getInAppPin().isNotEmpty;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Keamanan & Privasi', style: TextStyle(fontWeight: FontWeight.bold)),
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Keamanan & Privasi',
+          style: (theme.appBarTheme.titleTextStyle ?? const TextStyle()).copyWith(
+            fontWeight: FontWeight.bold,
+            color: colorScheme.onSurface,
+          ),
+        ),
       ),
       body: ListView(
         children: [
