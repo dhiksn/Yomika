@@ -1,7 +1,9 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import 'appearance_settings_screen.dart';
 import 'sources_settings_screen.dart';
 import 'reader_settings_screen.dart';
@@ -18,6 +20,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
     final currentTheme = ref.watch(appThemeModeProvider);
     final isAppLock = LocalStorage.isAppLockEnabled();
     final readerOrientation = LocalStorage.getReaderOrientation();
@@ -39,9 +42,15 @@ class SettingsScreen extends ConsumerWidget {
         ? 'Sinkronisasi aktif ($syncEmail)'
         : 'Sinkronisasi riwayat, favorit, dan pelacak';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pengaturan'),
+    return GlassPageScaffold(
+      appBar: GlassAppBar.pinned(
+        centerTitle: false,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        title: Text(
+          'Pengaturan',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         children: [
