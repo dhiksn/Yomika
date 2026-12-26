@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/app_update_service.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 
 class AboutSettingsScreen extends StatefulWidget {
@@ -99,10 +99,9 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
   }
 
   Future<void> _showUpdateDialog(AppUpdateInfo info) async {
-    await showDialog<void>(
+    await showGlassCompactDialogFrame<void>(
       context: context,
       barrierDismissible: false,
-      barrierColor: glassOverlayBarrierColor(context),
       builder: (dialogContext) => UpdateDownloadDialog(info: info),
     );
   }
@@ -391,18 +390,8 @@ class _UpdateDownloadDialogState extends State<UpdateDownloadDialog> {
     final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
     final percentText = progress != null ? '${(progress * 100).round()}%' : '';
 
-    final scheme = theme.colorScheme;
-    return GlassDialog(
-      settings: glassOverlaySettings(context),
-      maxWidth: 360,
-      content: Material(
-        type: MaterialType.transparency,
-        child: DefaultTextStyle(
-          style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-            color: theme.colorScheme.onSurface,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
+    return GlassCompactDialogFrame(
+      content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -509,28 +498,22 @@ class _UpdateDownloadDialogState extends State<UpdateDownloadDialog> {
             ],
               ],
             ),
-          ),
-        ),
-      ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: _state == _DownloadState.downloading ? 'Batal' : 'Tutup',
-          foregroundColor: scheme.primary,
           onPressed: _cancelOrClose,
         ),
         if (_state == _DownloadState.idle || _state == _DownloadState.error)
-          GlassDialogAction(
+          GlassCompactDialogAction(
             label: _state == _DownloadState.error ? 'Unduh Ulang' : 'Unduh & Pasang',
-            tintColor: scheme.primary,
-            foregroundColor: scheme.onPrimary,
+            isPrimary: true,
             onPressed: _startDownload,
           ),
         if (_state == _DownloadState.readyToInstall ||
             _state == _DownloadState.permissionRequired)
-          GlassDialogAction(
+          GlassCompactDialogAction(
             label: 'Pasang Sekarang',
-            tintColor: scheme.primary,
-            foregroundColor: scheme.onPrimary,
+            isPrimary: true,
             onPressed: _triggerInstall,
           ),
       ],

@@ -12,6 +12,7 @@ import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../details/manga_details_screen.dart';
@@ -590,16 +591,10 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     String? tempDemografis = _selectedDemografis;
     String tempCategory = _selectedCategory;
 
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
+      maxHeightFraction: 1.0,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -632,7 +627,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
 
                 return PredictiveBackBottomSheet(
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerLow,
+                    color: theme.colorScheme.surfaceContainerHigh,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
@@ -1138,16 +1133,10 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     List<Genre> filteredList = List.from(_allGenres);
     final tempSelected = Set<String>.from(currentSelection ?? _selectedGenres);
 
-    final result = await showModalBottomSheet<Set<String>>(
+    final result = await showSolidBottomSheet<Set<String>>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
+      maxHeightFraction: 1.0,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -1161,7 +1150,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               builder: (context, scrollController) {
                 return PredictiveBackBottomSheet(
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerLow,
+                    color: theme.colorScheme.surfaceContainerHigh,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
@@ -1338,16 +1327,10 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     List<Genre> filteredList = List.from(_availableTema);
     String? tempSelected = currentSelection ?? _selectedTema;
 
-    final result = await showModalBottomSheet<String>(
+    final result = await showSolidBottomSheet<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
+      maxHeightFraction: 1.0,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
@@ -1361,7 +1344,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               builder: (context, scrollController) {
                 return PredictiveBackBottomSheet(
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerLow,
+                    color: theme.colorScheme.surfaceContainerHigh,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
@@ -1538,21 +1521,14 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
   }
 
   void _showListModeSheet() {
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
           child: Material(
-            color: theme.colorScheme.surfaceContainerLow,
+            color: theme.colorScheme.surfaceContainerHigh,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             clipBehavior: Clip.antiAlias,
             child: StatefulBuilder(

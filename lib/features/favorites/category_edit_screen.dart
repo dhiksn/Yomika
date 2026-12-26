@@ -2,7 +2,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/services/sync_service.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 
 class CategoryEditScreen extends StatefulWidget {
@@ -70,10 +70,9 @@ class _CategoryEditScreenState extends State<CategoryEditScreen> {
   Future<void> _confirmDelete() async {
     if (widget.initialName == null) return;
     final catName = widget.initialName!;
-    final deleted = await showDialog<bool>(
+    final deleted = await showGlassCompactDialogFrame<bool>(
       context: context,
       barrierDismissible: false,
-      barrierColor: glassOverlayBarrierColor(context),
       builder: (_) => _DeleteCategoryDialog(
         catName: catName,
         onDelete: () async {
@@ -252,16 +251,8 @@ class _DeleteCategoryDialogState extends State<_DeleteCategoryDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return GlassDialog(
-      settings: glassOverlaySettings(context),
-      maxWidth: 340,
-      content: Material(
-        type: MaterialType.transparency,
-        child: DefaultTextStyle(
-          style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-            color: scheme.onSurface,
-          ),
-          child: Column(
+    return GlassCompactDialogFrame(
+      content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -277,7 +268,7 @@ class _DeleteCategoryDialogState extends State<_DeleteCategoryDialog> {
                     child: Text(
                       'Hapus Kategori',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
                         color: scheme.onSurface,
                       ),
@@ -317,16 +308,13 @@ class _DeleteCategoryDialogState extends State<_DeleteCategoryDialog> {
                 ),
               ],
             ],
-          ),
-        ),
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Batal',
-          foregroundColor: scheme.primary,
           onPressed: _isDeleting ? null : () => Navigator.pop(context),
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Hapus',
           tintColor: scheme.error,
           foregroundColor: scheme.onError,

@@ -1,7 +1,7 @@
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 
 class ReaderSettingsScreen extends StatefulWidget {
@@ -18,83 +18,61 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
     required dynamic currentValue,
     required Future<void> Function(dynamic value) onSelected,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
+      title: title,
       content: Builder(
         builder: (dialogCtx) {
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = currentValue == opt['value'];
+              final desc = opt['desc'] as String?;
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                   ),
-                  const SizedBox(height: 10),
-                  ...options.map((opt) {
-                    final isSelected = currentValue == opt['value'];
-                    final desc = opt['desc'] as String?;
-                    return ListTile(
-                      dense: true,
-                      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-                      title: Text(
-                        opt['label'] as String,
+                ),
+                subtitle: desc != null
+                    ? Text(
+                        desc,
                         style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          fontSize: 10.5,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ),
-                      subtitle: desc != null
-                          ? Text(
-                              desc,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            )
-                          : null,
-                      trailing: isSelected
-                          ? Icon(
-                              Icons.check_circle_rounded,
-                              color: theme.colorScheme.primary,
-                              size: 20,
-                            )
-                          : null,
-                      onTap: () async {
-                        await onSelected(opt['value']);
-                        if (!dialogCtx.mounted) return;
-                        Navigator.pop(dialogCtx);
-                        setState(() {});
-                      },
-                    );
-                  }),
-                ],
-              ),
-            ),
+                      )
+                    : null,
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 18,
+                      )
+                    : null,
+                onTap: () async {
+                  await onSelected(opt['value']);
+                  if (!dialogCtx.mounted) return;
+                  Navigator.pop(dialogCtx);
+                  setState(() {});
+                },
+              );
+            }).toList(),
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Tutup',
-          foregroundColor: scheme.primary,
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],

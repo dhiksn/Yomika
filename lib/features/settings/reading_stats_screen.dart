@@ -1,7 +1,7 @@
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 
 class ReadingStatsScreen extends StatefulWidget {
@@ -31,59 +31,33 @@ class _ReadingStatsScreenState extends State<ReadingStatsScreen> {
   void _confirmResetStats() {
     final scheme = Theme.of(context).colorScheme;
     BuildContext? dialogContext;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
+      title: 'Reset Statistik Membaca?',
       content: Builder(
         builder: (dialogCtx) {
           dialogContext = dialogCtx;
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Reset Statistik Membaca?',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Seluruh data durasi waktu, jumlah bab, dan halaman yang telah dibaca akan dihapus secara permanen.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+          return Text(
+            'Seluruh data durasi waktu, jumlah bab, dan halaman yang telah dibaca akan dihapus secara permanen.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Batal',
-          foregroundColor: scheme.primary,
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
           },
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Reset',
           tintColor: scheme.error,
           foregroundColor: scheme.onError,

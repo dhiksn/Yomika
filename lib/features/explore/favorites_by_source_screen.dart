@@ -7,6 +7,7 @@ import '../../shared/models/manga_item.dart';
 import '../../shared/models/manga_source.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/widgets/predictive_back_bottom_sheet.dart';
@@ -332,21 +333,14 @@ class _FavoritesBySourceScreenState
   }
 
   void _showListModeSheet() {
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
           child: Material(
-            color: theme.colorScheme.surfaceContainerLow,
+            color: theme.colorScheme.surfaceContainerHigh,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             clipBehavior: Clip.antiAlias,
             child: StatefulBuilder(

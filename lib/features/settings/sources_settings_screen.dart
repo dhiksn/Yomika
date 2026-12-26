@@ -5,7 +5,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/error_view.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 import 'supported_domains_screen.dart';
 
@@ -23,129 +23,116 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
         ? kSupportedDomains.length - previewCount
         : 0;
 
-    final scheme = Theme.of(context).colorScheme;
     BuildContext? dialogContext;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 350,
       content: Builder(
         builder: (dialogCtx) {
           dialogContext = dialogCtx;
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.open_in_browser_rounded,
-                        size: 20,
+                  Icon(
+                    Icons.open_in_browser_rounded,
+                    size: 20,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Penanganan Tautan Web',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
                         color: theme.colorScheme.onSurface,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Penanganan Tautan Web',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Aplikasi dapat secara otomatis mendeteksi dan membuka link URL manga dari peramban luar.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.3,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Beberapa domain yang didukung:',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12.5,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ...kSupportedDomains.take(previewCount).map(
-                    (item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('• ', style: TextStyle(fontSize: 12, height: 1.3, color: theme.colorScheme.onSurface)),
-                          Expanded(
-                            child: Text(
-                              '${item.sourceName}: ${item.domains.join(' / ')}',
-                              style: TextStyle(fontSize: 12, height: 1.3, color: theme.colorScheme.onSurface),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (remainingCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, bottom: 4),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(4),
-                        onTap: () {
-                          Navigator.pop(dialogCtx);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (_) => const SupportedDomainsScreen()),
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            'dan $remainingCount sumber lainnya (klik untuk melihat)...',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Pastikan pengaturan Android "Buka secara default" diizinkan untuk Yomika di info aplikasi.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 12),
+              Text(
+                'Aplikasi dapat secara otomatis mendeteksi dan membuka link URL manga dari peramban luar.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.3,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Beberapa domain yang didukung:',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12.5,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+              ...kSupportedDomains.take(previewCount).map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('• ', style: TextStyle(fontSize: 12, height: 1.3, color: theme.colorScheme.onSurface)),
+                      Expanded(
+                        child: Text(
+                          '${item.sourceName}: ${item.domains.join(' / ')}',
+                          style: TextStyle(fontSize: 12, height: 1.3, color: theme.colorScheme.onSurface),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (remainingCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 4),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () {
+                      Navigator.pop(dialogCtx);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const SupportedDomainsScreen()),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text(
+                        'dan $remainingCount sumber lainnya (klik untuk melihat)...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Text(
+                'Pastikan pengaturan Android "Buka secara default" diizinkan untuk Yomika di info aplikasi.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Selengkapnya',
-          foregroundColor: scheme.primary,
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
@@ -155,10 +142,9 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
             );
           },
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Mengerti',
-          tintColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
+          isPrimary: true,
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);

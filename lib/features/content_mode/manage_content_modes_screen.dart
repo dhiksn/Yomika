@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/providers/app_providers.dart';
 import '../../shared/models/content_mode.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 import 'content_mode_edit_screen.dart';
 
@@ -99,76 +99,56 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
 
     final scheme = Theme.of(context).colorScheme;
     BuildContext? dialogContext;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
+      title: 'Hapus Mode "${mode.name}"?',
       content: Builder(
         builder: (dialogCtx) {
           dialogContext = dialogCtx;
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Apakah kamu yakin ingin menghapus mode "${mode.name}"?',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Hapus Mode "${mode.name}"?',
+              if (favCount > 0 || histCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Mode ini memiliki $favCount komik favorit dan $histCount riwayat baca yang akan ikut terhapus.',
                     style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
+                      fontSize: 12,
+                      color: theme.colorScheme.onErrorContainer,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Apakah kamu yakin ingin menghapus mode "${mode.name}"?',
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (favCount > 0 || histCount > 0) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.errorContainer.withValues(alpha: 0.4),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Mode ini memiliki $favCount komik favorit dan $histCount riwayat baca yang akan ikut terhapus.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: theme.colorScheme.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Batal',
-          foregroundColor: scheme.primary,
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
           },
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Hapus',
           tintColor: scheme.error,
           foregroundColor: scheme.onError,
@@ -202,67 +182,47 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
 
     final scheme = Theme.of(context).colorScheme;
     BuildContext? dialogContext;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
+      title: 'Bersihkan Data "${mode.name}"?',
       content: Builder(
         builder: (dialogCtx) {
           dialogContext = dialogCtx;
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Seluruh data favorit ($favCount komik), kategori, dan riwayat ($histCount item) pada mode "${mode.name}" akan dihapus bersih.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Bersihkan Data "${mode.name}"?',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Seluruh data favorit ($favCount komik), kategori, dan riwayat ($histCount item) pada mode "${mode.name}" akan dihapus bersih.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Data di mode lain (seperti mode Normal) tidak akan terpengaruh sama sekali.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 10),
+              Text(
+                'Data di mode lain (seperti mode Normal) tidak akan terpengaruh sama sekali.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-            ),
+            ],
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Batal',
-          foregroundColor: scheme.primary,
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
           },
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Bersihkan',
           tintColor: scheme.error,
           foregroundColor: scheme.onError,

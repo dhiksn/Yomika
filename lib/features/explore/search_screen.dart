@@ -9,6 +9,7 @@ import '../../shared/models/manga_item.dart';
 import '../../shared/models/manga_source.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../details/manga_details_screen.dart';
 import 'source_view_screen.dart';
@@ -191,13 +192,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   void _openFilterSheet(ThemeData theme) {
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      showDragHandle: false,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSheetState) {
           return SafeArea(

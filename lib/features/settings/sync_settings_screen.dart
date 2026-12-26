@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import 'sync_auth_screen.dart';
 
 class SyncSettingsScreen extends StatefulWidget {
@@ -61,18 +62,14 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
       {'name': 'Dhiksn Server', 'url': 'https://sync.dhiksn.my.id'},
     ];
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      barrierDismissible: true,
+      builder: (dialogContext) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          return AlertDialog(
-            titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-            contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            title: const Text('Alamat Server Sinkronisasi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            content: SingleChildScrollView(
-              child: Column(
+          return GlassCompactDialogFrame(
+            title: 'Alamat Server Sinkronisasi',
+            content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -198,15 +195,15 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),
                 ],
-              ),
             ),
             actions: [
-              TextButton(
+              GlassCompactDialogAction(
+                label: 'Batal',
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Batal'),
               ),
-              FilledButton(
-                style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+              GlassCompactDialogAction(
+                label: 'Simpan',
+                isPrimary: true,
                 onPressed: () async {
                   final target = customCtrl.text.trim();
                   if (target.isNotEmpty) {
@@ -217,7 +214,6 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                   if (!mounted) return;
                   setState(() {});
                 },
-                child: const Text('Simpan'),
               ),
             ],
           );
@@ -237,33 +233,40 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
       {'hours': 0, 'label': 'Manual saja (Nonaktif)'},
     ];
 
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Frekuensi Sinkronisasi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['hours'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(
-              opt['label'] as String,
-              style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500),
-            ),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setSyncPeriodHours(opt['hours'] as int, modeId: _currentModeId);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (!mounted) return;
-              setState(() {});
-            },
+      barrierDismissible: true,
+      title: 'Frekuensi Sinkronisasi',
+      actions: const [],
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = current == opt['hours'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(fontSize: 13, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500),
+                ),
+                trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 18) : null,
+                onTap: () async {
+                  await LocalStorage.setSyncPeriodHours(opt['hours'] as int, modeId: _currentModeId);
+                  if (!dialogCtx.mounted) return;
+                  Navigator.pop(dialogCtx);
+                  if (!mounted) return;
+                  setState(() {});
+                },
+              );
+            }).toList(),
           );
-        }).toList(),
+        },
       ),
     );
   }
@@ -301,34 +304,27 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   }
 
   Future<void> _confirmDeleteServerHistory() async {
-    final confirm = await showDialog<bool>(
+    final scheme = Theme.of(context).colorScheme;
+    final confirm = await showGlassCompactDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Hapus Riwayat di Server?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Semua riwayat bacaan Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.',
-          style: TextStyle(fontSize: 13, height: 1.35),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Colors.white,
-              visualDensity: VisualDensity.compact,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Permanen'),
-          ),
-        ],
+      barrierDismissible: true,
+      title: 'Hapus Riwayat di Server?',
+      content: Text(
+        'Semua riwayat bacaan Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.',
+        style: TextStyle(fontSize: 13, height: 1.35, color: scheme.onSurface),
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus Permanen',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
     );
 
     if (confirm != true || !mounted) return;
@@ -356,34 +352,27 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   }
 
   Future<void> _confirmDeleteServerFavorites() async {
-    final confirm = await showDialog<bool>(
+    final scheme = Theme.of(context).colorScheme;
+    final confirm = await showGlassCompactDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Hapus Favorit di Server?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Semua komik favorit Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Kategori Anda akan tetap tersimpan. Tindakan ini tidak dapat dibatalkan.',
-          style: TextStyle(fontSize: 13, height: 1.35),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Colors.white,
-              visualDensity: VisualDensity.compact,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Permanen'),
-          ),
-        ],
+      barrierDismissible: true,
+      title: 'Hapus Favorit di Server?',
+      content: Text(
+        'Semua komik favorit Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Kategori Anda akan tetap tersimpan. Tindakan ini tidak dapat dibatalkan.',
+        style: TextStyle(fontSize: 13, height: 1.35, color: scheme.onSurface),
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus Permanen',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
     );
 
     if (confirm != true || !mounted) return;
@@ -520,30 +509,25 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () async {
-                              final confirm = await showDialog<bool>(
+                              final confirm = await showGlassCompactDialog<bool>(
                                 context: context,
-                                builder: (ctx) => AlertDialog(
-                                  titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-                                  contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                                  actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                                  title: const Text('Keluar Akun?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                                  content: Text(
-                                    'Data lokal mode "${_currentMode.name}" di perangkat Anda tidak akan terhapus, tetapi sinkronisasi akan dihentikan.',
-                                    style: const TextStyle(fontSize: 13, height: 1.35),
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx, false),
-                                      child: const Text('Batal'),
-                                    ),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('Keluar'),
-                                    ),
-                                  ],
+                                barrierDismissible: true,
+                                title: 'Keluar Akun?',
+                                content: Text(
+                                  'Data lokal mode "${_currentMode.name}" di perangkat Anda tidak akan terhapus, tetapi sinkronisasi akan dihentikan.',
+                                  style: TextStyle(fontSize: 13, height: 1.35, color: theme.colorScheme.onSurface),
                                 ),
+                                actions: [
+                                  GlassCompactDialogAction(
+                                    label: 'Batal',
+                                    onPressed: () => Navigator.of(context).pop(false),
+                                  ),
+                                  GlassCompactDialogAction(
+                                    label: 'Keluar',
+                                    isPrimary: true,
+                                    onPressed: () => Navigator.of(context).pop(true),
+                                  ),
+                                ],
                               );
                               if (confirm == true) {
                                 await SyncService.logout(modeId: _currentModeId);

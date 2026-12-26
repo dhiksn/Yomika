@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/glass_effects_provider.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 
 class AppearanceSettingsScreen extends ConsumerStatefulWidget {
@@ -23,49 +24,46 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
       {'label': 'AMOLED (Pure Black)', 'value': 'amoled', 'desc': 'Latar belakang hitam murni hemat daya'},
     ];
 
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
       title: 'Tema Aplikasi',
-      content: Material(
-        type: MaterialType.transparency,
-        child: Builder(
-          builder: (dialogCtx) {
-            final theme = Theme.of(dialogCtx);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: themeOptions.map((opt) {
-                final isSelected = currentTheme == opt['value'];
-                return ListTile(
-                  dense: true,
-                  visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-                  title: Text(
-                    opt['label']!,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                    ),
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: themeOptions.map((opt) {
+              final isSelected = currentTheme == opt['value'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
+                title: Text(
+                  opt['label']!,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
                   ),
-                  subtitle: Text(
-                    opt['desc']!,
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
-                  onTap: () {
-                    ref.read(appThemeModeProvider.notifier).setTheme(opt['value']!);
-                    Navigator.pop(dialogCtx);
-                    setState(() {});
-                  },
-                );
-              }).toList(),
-            );
-          },
-        ),
+                ),
+                subtitle: Text(
+                  opt['desc']!,
+                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                ),
+                trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
+                onTap: () {
+                  ref.read(appThemeModeProvider.notifier).setTheme(opt['value']!);
+                  Navigator.pop(dialogCtx);
+                  setState(() {});
+                },
+              );
+            }).toList(),
+          );
+        },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Tutup',
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -78,53 +76,50 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
     final currentPin = LocalStorage.getAppLockPin();
     BuildContext? dialogContext;
 
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
       title: currentPin == null ? 'Buat PIN Kunci Aplikasi' : 'Ubah PIN Kunci Aplikasi',
-      content: Material(
-        type: MaterialType.transparency,
-        child: Builder(
-          builder: (dialogCtx) {
-            dialogContext = dialogCtx;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Masukkan 4 digit PIN keamanan:',
-                  style: TextStyle(fontSize: 12.5),
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan 4 digit PIN keamanan:',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: pinController,
+                keyboardType: TextInputType.number,
+                maxLength: 4,
+                obscureText: true,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 22, letterSpacing: 10, fontWeight: FontWeight.bold),
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                  counterText: '',
+                  hintText: '••••',
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: pinController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 4,
-                  obscureText: true,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 22, letterSpacing: 10, fontWeight: FontWeight.bold),
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 10),
-                    counterText: '',
-                    hintText: '••••',
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+              ),
+            ],
+          );
+        },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Batal',
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
           },
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Simpan',
           isPrimary: true,
           onPressed: () async {
@@ -175,49 +170,46 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
       },
     ];
 
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
       title: 'Format Tanggal Bab',
-      content: Material(
-        type: MaterialType.transparency,
-        child: Builder(
-          builder: (dialogCtx) {
-            final theme = Theme.of(dialogCtx);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: formatOptions.map((opt) {
-                final isSelected = currentFormat == opt['value'];
-                return ListTile(
-                  dense: true,
-                  visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                  title: Text(
-                    opt['label']!,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                    ),
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: formatOptions.map((opt) {
+              final isSelected = currentFormat == opt['value'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                title: Text(
+                  opt['label']!,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
                   ),
-                  subtitle: Text(
-                    opt['desc']!,
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
-                  onTap: () async {
-                    await LocalStorage.setChapterDateFormat(opt['value']!);
-                    if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                    if (mounted) setState(() {});
-                  },
-                );
-              }).toList(),
-            );
-          },
-        ),
+                ),
+                subtitle: Text(
+                  opt['desc']!,
+                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                ),
+                trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
+                onTap: () async {
+                  await LocalStorage.setChapterDateFormat(opt['value']!);
+                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                  if (mounted) setState(() {});
+                },
+              );
+            }).toList(),
+          );
+        },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Tutup',
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -254,49 +246,46 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
       },
     ];
 
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
       title: 'Urutan Bab Default',
-      content: Material(
-        type: MaterialType.transparency,
-        child: Builder(
-          builder: (dialogCtx) {
-            final theme = Theme.of(dialogCtx);
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: sortOptions.map((opt) {
-                final isSelected = currentSort == opt['value'];
-                return ListTile(
-                  dense: true,
-                  visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                  title: Text(
-                    opt['label']! as String,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                      color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                    ),
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: sortOptions.map((opt) {
+              final isSelected = currentSort == opt['value'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                title: Text(
+                  opt['label']! as String,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
                   ),
-                  subtitle: Text(
-                    opt['desc']! as String,
-                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
-                  onTap: () async {
-                    await LocalStorage.setChapterSortAscending(opt['value']! as bool);
-                    if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                    if (mounted) setState(() {});
-                  },
-                );
-              }).toList(),
-            );
-          },
-        ),
+                ),
+                subtitle: Text(
+                  opt['desc']! as String,
+                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                ),
+                trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
+                onTap: () async {
+                  await LocalStorage.setChapterSortAscending(opt['value']! as bool);
+                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                  if (mounted) setState(() {});
+                },
+              );
+            }).toList(),
+          );
+        },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Tutup',
           onPressed: () => Navigator.of(context).pop(),
         ),

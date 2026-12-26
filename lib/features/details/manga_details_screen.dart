@@ -18,6 +18,7 @@ import '../../shared/models/chapter.dart';
 import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../reader/manga_reader_screen.dart';
 import '../explore/source_view_screen.dart';
 import '../explore/search_screen.dart';
@@ -800,23 +801,15 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
     final selectedCats = Set<String>.from(
       initialCats.where((c) => c != 'Semua kesukaan' && c != 'Semua'),
     );
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
+      barrierDismissible: true,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (builderContext, setDialogState) {
-            return Dialog(
-              backgroundColor: theme.colorScheme.surfaceContainerHigh,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 24,
-                vertical: 24,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                child: Column(
+            return GlassCompactDialogFrame(
+              actions: const [],
+              content: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1158,7 +1151,6 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                     ),
                   ],
                 ),
-              ),
             );
           },
         );
@@ -1510,11 +1502,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       widget.slug,
       source: widget.source,
     );
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      showDragHandle: false,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),

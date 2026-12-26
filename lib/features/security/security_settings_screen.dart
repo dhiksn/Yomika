@@ -1,7 +1,7 @@
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 import 'security_service.dart';
 
@@ -73,71 +73,51 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       {'label': 'Setelah 30 menit di latar belakang', 'value': 30},
     ];
 
-    final scheme = Theme.of(context).colorScheme;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
+      title: 'Waktu Kunci Otomatis',
       content: Builder(
         builder: (dialogCtx) {
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Waktu Kunci Otomatis',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = current == opt['value'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                   ),
-                  const SizedBox(height: 10),
-                  ...options.map((opt) {
-                    final isSelected = current == opt['value'];
-                    return ListTile(
-                      dense: true,
-                      title: Text(
-                        opt['label'] as String,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        ),
-                      ),
-                      trailing: isSelected
-                          ? Icon(
-                              Icons.check_circle_rounded,
-                              color: theme.colorScheme.primary,
-                              size: 20,
-                            )
-                          : null,
-                      onTap: () async {
-                        await LocalStorage.setAppLockTimeout(opt['value'] as int);
-                        if (!dialogCtx.mounted) return;
-                        Navigator.pop(dialogCtx);
-                        setState(() {});
-                      },
-                    );
-                  }),
-                ],
-              ),
-            ),
+                ),
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 18,
+                      )
+                    : null,
+                onTap: () async {
+                  await LocalStorage.setAppLockTimeout(opt['value'] as int);
+                  if (!dialogCtx.mounted) return;
+                  Navigator.pop(dialogCtx);
+                  setState(() {});
+                },
+              );
+            }).toList(),
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Tutup',
-          foregroundColor: scheme.primary,
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],
@@ -147,68 +127,44 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   void _showSetPinDialog() {
     final controller = TextEditingController();
     final hasPin = LocalStorage.getInAppPin().isNotEmpty;
-    final scheme = Theme.of(context).colorScheme;
     BuildContext? dialogContext;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
+      title: 'Atur PIN Cadangan',
       content: Builder(
         builder: (dialogCtx) {
           dialogContext = dialogCtx;
-          final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan 4-6 angka PIN sebagai alternatif jika biometrik tidak dapat membaca sidik jari:',
+                style: TextStyle(fontSize: 12.5),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Atur PIN Cadangan',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Masukkan 4-6 angka PIN sebagai alternatif jika biometrik tidak dapat membaca sidik jari:',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: controller,
-                    obscureText: true,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    style: const TextStyle(fontSize: 20, letterSpacing: 8, fontWeight: FontWeight.bold),
-                    decoration: const InputDecoration(
-                      hintText: 'PIN Baru',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: controller,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                style: const TextStyle(fontSize: 20, letterSpacing: 8, fontWeight: FontWeight.bold),
+                decoration: const InputDecoration(
+                  hintText: 'PIN Baru',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
-            ),
+            ],
           );
         },
       ),
       actions: [
         if (hasPin)
-          GlassDialogAction(
+          GlassCompactDialogAction(
             label: 'Hapus PIN',
-            foregroundColor: scheme.error,
+            isDestructive: true,
             onPressed: () async {
               await LocalStorage.setInAppPin('');
               final ctx = dialogContext;
@@ -225,18 +181,16 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
               );
             },
           ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Batal',
-          foregroundColor: scheme.primary,
           onPressed: () {
             final ctx = dialogContext;
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
           },
         ),
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Simpan',
-          tintColor: scheme.primary,
-          foregroundColor: scheme.onPrimary,
+          isPrimary: true,
           onPressed: () async {
             final pin = controller.text.trim();
             if (pin.length >= 4) {

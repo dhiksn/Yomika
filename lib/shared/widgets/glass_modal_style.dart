@@ -96,12 +96,14 @@ class GlassCompactDialogAction {
 
 /// Frame dialog kaca ringkas: padding 16, radius 20, tombol minimal 48 dp.
 class GlassCompactDialogFrame extends StatelessWidget {
+  final String? title;
   final Widget content;
   final List<GlassCompactDialogAction> actions;
   final double maxWidth;
 
   const GlassCompactDialogFrame({
     super.key,
+    this.title,
     required this.content,
     required this.actions,
     this.maxWidth = kGlassCompactDialogMaxWidth,
@@ -111,6 +113,24 @@ class GlassCompactDialogFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final scrollChild = title == null
+        ? content
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title!,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 8),
+              content,
+            ],
+          );
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: GlassContainer.card(
@@ -138,13 +158,14 @@ class GlassCompactDialogFrame extends StatelessWidget {
                       kGlassCompactDialogPadding,
                       8,
                     ),
-                    child: content,
+                    child: scrollChild,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  child: _CompactDialogActions(actions: actions),
-                ),
+                if (actions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    child: _CompactDialogActions(actions: actions),
+                  ),
               ],
             ),
           ),
@@ -227,8 +248,28 @@ Future<T?> showGlassCompactDialog<T>({
   required BuildContext context,
   required Widget content,
   required List<GlassCompactDialogAction> actions,
-  bool barrierDismissible = true,
+  String? title,
+  bool barrierDismissible = false,
   double maxWidth = kGlassCompactDialogMaxWidth,
+}) {
+  return showGlassCompactDialogFrame<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (dialogContext) => GlassCompactDialogFrame(
+      title: title,
+      maxWidth: maxWidth,
+      actions: actions,
+      content: content,
+    ),
+  );
+}
+
+/// Varian builder untuk dialog yang stateful (validasi/loading) namun tetap
+/// memakai frame, transisi, barrier, dan keyboard handling yang sama.
+Future<T?> showGlassCompactDialogFrame<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = false,
 }) {
   final barrierLabel =
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
@@ -250,13 +291,7 @@ Future<T?> showGlassCompactDialog<T>({
           removeRight: true,
           removeBottom: true,
           child: SafeArea(
-            child: Center(
-              child: GlassCompactDialogFrame(
-                maxWidth: maxWidth,
-                actions: actions,
-                content: content,
-              ),
-            ),
+            child: Center(child: builder(dialogContext)),
           ),
         ),
       );

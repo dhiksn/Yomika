@@ -7,6 +7,7 @@ import '../../shared/models/manga_item.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
@@ -548,18 +549,23 @@ class HistoryScreenState extends State<HistoryScreen> {
     final isSyncActive = LocalStorage.isSyncLoggedIn() && LocalStorage.isSyncEnabled();
     bool deleteFromServer = isSyncActive;
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Hapus Riwayat'),
+      barrierDismissible: true,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => GlassCompactDialogFrame(
+          title: 'Hapus Riwayat',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(count == 1
                   ? 'Hapus 1 manga dari riwayat membaca?'
-                  : 'Hapus $count manga dari riwayat membaca?'),
+                  : 'Hapus $count manga dari riwayat membaca?',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(ctx).colorScheme.onSurface,
+                  )),
               if (isSyncActive) ...[
                 const SizedBox(height: 12),
                 CheckboxListTile(
@@ -578,11 +584,13 @@ class HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
           actions: [
-            TextButton(
+            GlassCompactDialogAction(
+              label: 'Batal',
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
             ),
-            FilledButton(
+            GlassCompactDialogAction(
+              label: 'Hapus',
+              isDestructive: true,
               onPressed: () async {
                 Navigator.pop(ctx);
                 final toDelete = Set<String>.from(_selectedSlugs);
@@ -607,7 +615,6 @@ class HistoryScreenState extends State<HistoryScreen> {
                   await SyncService.syncNow(modeId: currentModeId);
                 }
               },
-              child: const Text('Hapus'),
             ),
           ],
         ),
@@ -618,16 +625,21 @@ class HistoryScreenState extends State<HistoryScreen> {
   void _confirmClearHistory(BuildContext context) {
     final isSyncActive = LocalStorage.isSyncLoggedIn() && LocalStorage.isSyncEnabled();
     bool deleteFromServer = isSyncActive;
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Hapus Riwayat'),
+      barrierDismissible: true,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => GlassCompactDialogFrame(
+          title: 'Hapus Riwayat',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Hapus semua riwayat membaca?'),
+              Text('Hapus semua riwayat membaca?',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(ctx).colorScheme.onSurface,
+                  )),
               if (isSyncActive) ...[
                 const SizedBox(height: 12),
                 CheckboxListTile(
@@ -646,11 +658,13 @@ class HistoryScreenState extends State<HistoryScreen> {
             ],
           ),
           actions: [
-            TextButton(
+            GlassCompactDialogAction(
+              label: 'Batal',
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
             ),
-            FilledButton(
+            GlassCompactDialogAction(
+              label: 'Hapus',
+              isDestructive: true,
               onPressed: () async {
                 Navigator.pop(ctx);
                 final currentModeId = LocalStorage.getActiveContentModeId();
@@ -660,7 +674,6 @@ class HistoryScreenState extends State<HistoryScreen> {
                   await LocalStorage.clearHistory(modeId: currentModeId);
                 }
               },
-              child: const Text('Hapus'),
             ),
           ],
         ),
@@ -686,35 +699,32 @@ class HistoryScreenState extends State<HistoryScreen> {
 
   Future<String?> _promptNewCategory(BuildContext context) async {
     final controller = TextEditingController();
-    return showDialog<String>(
+    return showGlassCompactDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Kategori Baru',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+      barrierDismissible: true,
+      title: 'Kategori Baru',
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Nama Kategori',
+          hintText: 'Misal: Manhwa, Favorit...',
         ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nama Kategori',
-            hintText: 'Misal: Manhwa, Favorit...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              Navigator.pop(ctx, text.isNotEmpty ? text : null);
-            },
-            child: const Text('Buat'),
-          ),
-        ],
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Buat',
+          isPrimary: true,
+          onPressed: () {
+            final text = controller.text.trim();
+            Navigator.of(context).pop(text.isNotEmpty ? text : null);
+          },
+        ),
+      ],
     );
   }
 
@@ -724,26 +734,17 @@ class HistoryScreenState extends State<HistoryScreen> {
     final categories = LocalStorage.getFavoriteCategories();
     String selectedCategory = categories.isNotEmpty ? categories.first : '';
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) {
+      barrierDismissible: true,
+      builder: (dialogContext) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final allCats = LocalStorage.getFavoriteCategories();
 
-            return AlertDialog(
-              title: Text(
-                'Tambahkan ke Kategori',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: Column(
+            return GlassCompactDialogFrame(
+              title: 'Tambahkan ke Kategori',
+              content: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -860,14 +861,15 @@ class HistoryScreenState extends State<HistoryScreen> {
                       },
                     ),
                   ],
-                ),
               ),
               actions: [
-                TextButton(
+                GlassCompactDialogAction(
+                  label: 'Batal',
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Batal'),
                 ),
-                FilledButton(
+                GlassCompactDialogAction(
+                  label: 'Tambahkan',
+                  isPrimary: true,
                   onPressed: (selectedCategory.isEmpty ||
                           !allCats.contains(selectedCategory))
                       ? null
@@ -955,7 +957,6 @@ class HistoryScreenState extends State<HistoryScreen> {
                             );
                           }
                         },
-                  child: const Text('Tambahkan'),
                 ),
               ],
             );

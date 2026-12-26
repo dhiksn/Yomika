@@ -7,6 +7,7 @@ import '../../shared/widgets/cached_cover.dart';
 import '../details/manga_details_screen.dart';
 import '../settings/settings_screen.dart';
 import 'feed_provider.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../content_mode/content_mode_dialog.dart';
@@ -755,37 +756,40 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   void _showClearFeedDialog() {
     final currentMode = LocalStorage.getActiveContentMode();
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Bersihkan Umpan (${currentMode.name})'),
-        content: Text('Bersihkan semua riwayat pembaruan mode "${currentMode.name}" secara permanen?'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await LocalStorage.clearFeed(modeId: currentMode.id);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Umpan mode ${currentMode.name} telah dibersihkan'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            child: const Text('Bersihkan'),
-          ),
-        ],
+      barrierDismissible: true,
+      title: 'Bersihkan Umpan (${currentMode.name})',
+      content: Text(
+        'Bersihkan semua riwayat pembaruan mode "${currentMode.name}" secara permanen?',
+        style: TextStyle(
+          fontSize: 13,
+          height: 1.35,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Bersihkan',
+          isDestructive: true,
+          onPressed: () async {
+            Navigator.of(context).pop();
+            await LocalStorage.clearFeed(modeId: currentMode.id);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Umpan mode ${currentMode.name} telah dibersihkan'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 

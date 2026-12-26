@@ -1,11 +1,10 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage/local_storage.dart';
 import '../../core/providers/app_providers.dart';
 import '../../shared/models/content_mode.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import 'manage_content_modes_screen.dart';
 
 /// Menampilkan panel kaca floating di tengah untuk pemilihan Mode Konten.
@@ -13,21 +12,13 @@ Future<void> showContentModeDialog(
   BuildContext context, [
   WidgetRef? ref,
 ]) async {
-  final scheme = Theme.of(context).colorScheme;
-  await GlassDialog.show<void>(
+  await showGlassCompactDialog<void>(
     context: context,
     barrierDismissible: true,
-    settings: glassOverlaySettings(context),
-    barrierColor: glassOverlayBarrierColor(context),
-    maxWidth: 360,
-    content: Material(
-      type: MaterialType.transparency,
-      child: _ContentModeBottomSheet(parentRef: ref),
-    ),
+    content: _ContentModeBottomSheet(parentRef: ref),
     actions: [
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Tutup',
-        foregroundColor: scheme.primary,
         onPressed: () => Navigator.of(context).pop(),
       ),
     ],
@@ -227,11 +218,15 @@ class _ContentModeBottomSheetState
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    mode.name,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
+                                  Flexible(
+                                    child: Text(
+                                      mode.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
                                     ),
                                   ),
                                   if (mode.isDefault) ...[

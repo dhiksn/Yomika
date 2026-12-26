@@ -7,6 +7,7 @@ import '../../core/services/sync_service.dart';
 import '../feed/feed_provider.dart';
 import '../../shared/models/manga_item.dart';
 import '../../shared/widgets/cached_cover.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../details/manga_details_screen.dart';
@@ -381,35 +382,32 @@ class FavoritesScreenState extends State<FavoritesScreen>
 
   Future<String?> _promptNewCategory(BuildContext context) async {
     final controller = TextEditingController();
-    return showDialog<String>(
+    return showGlassCompactDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Kategori Baru',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      barrierDismissible: true,
+      title: 'Kategori Baru',
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Nama Kategori',
+          hintText: 'Misal: Manhwa, Favorit...',
         ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nama Kategori',
-            hintText: 'Misal: Manhwa, Favorit...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              Navigator.pop(ctx, text.isNotEmpty ? text : null);
-            },
-            child: const Text('Buat'),
-          ),
-        ],
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Buat',
+          isPrimary: true,
+          onPressed: () {
+            final text = controller.text.trim();
+            Navigator.of(context).pop(text.isNotEmpty ? text : null);
+          },
+        ),
+      ],
     );
   }
 
@@ -436,26 +434,17 @@ class FavoritesScreenState extends State<FavoritesScreen>
         ? activeTab
         : (categories.isNotEmpty ? categories.first : '');
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) {
+      barrierDismissible: true,
+      builder: (dialogContext) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final allCats = LocalStorage.getFavoriteCategories();
 
-            return AlertDialog(
-              title: Text(
-                'Pindahkan ke Kategori',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: Column(
+            return GlassCompactDialogFrame(
+              title: 'Pindahkan ke Kategori',
+              content: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -573,14 +562,15 @@ class FavoritesScreenState extends State<FavoritesScreen>
                       },
                     ),
                   ],
-                ),
               ),
               actions: [
-                TextButton(
+                GlassCompactDialogAction(
+                  label: 'Batal',
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Batal'),
                 ),
-                FilledButton(
+                GlassCompactDialogAction(
+                  label: 'Pindahkan',
+                  isPrimary: true,
                   onPressed:
                       (selectedCategory.isEmpty ||
                           !allCats.contains(selectedCategory))
@@ -626,7 +616,6 @@ class FavoritesScreenState extends State<FavoritesScreen>
                             );
                           }
                         },
-                  child: const Text('Pindahkan'),
                 ),
               ],
             );
@@ -643,11 +632,12 @@ class FavoritesScreenState extends State<FavoritesScreen>
         LocalStorage.isSyncLoggedIn() && LocalStorage.isSyncEnabled();
     bool deleteFromServer = isSyncActive;
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Hapus dari Favorit'),
+      barrierDismissible: true,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => GlassCompactDialogFrame(
+          title: 'Hapus dari Favorit',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -656,6 +646,10 @@ class FavoritesScreenState extends State<FavoritesScreen>
                 count == 1
                     ? 'Hapus 1 manga dari daftar kesukaan?'
                     : 'Hapus $count manga dari daftar kesukaan?',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(ctx).colorScheme.onSurface,
+                ),
               ),
               if (isSyncActive) ...[
                 const SizedBox(height: 12),
@@ -675,15 +669,14 @@ class FavoritesScreenState extends State<FavoritesScreen>
             ],
           ),
           actions: [
-            TextButton(
+            GlassCompactDialogAction(
+              label: 'Batal',
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
             ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
+            GlassCompactDialogAction(
+              label: 'Hapus',
+              tintColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
               onPressed: () async {
                 Navigator.pop(ctx);
                 final toDelete = Set<String>.from(_selectedSlugs);
@@ -758,7 +751,6 @@ class FavoritesScreenState extends State<FavoritesScreen>
                   );
                 }
               },
-              child: const Text('Hapus'),
             ),
           ],
         ),
@@ -1343,21 +1335,14 @@ class FavoritesScreenState extends State<FavoritesScreen>
   }
 
   void _showListModeSheet() {
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
           child: Material(
-            color: theme.colorScheme.surfaceContainerLow,
+            color: theme.colorScheme.surfaceContainerHigh,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             clipBehavior: Clip.antiAlias,
             child: StatefulBuilder(

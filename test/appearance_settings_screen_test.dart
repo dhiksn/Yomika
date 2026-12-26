@@ -9,6 +9,7 @@ import 'package:manga_app/core/storage/glass_effects_preferences.dart';
 import 'package:manga_app/core/storage/local_storage.dart';
 import 'package:manga_app/core/theme/glass_theme_bridge.dart';
 import 'package:manga_app/features/settings/appearance_settings_screen.dart';
+import 'package:manga_app/shared/widgets/glass_modal_style.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,10 +79,10 @@ void main() {
 
     await tester.tap(find.text('Tema Gelap / Terang'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsOneWidget);
+    expect(find.byType(GlassCompactDialogFrame), findsOneWidget);
 
     await _tapAndFlush(tester, find.text('Mode Gelap (Dark)'));
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.getThemeMode(), 'dark');
     expect(find.text('Mode Gelap'), findsOneWidget);
 
@@ -89,7 +90,7 @@ void main() {
     await _pumpFrames(tester);
     await tester.tap(find.text('Tutup'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.getThemeMode(), 'dark');
   });
 
@@ -99,16 +100,16 @@ void main() {
     await tester.tap(find.text('Format Tanggal Bab'));
     await _pumpFrames(tester);
     await _tapAndFlush(tester, find.text('Selalu Tanggal Kalender (Absolut)'));
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.getChapterDateFormat(), 'absolute');
     expect(find.text('Selalu Tanggal Kalender'), findsOneWidget);
 
     await tester.tap(find.text('Format Tanggal Bab'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsOneWidget);
+    expect(find.byType(GlassCompactDialogFrame), findsOneWidget);
     await tester.tapAt(const Offset(2, 2));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.getChapterDateFormat(), 'absolute');
   });
 
@@ -118,7 +119,7 @@ void main() {
     await tester.tap(find.text('Urutan Bab Default'));
     await _pumpFrames(tester);
     await _tapAndFlush(tester, find.text('Terlama ke Terbaru (Menaik)'));
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.getChapterSortAscending(), isTrue);
     expect(find.text('Terlama ke Terbaru (Menaik)'), findsOneWidget);
 
@@ -126,7 +127,7 @@ void main() {
     await _pumpFrames(tester);
     await tester.tap(find.text('Tutup'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.getChapterSortAscending(), isTrue);
   });
 
@@ -141,26 +142,26 @@ void main() {
 
     await tester.tap(find.text('Kunci Aplikasi (PIN Lock)'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsOneWidget);
+    expect(find.byType(GlassCompactDialogFrame), findsOneWidget);
     await tester.tap(find.text('Batal'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.isAppLockEnabled(), isFalse);
 
     await tester.tap(find.text('Kunci Aplikasi (PIN Lock)'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsOneWidget);
+    expect(find.byType(GlassCompactDialogFrame), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '12');
     await tester.tap(find.text('Simpan'));
     await _pumpFrames(tester);
-    expect(find.byType(GlassDialog), findsOneWidget);
+    expect(find.byType(GlassCompactDialogFrame), findsOneWidget);
     expect(find.text('PIN harus 4 digit angka'), findsOneWidget);
     expect(LocalStorage.isAppLockEnabled(), isFalse);
 
     await tester.enterText(find.byType(TextField), '1234');
     await _tapAndFlush(tester, find.text('Simpan'));
-    expect(find.byType(GlassDialog), findsNothing);
+    expect(find.byType(GlassCompactDialogFrame), findsNothing);
     expect(LocalStorage.isAppLockEnabled(), isTrue);
     expect(LocalStorage.getAppLockPin(), '1234');
   });

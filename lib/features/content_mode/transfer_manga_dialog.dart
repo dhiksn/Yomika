@@ -1,23 +1,11 @@
 ﻿// ignore_for_file: deprecated_member_use
 
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 
-Widget _glassDialogContent(BuildContext context, Widget child) {
-  final theme = Theme.of(context);
-  return Material(
-    type: MaterialType.transparency,
-    child: DefaultTextStyle(
-      style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-        color: theme.colorScheme.onSurface,
-      ),
-      child: child,
-    ),
-  );
-}
+Widget _glassDialogContent(BuildContext context, Widget child) => child;
 
 /// Helper dialog untuk membuat kategori baru di mode tujuan saat transfer komik
 Future<String?> _showCreateCategoryDialog(
@@ -46,12 +34,9 @@ Future<String?> _showCreateCategoryDialog(
     if (ctx != null && ctx.mounted) Navigator.pop(ctx, val);
   }
 
-  return GlassDialog.show<String>(
+  return showGlassCompactDialog<String>(
     context: context,
     barrierDismissible: true,
-    settings: glassOverlaySettings(context),
-    barrierColor: glassOverlayBarrierColor(context),
-    maxWidth: 340,
     content: Builder(
       builder: (dialogCtx) {
         dialogContext = dialogCtx;
@@ -127,7 +112,7 @@ Future<String?> _showCreateCategoryDialog(
       },
     ),
     actions: [
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Batal',
         foregroundColor: scheme.primary,
         onPressed: () {
@@ -135,7 +120,7 @@ Future<String?> _showCreateCategoryDialog(
           if (ctx != null && ctx.mounted) Navigator.pop(ctx, null);
         },
       ),
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Simpan',
         tintColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
@@ -151,12 +136,9 @@ Future<String?> _showNoCategoryPrompt(
   required String targetModeName,
 }) async {
   final scheme = Theme.of(context).colorScheme;
-  return GlassDialog.show<String>(
+  return showGlassCompactDialog<String>(
     context: context,
     barrierDismissible: true,
-    settings: glassOverlaySettings(context),
-    barrierColor: glassOverlayBarrierColor(context),
-    maxWidth: 340,
     content: Builder(
       builder: (dialogCtx) {
         final theme = Theme.of(dialogCtx);
@@ -201,17 +183,17 @@ Future<String?> _showNoCategoryPrompt(
       },
     ),
     actions: [
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Batal',
         foregroundColor: scheme.primary,
         onPressed: () => Navigator.of(context).pop('cancel'),
       ),
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Tanpa Kategori',
         foregroundColor: scheme.primary,
         onPressed: () => Navigator.of(context).pop('skip'),
       ),
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Buat Kategori',
         tintColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
@@ -250,12 +232,9 @@ Future<bool?> showTransferMangaDialog(
   List<String> targetCategoriesState = const [];
   final scheme = Theme.of(context).colorScheme;
 
-  return GlassDialog.show<bool>(
+  return showGlassCompactDialog<bool>(
     context: context,
     barrierDismissible: true,
-    settings: glassOverlaySettings(context),
-    barrierColor: glassOverlayBarrierColor(context),
-    maxWidth: 360,
     content: Builder(
       builder: (ctx) {
         dialogContext = ctx;
@@ -540,7 +519,7 @@ Future<bool?> showTransferMangaDialog(
       },
     ),
     actions: [
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Batal',
         foregroundColor: scheme.primary,
         onPressed: () {
@@ -548,7 +527,7 @@ Future<bool?> showTransferMangaDialog(
           if (ctx != null && ctx.mounted) Navigator.pop(ctx, false);
         },
       ),
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Pindahkan',
         tintColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
@@ -647,12 +626,9 @@ Future<bool?> showTransferMultipleMangaDialog(
   List<String> targetCategoriesState = const [];
   final scheme = Theme.of(context).colorScheme;
 
-  return GlassDialog.show<bool>(
+  return showGlassCompactDialog<bool>(
     context: context,
     barrierDismissible: true,
-    settings: glassOverlaySettings(context),
-    barrierColor: glassOverlayBarrierColor(context),
-    maxWidth: 360,
     content: Builder(
       builder: (ctx) {
         dialogContext = ctx;
@@ -935,7 +911,7 @@ Future<bool?> showTransferMultipleMangaDialog(
       },
     ),
     actions: [
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Batal',
         foregroundColor: scheme.primary,
         onPressed: () {
@@ -943,7 +919,7 @@ Future<bool?> showTransferMultipleMangaDialog(
           if (ctx != null && ctx.mounted) Navigator.pop(ctx, false);
         },
       ),
-      GlassDialogAction(
+      GlassCompactDialogAction(
         label: 'Pindahkan',
         tintColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
