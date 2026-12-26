@@ -1,8 +1,10 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import 'sync_auth_screen.dart';
 
 class SyncSettingsScreen extends StatefulWidget {
@@ -410,9 +412,27 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
     final isSyncHist = LocalStorage.isSyncHistoryEnabled(modeId: _currentModeId);
     final periodHours = LocalStorage.getSyncPeriodHours(modeId: _currentModeId);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Sinkronisasi (${_currentMode.name})'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Sinkronisasi (${_currentMode.name})',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         children: [
