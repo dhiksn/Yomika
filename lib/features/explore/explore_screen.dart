@@ -6,6 +6,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import 'source_view_screen.dart';
 import 'favorites_by_source_screen.dart';
 import '../settings/settings_screen.dart';
@@ -395,10 +396,31 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
           children: [
             // Top Search Bar matching Kotatsu fragment_explore / actionbar
             KotatsuSearchBar(
-              trailingMenu: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, size: 20),
-                offset: const Offset(0, 40),
-                constraints: const BoxConstraints(minWidth: 160, maxWidth: 200),
+              trailingMenu: GlassMoreMenu<String>(
+                iconSize: 20,
+                menuWidth: 220,
+                items: const [
+                  GlassMoreMenuItem(
+                    value: 'favorites_by_source',
+                    label: 'Favorit per Sumber',
+                    icon: Icons.collections_bookmark_outlined,
+                  ),
+                  GlassMoreMenuItem(
+                    value: 'content_mode',
+                    label: 'Mode Konten',
+                    icon: Icons.dashboard_customize_outlined,
+                  ),
+                  GlassMoreMenuItem(
+                    value: 'refresh',
+                    label: 'Segarkan',
+                    icon: Icons.refresh_rounded,
+                  ),
+                  GlassMoreMenuItem(
+                    value: 'settings',
+                    label: 'Pengaturan',
+                    icon: Icons.settings_outlined,
+                  ),
+                ],
                 onSelected: (val) {
                   if (val == 'favorites_by_source') {
                     Navigator.push(
@@ -424,52 +446,6 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     });
                   }
                 },
-                itemBuilder: (ctx) => [
-                  const PopupMenuItem(
-                    value: 'favorites_by_source',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.collections_bookmark_outlined, size: 18),
-                        SizedBox(width: 10),
-                        Text('Favorit per Sumber', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'content_mode',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.dashboard_customize_outlined, size: 18),
-                        SizedBox(width: 10),
-                        Text('Mode Konten', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'refresh',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.refresh_rounded, size: 18),
-                        SizedBox(width: 10),
-                        Text('Segarkan', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'settings',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.settings_outlined, size: 18),
-                        SizedBox(width: 10),
-                        Text('Pengaturan', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                ],
               ),
             ),
 

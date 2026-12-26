@@ -5,6 +5,7 @@ import '../../core/storage/local_storage.dart';
 import '../../core/providers/app_providers.dart';
 import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 import 'content_mode_edit_screen.dart';
 
@@ -472,9 +473,42 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
                             ],
                           ),
                         ),
-                        PopupMenuButton<String>(
-                          icon: const Icon(Icons.more_vert_rounded, size: 20),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        GlassMoreMenu<String>(
+                          iconSize: 20,
+                          menuWidth: 240,
+                          items: [
+                            if (!isActive)
+                              const GlassMoreMenuItem(
+                                value: 'switch',
+                                label: 'Gunakan Mode Ini',
+                                icon: Icons.swap_horiz_rounded,
+                              ),
+                            if (!mode.isDefault)
+                              const GlassMoreMenuItem(
+                                value: 'default',
+                                label: 'Jadikan Mode Default',
+                                icon: Icons.star_outline_rounded,
+                              ),
+                            const GlassMoreMenuItem(
+                              value: 'edit',
+                              label: 'Edit Mode',
+                              icon: Icons.edit_outlined,
+                            ),
+                            if (!isNormal) ...[
+                              const GlassMoreMenuItem(
+                                value: 'clear',
+                                label: 'Bersihkan Data Mode',
+                                icon: Icons.cleaning_services_outlined,
+                                isDestructive: true,
+                              ),
+                              const GlassMoreMenuItem(
+                                value: 'delete',
+                                label: 'Hapus Mode',
+                                icon: Icons.delete_outline_rounded,
+                                isDestructive: true,
+                              ),
+                            ],
+                          ],
                           onSelected: (val) {
                             switch (val) {
                               case 'switch':
@@ -494,81 +528,6 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
                                 break;
                             }
                           },
-                          itemBuilder: (ctx) => [
-                            if (!isActive)
-                              const PopupMenuItem(
-                                value: 'switch',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.swap_horiz_rounded, size: 18),
-                                    SizedBox(width: 10),
-                                    Text('Gunakan Mode Ini', style: TextStyle(fontSize: 13)),
-                                  ],
-                                ),
-                              ),
-                            if (!mode.isDefault)
-                              const PopupMenuItem(
-                                value: 'default',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.star_outline_rounded, size: 18),
-                                    SizedBox(width: 10),
-                                    Text('Jadikan Mode Default', style: TextStyle(fontSize: 13)),
-                                  ],
-                                ),
-                              ),
-                            const PopupMenuItem(
-                              value: 'edit',
-                              height: 40,
-                              child: Row(
-                                children: [
-                                  Icon(Icons.edit_outlined, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Edit Mode', style: TextStyle(fontSize: 13)),
-                                ],
-                              ),
-                            ),
-                            if (!isNormal) ...[
-                              PopupMenuItem(
-                                value: 'clear',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.cleaning_services_outlined,
-                                        size: 18, color: theme.colorScheme.error),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      'Bersihkan Data Mode',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: theme.colorScheme.error,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.delete_outline_rounded,
-                                        size: 18, color: theme.colorScheme.error),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      'Hapus Mode',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: theme.colorScheme.error,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
                         ),
                       ],
                     ),

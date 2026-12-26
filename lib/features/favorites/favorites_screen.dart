@@ -9,6 +9,7 @@ import '../feed/feed_provider.dart';
 import '../../shared/models/manga_item.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../details/manga_details_screen.dart';
@@ -1575,13 +1576,36 @@ class FavoritesScreenState extends State<FavoritesScreen>
                 )
               else ...[
                 KotatsuSearchBar(
-                  trailingMenu: PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert, size: 20),
-                    offset: const Offset(0, 40),
-                    constraints: const BoxConstraints(
-                      minWidth: 160,
-                      maxWidth: 200,
-                    ),
+                  trailingMenu: GlassMoreMenu<String>(
+                    iconSize: 20,
+                    menuWidth: 220,
+                    items: const [
+                      GlassMoreMenuItem(
+                        value: 'list_mode',
+                        label: 'Opsi daftar',
+                        icon: Icons.view_agenda_outlined,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'content_mode',
+                        label: 'Mode Konten',
+                        icon: Icons.dashboard_customize_outlined,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'select',
+                        label: 'Pilih komik',
+                        icon: Icons.checklist_rounded,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'categories',
+                        label: 'Kategori disukai',
+                        icon: Icons.category_outlined,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'settings',
+                        label: 'Pengaturan',
+                        icon: Icons.settings_outlined,
+                      ),
+                    ],
                     onSelected: (val) async {
                       if (val == 'select') {
                         final currentTab = allCategoryTabs.isNotEmpty
@@ -1616,66 +1640,6 @@ class FavoritesScreenState extends State<FavoritesScreen>
                         );
                       }
                     },
-                    itemBuilder: (ctx) => [
-                      const PopupMenuItem(
-                        value: 'list_mode',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.view_agenda_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text('Opsi daftar', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'content_mode',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.dashboard_customize_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text('Mode Konten', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'select',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.checklist_rounded, size: 18),
-                            SizedBox(width: 10),
-                            Text('Pilih komik', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'categories',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.category_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text(
-                              'Kategori disukai',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'settings',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.settings_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text('Pengaturan', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                    ],
                   ),
                 ),
               ],

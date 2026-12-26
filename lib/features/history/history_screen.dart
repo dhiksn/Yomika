@@ -8,6 +8,7 @@ import '../../core/storage/local_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
@@ -1096,10 +1097,31 @@ class HistoryScreenState extends State<HistoryScreen> {
                     _buildSelectionHeader(context, filtered, theme)
                   else ...[
                     KotatsuSearchBar(
-                      trailingMenu: PopupMenuButton<String>(
-                        icon: const Icon(Icons.more_vert, size: 20),
-                        offset: const Offset(0, 40),
-                        constraints: const BoxConstraints(minWidth: 160, maxWidth: 200),
+                      trailingMenu: GlassMoreMenu<String>(
+                        iconSize: 20,
+                        menuWidth: 220,
+                        items: const [
+                          GlassMoreMenuItem(
+                            value: 'refresh',
+                            label: 'Refresh bab baru',
+                            icon: Icons.refresh_rounded,
+                          ),
+                          GlassMoreMenuItem(
+                            value: 'content_mode',
+                            label: 'Mode Konten',
+                            icon: Icons.dashboard_customize_outlined,
+                          ),
+                          GlassMoreMenuItem(
+                            value: 'clear',
+                            label: 'Hapus riwayat',
+                            icon: Icons.delete_outline_rounded,
+                          ),
+                          GlassMoreMenuItem(
+                            value: 'settings',
+                            label: 'Pengaturan',
+                            icon: Icons.settings_outlined,
+                          ),
+                        ],
                         onSelected: (val) {
                           if (val == 'refresh') {
                             _refreshHistoryFavorites(context);
@@ -1114,52 +1136,6 @@ class HistoryScreenState extends State<HistoryScreen> {
                             _confirmClearHistory(context);
                           }
                         },
-                        itemBuilder: (ctx) => [
-                          const PopupMenuItem(
-                            value: 'refresh',
-                            height: 40,
-                            child: Row(
-                              children: [
-                                Icon(Icons.refresh_rounded, size: 18),
-                                SizedBox(width: 10),
-                                Text('Refresh bab baru', style: TextStyle(fontSize: 13)),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'content_mode',
-                            height: 40,
-                            child: Row(
-                              children: [
-                                Icon(Icons.dashboard_customize_outlined, size: 18),
-                                SizedBox(width: 10),
-                                Text('Mode Konten', style: TextStyle(fontSize: 13)),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'clear',
-                            height: 40,
-                            child: Row(
-                              children: [
-                                Icon(Icons.delete_outline_rounded, size: 18),
-                                SizedBox(width: 10),
-                                Text('Hapus riwayat', style: TextStyle(fontSize: 13)),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'settings',
-                            height: 40,
-                            child: Row(
-                              children: [
-                                Icon(Icons.settings_outlined, size: 18),
-                                SizedBox(width: 10),
-                                Text('Pengaturan', style: TextStyle(fontSize: 13)),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                     if (all.isNotEmpty)

@@ -19,6 +19,7 @@ import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../reader/manga_reader_screen.dart';
 import '../explore/source_view_screen.dart';
 import '../explore/search_screen.dart';
@@ -2048,8 +2049,20 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                   tooltip: 'Cari Alternatif di Sumber Lain',
                   onPressed: _openAlternatives,
                 ),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert_rounded),
+                GlassMoreMenu<String>(
+                  menuWidth: 240,
+                  items: const [
+                    GlassMoreMenuItem(
+                      value: 'alternatives',
+                      label: 'Cari Alternatif Sumber',
+                      icon: Icons.swap_horiz_rounded,
+                    ),
+                    GlassMoreMenuItem(
+                      value: 'open_web',
+                      label: 'Buka di Web',
+                      icon: Icons.open_in_browser_rounded,
+                    ),
+                  ],
                   onSelected: (val) {
                     if (val == 'alternatives') {
                       _openAlternatives();
@@ -2068,28 +2081,6 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                       );
                     }
                   },
-                  itemBuilder: (ctx) => [
-                    const PopupMenuItem(
-                      value: 'alternatives',
-                      child: Row(
-                        children: [
-                          Icon(Icons.swap_horiz_rounded, size: 20),
-                          SizedBox(width: 12),
-                          Text('Cari Alternatif Sumber'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'open_web',
-                      child: Row(
-                        children: [
-                          Icon(Icons.open_in_browser_rounded, size: 20),
-                          SizedBox(width: 12),
-                          Text('Buka di Web'),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
@@ -2428,14 +2419,52 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                         );
                       },
                     ),
-                    PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_vert, color: Colors.white),
+                    GlassMoreMenu<String>(
+                      iconColor: Colors.white,
                       tooltip: 'Lainnya',
-                      offset: const Offset(0, 40),
-                      constraints: const BoxConstraints(
-                        minWidth: 180,
-                        maxWidth: 220,
-                      ),
+                      menuWidth: 230,
+                      items: [
+                        const GlassMoreMenuItem(
+                          value: 'alternatives',
+                          label: 'Alternatif',
+                          icon: Icons.swap_horiz_rounded,
+                        ),
+                        const GlassMoreMenuItem(
+                          value: 'transfer_mode',
+                          label: 'Pindah mode konten',
+                          icon: Icons.drive_file_move_outlined,
+                        ),
+                        const GlassMoreMenuItem(
+                          value: 'open_web',
+                          label: 'Buka di peramban web',
+                          icon: Icons.public_rounded,
+                        ),
+                        const GlassMoreMenuItem(
+                          value: 'search',
+                          label: 'Cari Judul Serupa',
+                          icon: Icons.search,
+                        ),
+                        const GlassMoreMenuItem(
+                          value: 'copy',
+                          label: 'Salin Judul',
+                          icon: Icons.copy,
+                        ),
+                        const GlassMoreMenuItem(
+                          value: 'change_cover',
+                          label: 'Ganti Sampul Komik',
+                          icon: Icons.photo_library_outlined,
+                        ),
+                        if (LocalStorage.hasCustomCover(
+                          widget.slug,
+                          source: widget.source,
+                        ))
+                          const GlassMoreMenuItem(
+                            value: 'reset_cover',
+                            label: 'Reset ke Sampul Asli',
+                            icon: Icons.restore_rounded,
+                            isDestructive: true,
+                          ),
+                      ],
                       onSelected: (val) {
                         if (val == 'alternatives') {
                           _openAlternatives();
@@ -2492,117 +2521,6 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                           );
                         }
                       },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: 'alternatives',
-                          height: 40,
-                          child: Row(
-                            children: [
-                              Icon(Icons.swap_horiz_rounded, size: 18),
-                              SizedBox(width: 10),
-                              Text(
-                                'Alternatif',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'transfer_mode',
-                          height: 40,
-                          child: Row(
-                            children: [
-                              Icon(Icons.drive_file_move_outlined, size: 18),
-                              SizedBox(width: 10),
-                              Text(
-                                'Pindah mode konten',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'open_web',
-                          height: 40,
-                          child: Row(
-                            children: [
-                              Icon(Icons.public_rounded, size: 18),
-                              SizedBox(width: 10),
-                              Text(
-                                'Buka di peramban web',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'search',
-                          height: 40,
-                          child: Row(
-                            children: [
-                              Icon(Icons.search, size: 18),
-                              SizedBox(width: 10),
-                              Text(
-                                'Cari Judul Serupa',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'copy',
-                          height: 40,
-                          child: Row(
-                            children: [
-                              Icon(Icons.copy, size: 18),
-                              SizedBox(width: 10),
-                              Text(
-                                'Salin Judul',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: 'change_cover',
-                          height: 40,
-                          child: Row(
-                            children: [
-                              Icon(Icons.photo_library_outlined, size: 18),
-                              SizedBox(width: 10),
-                              Text(
-                                'Ganti Sampul Komik',
-                                style: TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (LocalStorage.hasCustomCover(
-                          widget.slug,
-                          source: widget.source,
-                        ))
-                          const PopupMenuItem(
-                            value: 'reset_cover',
-                            height: 40,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.restore_rounded,
-                                  size: 18,
-                                  color: Colors.orange,
-                                ),
-                                SizedBox(width: 10),
-                                Text(
-                                  'Reset ke Sampul Asli',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.orange,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
                     ),
                   ],
                 ), // Scrollable content strictly clipped below the TopAppBar!

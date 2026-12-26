@@ -13,6 +13,7 @@ import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../details/manga_details_screen.dart';
@@ -2066,10 +2067,26 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                     onPressed: _openRandomManga,
                   ),
                 ],
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert),
-                  position: PopupMenuPosition.under,
-                  constraints: const BoxConstraints(minWidth: 200, maxWidth: 260),
+                GlassMoreMenu<String>(
+                  menuWidth: 250,
+                  items: [
+                    const GlassMoreMenuItem(
+                      value: 'open_web',
+                      label: 'Buka di peramban web',
+                      icon: Icons.public_rounded,
+                    ),
+                    if (!_isSearchVisible)
+                      const GlassMoreMenuItem(
+                        value: 'filter',
+                        label: 'Saring',
+                        icon: Icons.filter_list_rounded,
+                      ),
+                    const GlassMoreMenuItem(
+                      value: 'list_mode',
+                      label: 'Opsi daftar',
+                      icon: Icons.view_agenda_outlined,
+                    ),
+                  ],
                   onSelected: (val) {
                     if (val == 'list_mode') {
                       _showListModeSheet();
@@ -2088,63 +2105,6 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                       );
                     }
                   },
-                  itemBuilder: (ctx) => [
-                    const PopupMenuItem(
-                      value: 'open_web',
-                      height: 40,
-                      child: Row(
-                        children: [
-                          Icon(Icons.public_rounded, size: 18),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Buka di peramban web',
-                              style: TextStyle(fontSize: 13),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!_isSearchVisible)
-                      const PopupMenuItem(
-                        value: 'filter',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.filter_list_rounded, size: 18),
-                            SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Saring',
-                                style: TextStyle(fontSize: 13),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    const PopupMenuItem(
-                      value: 'list_mode',
-                      height: 40,
-                      child: Row(
-                        children: [
-                          Icon(Icons.view_agenda_outlined, size: 18),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Opsi daftar',
-                              style: TextStyle(fontSize: 13),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ],
               flexibleSpace: _isSearchVisible
