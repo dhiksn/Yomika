@@ -48,5 +48,39 @@ void main() {
       expect(details.chapters.length, equals(1));
       expect(details.chapters.first.title, equals('Chapter 1 - Full'));
     });
+
+    test('Hatsu details parse list altTitle and object author', () {
+      final json = {
+        'id': 'first-love-trap',
+        'source': 'hatsu',
+        'title': 'First Love Trap',
+        'altTitle': ['첫사랑 트랩'],
+        'cover': 'https://cdn.hatsu.id/cover.png',
+        'synopsis': 'Sinopsis...',
+        'status': 'ongoing',
+        'type': 'manhwa',
+        'author': [
+          {
+            'id': '01a1a8f0-dfc5-73d6-9a94-c82df2ba8265',
+            'name': '하시',
+            'slug': '하시',
+            'biography': null,
+            'imageUrl': null,
+          },
+        ],
+        'artist': [],
+        'rating': 7.2,
+        'genres': [],
+        'chapters': [],
+        'similar': [],
+      };
+
+      final details = MangaDetails.fromJson(json, defaultSource: 'hatsu');
+
+      expect(details.title, equals('First Love Trap'));
+      expect(details.altTitle, equals('첫사랑 트랩'));
+      expect(details.author, equals('하시'));
+      expect(details.rating, equals(7.2));
+    });
   });
 }

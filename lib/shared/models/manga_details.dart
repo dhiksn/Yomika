@@ -92,7 +92,7 @@ class MangaDetails {
       altTitle: _parseAltTitle(json['altTitle']) ?? _parseAltTitle(json['title_alt']),
       cover: json['cover'] as String?,
       synopsis: json['synopsis'] as String? ?? json['sinopsis'] as String?,
-      author: json['author'] as String?,
+      author: _parseText(json['author']),
       year: json['year']?.toString() ?? json['tahun']?.toString(),
       status: json['status'] as String?,
       type: json['type'] as String?,
@@ -104,6 +104,29 @@ class MangaDetails {
       series: series,
     );
   }
+}
+
+/// Parses a text field that may be a plain [String], a [List] of strings or
+/// objects (e.g. `author` from Hatsu), or a [Map] with a `name` field.
+/// Returns null if the value is null or empty after joining.
+String? _parseText(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is String) return raw.trim().isEmpty ? null : raw.trim();
+  if (raw is List) {
+    final values = <String>[];
+    for (final item in raw) {
+      final value = _parseText(item);
+      if (value != null) values.add(value);
+    }
+    return values.isEmpty ? null : values.join(', ');
+  }
+  if (raw is Map) {
+    final value = raw['name'] ?? raw['title'] ?? raw['label'];
+    if (value == null) return null;
+    return _parseText(value);
+  }
+  final str = raw.toString().trim();
+  return str.isEmpty ? null : str;
 }
 
 /// Parses an alt-title field that may be either a plain [String] or a
