@@ -18,6 +18,17 @@ Future<void> showContentModeDialog(
     content: _ContentModeBottomSheet(parentRef: ref),
     actions: [
       GlassCompactDialogAction(
+        label: 'Kelola',
+        onPressed: () async {
+          Navigator.of(context).pop();
+          await Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => const ManageContentModesScreen(),
+            ),
+          );
+        },
+      ),
+      GlassCompactDialogAction(
         label: 'Tutup',
         onPressed: () => Navigator.of(context).pop(),
       ),
@@ -312,31 +323,6 @@ class _ContentModeBottomSheetState
             },
           ),
 
-          const SizedBox(height: 16),
-
-          // Manage modes button
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              icon: const Icon(Icons.settings_outlined, size: 18),
-              label: const Text('Kelola Mode Konten'),
-              onPressed: () async {
-                Navigator.pop(context);
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ManageContentModesScreen(),
-                  ),
-                );
-              },
-            ),
-          ),
         ],
       ),
     );

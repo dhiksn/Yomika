@@ -25,10 +25,26 @@ Future<T?> showSolidBottomSheet<T>({
   bool isDismissible = true,
   bool enableDrag = true,
   bool showDragHandle = true,
+  bool predictiveBack = false,
   double maxHeightFraction = kSolidSheetMaxHeightFraction,
   double topRadius = 24,
 }) {
   final scheme = Theme.of(context).colorScheme;
+  if (predictiveBack) {
+    // Biarkan builder menggambar surface solid + PredictiveBackBottomSheet
+    // sendiri di atas route transparan agar saat gesture back menyusut,
+    // seluruh panel ikut menyusut dan tidak ada latar solid yang tertinggal
+    // menempel di tepi bawah.
+    return showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: isDismissible,
+      enableDrag: enableDrag,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: builder,
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,

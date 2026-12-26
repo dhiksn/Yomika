@@ -116,6 +116,13 @@ void main() {
     expect(find.text('Pilih library konten komik'), findsOneWidget);
     expect(find.text('Normal'), findsWidgets);
     expect(find.text('Restricted'), findsWidgets);
+    expect(find.text('Kelola'), findsOneWidget);
+    expect(find.text('Tutup'), findsOneWidget);
+    expect(find.text('Kelola Mode Konten'), findsNothing);
+    expect(
+      tester.getCenter(find.text('Kelola')).dx,
+      lessThan(tester.getCenter(find.text('Tutup')).dx),
+    );
 
     await tester.tapAt(const Offset(2, 2));
     await _pumpFrames(tester);

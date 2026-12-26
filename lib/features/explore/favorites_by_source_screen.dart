@@ -338,6 +338,7 @@ class _FavoritesBySourceScreenState
     showSolidBottomSheet<void>(
       context: context,
       showDragHandle: false,
+      predictiveBack: true,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(

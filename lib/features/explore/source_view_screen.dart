@@ -595,6 +595,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     showSolidBottomSheet<void>(
       context: context,
       showDragHandle: false,
+      predictiveBack: true,
       maxHeightFraction: 1.0,
       builder: (ctx) {
         return StatefulBuilder(
@@ -1137,6 +1138,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     final result = await showSolidBottomSheet<Set<String>>(
       context: context,
       showDragHandle: false,
+      predictiveBack: true,
       maxHeightFraction: 1.0,
       builder: (ctx) {
         return StatefulBuilder(
@@ -1331,6 +1333,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     final result = await showSolidBottomSheet<String>(
       context: context,
       showDragHandle: false,
+      predictiveBack: true,
       maxHeightFraction: 1.0,
       builder: (ctx) {
         return StatefulBuilder(
@@ -1525,6 +1528,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
     showSolidBottomSheet<void>(
       context: context,
       showDragHandle: false,
+      predictiveBack: true,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
@@ -2005,24 +2009,39 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                       controller: _searchController,
                       focusNode: _searchFocusNode,
                       textInputAction: TextInputAction.search,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: theme.colorScheme.onSurface,
+                      ),
                       decoration: InputDecoration(
                         hintText: 'Cari di ${widget.sourceName}...',
-                        border: InputBorder.none,
-                        enabledBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            width: 1,
-                          ),
-                        ),
-                        focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            width: 1.5,
-                          ),
-                        ),
                         hintStyle: TextStyle(
-                          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                          fontSize: 18,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 15,
+                        ),
+                        filled: true,
+                        fillColor: theme.colorScheme.surfaceContainerHigh,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          borderSide: BorderSide(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.6,
+                            ),
+                            width: 1.2,
+                          ),
                         ),
                         suffixIcon: _isSearchLoading
                             ? const Padding(
@@ -2036,6 +2055,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                             : (_searchController.text.isNotEmpty
                                 ? IconButton(
                                     icon: const Icon(Icons.clear, size: 20),
+                                    color: theme.colorScheme.onSurfaceVariant,
                                     onPressed: () {
                                       _searchController.clear();
                                       _onSearchChanged('');
@@ -2043,7 +2063,6 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                                   )
                                 : null),
                       ),
-                      style: const TextStyle(fontSize: 18),
                       onChanged: _onSearchChanged,
                       onSubmitted: (text) {
                         final q = text.trim();
@@ -2205,456 +2224,238 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
             // 2. Pinned Horizontal Filter Header (hidden when searching or if source has no genres)
             if (!_isSearchVisible && _hasGenreFilter)
               SliverPersistentHeader(
-              pinned: true,
-              delegate: _SliverGenreHeaderDelegate(
-                signature:
-                    '${_selectedGenres.join(",")}_${displayGenres.length}_${_selectedSort.id}_${_selectedCategory}_${_selectedType ?? ""}_${_selectedStatus ?? ""}_${theme.brightness.name}',
-                child: Container(
-                  height: 46,
-                  color: theme.scaffoldBackgroundColor,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    children: [
-                      // [ ? Genre ] button (always neutral, opens all genres sheet)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-                        child: Material(
-                          color: theme.colorScheme.surfaceContainerHigh,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            side: BorderSide(
-                              color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                              width: 1,
-                            ),
+                pinned: true,
+                delegate: _SliverGenreHeaderDelegate(
+                  signature:
+                      '${_selectedGenres.join(",")}_${displayGenres.length}_${_selectedSort.id}_${_selectedCategory}_${_selectedType ?? ""}_${_selectedStatus ?? ""}_${theme.brightness.name}',
+                  child: ColoredBox(
+                    color: theme.scaffoldBackgroundColor,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      children: [
+                        // [ ☰ Genre ] button (always neutral, opens all genres sheet)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 0,
+                            horizontal: 2,
                           ),
-                          child: InkWell(
+                          child: _SourceFilterChip(
+                            label: _selectedGenres.isNotEmpty
+                                ? 'Genre (${_selectedGenres.length})'
+                                : 'Genre',
+                            leadingIcon: Icons.menu_rounded,
                             onTap: () => _showAllGenresSheet(),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.menu_rounded,
-                                    size: 16,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    _selectedGenres.isNotEmpty
-                                        ? 'Genre (${_selectedGenres.length})'
-                                        : 'Genre',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.colorScheme.onSurface,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-
-                      // Softkomik Latest Category selector chip
-                      if (_supportsLatestCategory)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                          child: PopupMenuButton<String>(
-                            initialValue: _selectedCategory,
-                            tooltip: 'Ganti kategori',
-                            onSelected: (val) {
-                              if (val == _selectedCategory) return;
-                              setState(() => _selectedCategory = val);
-                              _fetchManga(1);
-                            },
-                            itemBuilder: (context) => _availableCategories.map((c) {
-                              final val = c['val']!;
-                              final isSelected = val == _selectedCategory;
-                              return PopupMenuItem<String>(
-                                value: val,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      isSelected ? Icons.check_rounded : Icons.label_outline_rounded,
-                                      size: 18,
-                                      color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      c['label']!,
-                                      style: TextStyle(
-                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                        color: isSelected ? theme.colorScheme.primary : null,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                            child: Material(
-                              color: _selectedCategory != 'normal'
-                                  ? theme.colorScheme.primaryContainer
-                                  : theme.colorScheme.surfaceContainerHigh,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                                side: BorderSide(
-                                  color: _selectedCategory != 'normal'
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.outline.withValues(alpha: 0.25),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 10, right: 6, top: 4, bottom: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.category_outlined,
-                                      size: 15,
-                                      color: _selectedCategory != 'normal'
-                                          ? theme.colorScheme.onPrimaryContainer
-                                          : theme.colorScheme.onSurface,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Kategori: ${MangaSource.formatCategoryLabel(_selectedCategory)}',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: _selectedCategory != 'normal'
-                                            ? theme.colorScheme.onPrimaryContainer
-                                            : theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Icon(
-                                      Icons.arrow_drop_down_rounded,
-                                      size: 18,
-                                      color: _selectedCategory != 'normal'
-                                          ? theme.colorScheme.onPrimaryContainer
-                                          : theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
                           ),
                         ),
 
-                      // Active type chip with dismiss
-                      if (_selectedType != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                          child: Material(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              side: BorderSide(
-                                color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                                width: 1,
-                              ),
+                        // Softkomik Latest Category selector chip
+                        if (_supportsLatestCategory)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
                             ),
-                            child: InkWell(
+                            child: GlassMenuDropdown<String>(
+                              menuWidth: 230,
+                              menuSemanticLabel: 'Kategori',
+                              items: _availableCategories.map((c) {
+                                final val = c['val']!;
+                                final isSelected = val == _selectedCategory;
+                                return GlassMoreMenuItem<String>(
+                                  value: val,
+                                  label: c['label']!,
+                                  icon: isSelected
+                                      ? Icons.check_rounded
+                                      : Icons.label_outline_rounded,
+                                  isSelected: isSelected,
+                                );
+                              }).toList(),
+                              onSelected: (val) {
+                                if (val == _selectedCategory) return;
+                                setState(() => _selectedCategory = val);
+                                _fetchManga(1);
+                              },
+                              triggerBuilder: (context, toggleMenu) {
+                                return Tooltip(
+                                  message: 'Ganti kategori',
+                                  child: _SourceFilterChip(
+                                    label:
+                                        'Kategori: ${MangaSource.formatCategoryLabel(_selectedCategory)}',
+                                    leadingIcon: Icons.category_outlined,
+                                    trailingIcon: Icons.arrow_drop_down_rounded,
+                                    selected: _selectedCategory != 'normal',
+                                    onTap: toggleMenu,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+
+                        // Active type chip with dismiss
+                        if (_selectedType != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
+                            ),
+                            child: _SourceFilterChip(
+                              label: MangaSource.formatTypeLabel(_selectedType),
+                              trailingIcon: Icons.close_rounded,
+                              selected: true,
                               onTap: () {
                                 setState(() => _selectedType = null);
                                 _fetchManga(1);
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      MangaSource.formatTypeLabel(_selectedType),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.close_rounded,
-                                      size: 14,
-                                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ),
-                        ),
 
-                      // Active tema chip with dismiss
-                      if (_selectedTema != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                          child: Material(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              side: BorderSide(
-                                color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                                width: 1,
-                              ),
+                        // Active tema chip with dismiss
+                        if (_selectedTema != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
                             ),
-                            child: InkWell(
+                            child: _SourceFilterChip(
+                              label: _availableTema
+                                  .firstWhere(
+                                    (t) => t.slug == _selectedTema,
+                                    orElse: () => Genre(
+                                      name: _selectedTema!,
+                                      slug: _selectedTema!,
+                                    ),
+                                  )
+                                  .name,
+                              trailingIcon: Icons.close_rounded,
+                              selected: true,
                               onTap: () {
                                 setState(() => _selectedTema = null);
                                 _fetchManga(1);
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _availableTema.firstWhere(
-                                        (t) => t.slug == _selectedTema,
-                                        orElse: () => Genre(name: _selectedTema!, slug: _selectedTema!),
-                                      ).name,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.close_rounded,
-                                      size: 14,
-                                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ),
-                        ),
 
-                      // Active demografis chip with dismiss
-                      if (_selectedDemografis != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                          child: Material(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              side: BorderSide(
-                                color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                                width: 1,
-                              ),
+                        // Active demografis chip with dismiss
+                        if (_selectedDemografis != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
                             ),
-                            child: InkWell(
+                            child: _SourceFilterChip(
+                              label: _availableDemografis
+                                  .firstWhere(
+                                    (d) => d.slug == _selectedDemografis,
+                                    orElse: () => Genre(
+                                      name: _selectedDemografis!,
+                                      slug: _selectedDemografis!,
+                                    ),
+                                  )
+                                  .name,
+                              trailingIcon: Icons.close_rounded,
+                              selected: true,
                               onTap: () {
                                 setState(() => _selectedDemografis = null);
                                 _fetchManga(1);
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _availableDemografis.firstWhere(
-                                        (d) => d.slug == _selectedDemografis,
-                                        orElse: () => Genre(name: _selectedDemografis!, slug: _selectedDemografis!),
-                                      ).name,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.close_rounded,
-                                      size: 14,
-                                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ),
-                        ),
 
-                      // Active status chip with dismiss
-                      if (_selectedStatus != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                          child: Material(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              side: BorderSide(
-                                color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                                width: 1,
-                              ),
+                        // Active status chip with dismiss
+                        if (_selectedStatus != null)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
                             ),
-                            child: InkWell(
+                            child: _SourceFilterChip(
+                              label: _selectedStatus == 'ongoing'
+                                  ? 'Masih lanjut'
+                                  : 'Tamat',
+                              trailingIcon: Icons.close_rounded,
+                              selected: true,
                               onTap: () {
                                 setState(() => _selectedStatus = null);
                                 _fetchManga(1);
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _selectedStatus == 'ongoing' ? 'Masih lanjut' : 'Tamat',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.close_rounded,
-                                      size: 14,
-                                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ),
-                        ),
 
-                      // Active selected genre chips (shown right after Genre button)
-                      ..._selectedGenres.map((slug) {
-                        final genre = _allGenres.firstWhere(
-                          (g) => g.slug == slug,
-                          orElse: () => Genre(name: slug, slug: slug),
-                        );
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                          child: Material(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              side: BorderSide(
-                                color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                                width: 1,
-                              ),
+                        // Active selected genre chips
+                        ..._selectedGenres.map((slug) {
+                          final genre = _allGenres.firstWhere(
+                            (g) => g.slug == slug,
+                            orElse: () => Genre(name: slug, slug: slug),
+                          );
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
                             ),
-                            child: InkWell(
+                            child: _SourceFilterChip(
+                              label: genre.name,
+                              leadingIcon: Icons.check_rounded,
+                              selected: true,
                               onTap: () {
                                 setState(() {
                                   _selectedGenres.remove(slug);
                                 });
                                 _fetchManga(1);
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 8, right: 12, top: 4, bottom: 4),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.check_rounded,
-                                      size: 14,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      genre.name,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme.colorScheme.onSurface,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
-                          ),
-                        );
-                      }),
+                          );
+                        }),
 
-                      // Multi-select Genre Chips � unselected only (selected ones shown above)
-                      ...displayGenres.where((g) => !_selectedGenres.contains(g.slug)).take(20).map((g) {
-                        return Padding(
-                           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 3),
-                           child: Material(
-                             color: theme.colorScheme.surfaceContainerHigh,
-                             shape: RoundedRectangleBorder(
-                               borderRadius: BorderRadius.circular(8),
-                               side: BorderSide(
-                                 color: theme.colorScheme.outline.withValues(alpha: 0.25),
-                                 width: 1,
-                               ),
-                             ),
-                             child: InkWell(
-                               onTap: () {
-                                   if (_maxSelectableGenres == 1) {
-                                     setState(() {
-                                       _selectedGenres.clear();
-                                       _selectedGenres.add(g.slug);
-                                     });
-                                     _fetchManga(1);
-                                     return;
-                                   }
-                                   if (_selectedGenres.length >= _maxSelectableGenres) {
-                                     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                                     ScaffoldMessenger.of(context).showSnackBar(
-                                       SnackBar(
-                                         content: Text('${widget.sourceName} hanya mendukung maksimal $_maxSelectableGenres genre.'),
-                                         duration: const Duration(seconds: 2),
-                                         behavior: SnackBarBehavior.floating,
-                                       ),
-                                     );
-                                     return;
-                                   }
-                                   setState(() {
-                                     _selectedGenres.add(g.slug);
-                                   });
-                                   _fetchManga(1);
-                               },
-                               borderRadius: BorderRadius.circular(8),
-                               child: Padding(
-                                 padding: EdgeInsets.only(
-                                   left: 12,
-                                   right: 12,
-                                   top: 4,
-                                   bottom: 4,
-                                 ),
-                                 child: Row(
-                                   mainAxisSize: MainAxisSize.min,
-                                   children: [
-                                     Text(
-                                       g.name,
-                                       style: TextStyle(
-                                         fontSize: 13,
-                                         fontWeight: FontWeight.w500,
-                                         color: theme.colorScheme.onSurface,
-                                       ),
-                                     ),
-                                   ],
-                                 ),
-                               ),
-                             ),
-                           ),
-                         );
-                       }),
-                    ],
+                        // Multi-select Genre Chips — unselected only
+                        ...displayGenres
+                            .where((g) => !_selectedGenres.contains(g.slug))
+                            .take(20)
+                            .map((g) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 0,
+                              horizontal: 2,
+                            ),
+                            child: _SourceFilterChip(
+                              label: g.name,
+                              onTap: () {
+                                if (_maxSelectableGenres == 1) {
+                                  setState(() {
+                                    _selectedGenres.clear();
+                                    _selectedGenres.add(g.slug);
+                                  });
+                                  _fetchManga(1);
+                                  return;
+                                }
+                                if (_selectedGenres.length >=
+                                    _maxSelectableGenres) {
+                                  ScaffoldMessenger.of(context)
+                                      .hideCurrentSnackBar();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '${widget.sourceName} hanya mendukung maksimal $_maxSelectableGenres genre.',
+                                      ),
+                                      duration: const Duration(seconds: 2),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setState(() {
+                                  _selectedGenres.add(g.slug);
+                                });
+                                _fetchManga(1);
+                              },
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
 
             // 3. Grid / Loading / Error / Empty Content (Kotatsu loading design)
             if (isSearching) ...[
@@ -2682,15 +2483,15 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               else ...[
                 if (_listMode == 'grid')
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     sliver: SliverGrid(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: _gridColumns,
                         childAspectRatio: _gridColumns == 2
                             ? 0.61
                             : (_gridColumns == 4 ? 0.54 : 0.58),
-                        crossAxisSpacing: 11,
-                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 14,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -2707,7 +2508,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   )
                 else if (_listMode == 'compact')
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -2720,7 +2521,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -2771,15 +2572,15 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               else ...[
                 if (_listMode == 'grid')
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     sliver: SliverGrid(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: _gridColumns,
                         childAspectRatio: _gridColumns == 2
                             ? 0.61
                             : (_gridColumns == 4 ? 0.54 : 0.58),
-                        crossAxisSpacing: 11,
-                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 14,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -2800,7 +2601,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   )
                 else if (_listMode == 'compact')
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -2813,7 +2614,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   )
                 else
                   SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     sliver: SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -2857,6 +2658,83 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
   }
 }
 
+class _SourceFilterChip extends StatelessWidget {
+  final String label;
+  final IconData? leadingIcon;
+  final IconData? trailingIcon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const _SourceFilterChip({
+    required this.label,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.selected = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final background = selected
+        ? scheme.secondaryContainer
+        : scheme.surfaceContainerHigh;
+    final foreground = selected
+        ? scheme.onSecondaryContainer
+        : scheme.onSurface;
+    final iconColor = selected
+        ? scheme.onSecondaryContainer
+        : scheme.onSurfaceVariant;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Center(
+          child: Material(
+            color: background,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              customBorder: const StadiumBorder(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (leadingIcon != null) ...[
+                      Icon(leadingIcon, size: 15, color: iconColor),
+                      const SizedBox(width: 4),
+                    ],
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.15,
+                        fontWeight:
+                            selected ? FontWeight.w600 : FontWeight.w500,
+                        color: foreground,
+                      ),
+                    ),
+                    if (trailingIcon != null) ...[
+                      const SizedBox(width: 4),
+                      Icon(trailingIcon, size: 15, color: iconColor),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SliverGenreHeaderDelegate extends SliverPersistentHeaderDelegate {
   final Widget child;
   final String signature;
@@ -2864,10 +2742,10 @@ class _SliverGenreHeaderDelegate extends SliverPersistentHeaderDelegate {
   _SliverGenreHeaderDelegate({required this.child, required this.signature});
 
   @override
-  double get minExtent => 46.0;
+  double get minExtent => 48.0;
 
   @override
-  double get maxExtent => 46.0;
+  double get maxExtent => 48.0;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {

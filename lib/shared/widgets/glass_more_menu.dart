@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'glass_overlay_style.dart';
 
-/// Satu aksi untuk menu titik-tiga bergaya iOS.
+/// Satu aksi untuk menu bergaya iOS.
 class GlassMoreMenuItem<T> {
   final T value;
   final String label;
@@ -20,45 +20,33 @@ class GlassMoreMenuItem<T> {
   });
 }
 
-/// Menu titik-tiga memakai GlassMenu bergaya iOS dengan trigger IconButton
-/// yang mempertahankan ukuran, posisi, tooltip, dan callback semula.
-class GlassMoreMenu<T> extends StatelessWidget {
+/// Menu dropdown bergaya iOS dengan trigger kustom.
+///
+/// Warna panel, ikon, teks, dan indikator pilihan diambil dari colorScheme.
+class GlassMenuDropdown<T> extends StatelessWidget {
   final List<GlassMoreMenuItem<T>> items;
   final ValueChanged<T> onSelected;
-  final String? tooltip;
-  final Color? iconColor;
-  final double iconSize;
+  final Widget Function(BuildContext context, VoidCallback toggleMenu)
+      triggerBuilder;
   final double menuWidth;
+  final String? menuSemanticLabel;
 
-  const GlassMoreMenu({
+  const GlassMenuDropdown({
     super.key,
     required this.items,
     required this.onSelected,
-    this.tooltip,
-    this.iconColor,
-    this.iconSize = 24,
+    required this.triggerBuilder,
     this.menuWidth = 230,
+    this.menuSemanticLabel = 'Menu',
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final resolvedTooltip =
-        tooltip ?? MaterialLocalizations.of(context).showMenuTooltip;
+    final scheme = Theme.of(context).colorScheme;
 
     return GlassMenu(
-      triggerBuilder: (context, toggleMenu) => IconButton(
-        icon: Icon(
-          Icons.more_vert_rounded,
-          size: iconSize,
-          color: iconColor ?? scheme.onSurface,
-        ),
-        tooltip: resolvedTooltip,
-        onPressed: toggleMenu,
-      ),
-      semanticLabel: resolvedTooltip,
-      menuSemanticLabel: 'Menu',
+      triggerBuilder: triggerBuilder,
+      menuSemanticLabel: menuSemanticLabel,
       items: [
         for (final item in items)
           GlassMenuItem(
@@ -86,12 +74,59 @@ class GlassMoreMenu<T> extends StatelessWidget {
             onTap: () => onSelected(item.value),
           ),
       ],
-      settings: glassOverlaySettings(context),
+      settings: glassOverlaySettings(context).copyWith(blur: 0, frost: 0),
+      quality: GlassQuality.minimal,
+      morphSpeed: MorphSpeed.fast,
+      enableInteractionGlow: false,
       autoAdjustToScreen: true,
       menuWidth: menuWidth,
       menuPadding: const EdgeInsets.all(12),
       selectionColor: scheme.secondaryContainer.withValues(alpha: 0.55),
       useRootOverlay: true,
+    );
+  }
+}
+
+/// Menu titik-tiga memakai GlassMenu bergaya iOS dengan trigger IconButton
+/// yang mempertahankan ukuran, posisi, tooltip, dan callback semula.
+class GlassMoreMenu<T> extends StatelessWidget {
+  final List<GlassMoreMenuItem<T>> items;
+  final ValueChanged<T> onSelected;
+  final String? tooltip;
+  final Color? iconColor;
+  final double iconSize;
+  final double menuWidth;
+
+  const GlassMoreMenu({
+    super.key,
+    required this.items,
+    required this.onSelected,
+    this.tooltip,
+    this.iconColor,
+    this.iconSize = 24,
+    this.menuWidth = 230,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final resolvedTooltip =
+        tooltip ?? MaterialLocalizations.of(context).showMenuTooltip;
+
+    return GlassMenuDropdown<T>(
+      menuWidth: menuWidth,
+      menuSemanticLabel: 'Menu',
+      items: items,
+      onSelected: onSelected,
+      triggerBuilder: (context, toggleMenu) => IconButton(
+        icon: Icon(
+          Icons.more_vert_rounded,
+          size: iconSize,
+          color: iconColor ?? scheme.onSurface,
+        ),
+        tooltip: resolvedTooltip,
+        onPressed: toggleMenu,
+      ),
     );
   }
 }

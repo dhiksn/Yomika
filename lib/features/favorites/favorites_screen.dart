@@ -1340,6 +1340,7 @@ class FavoritesScreenState extends State<FavoritesScreen>
     showSolidBottomSheet<void>(
       context: context,
       showDragHandle: false,
+      predictiveBack: true,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
