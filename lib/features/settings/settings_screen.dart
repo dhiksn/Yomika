@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/providers/app_providers.dart';
+import '../../core/services/app_update_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 import 'appearance_settings_screen.dart';
@@ -26,6 +27,21 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final GlassLargeTitleController _titleController =
       GlassLargeTitleController();
+  String? _versionName;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final info = await AppUpdateService.getCurrentVersion();
+    if (!mounted) return;
+    setState(() {
+      _versionName = info.versionName;
+    });
+  }
 
   @override
   void dispose() {
@@ -270,7 +286,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: CupertinoIcons.info_circle_fill,
                       iconBgColor: const Color(0xFF8E8E93),
                       title: 'Tentang',
-                      subtitle: 'Versi 1.4.9 • Cek pembaruan',
+                      subtitle: _versionName != null
+                          ? 'Versi $_versionName • Cek pembaruan'
+                          : 'Cek pembaruan',
                       titleColor: titleColor,
                       subtitleColor: subtitleColor,
                       destination: const AboutSettingsScreen(),
