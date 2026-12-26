@@ -2,7 +2,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/tracker_notification_service.dart';
 import '../../core/storage/local_storage.dart';
-import '../../shared/widgets/glass_overlay_style.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
 import '../feed/feed_provider.dart';
 
@@ -58,81 +58,69 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen>
       {'hours': 24, 'label': 'Setiap 24 jam (1x sehari)', 'desc': 'Hanya sekali sehari'},
     ];
 
-    final scheme = Theme.of(context).colorScheme;
-    GlassDialog.show<void>(
+    showGlassCompactDialog<void>(
       context: context,
       barrierDismissible: true,
-      settings: glassOverlaySettings(context),
-      barrierColor: glassOverlayBarrierColor(context),
-      maxWidth: 340,
       content: Builder(
         builder: (dialogCtx) {
           final theme = Theme.of(dialogCtx);
-          return Material(
-            type: MaterialType.transparency,
-            child: DefaultTextStyle(
-              style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-                color: theme.colorScheme.onSurface,
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Frekuensi Pengecekan Bab',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Frekuensi Pengecekan Bab',
+              const SizedBox(height: 6),
+              ...options.map((opt) {
+                final isSelected = current == opt['hours'];
+                return ListTile(
+                  dense: true,
+                  visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  minVerticalPadding: 2,
+                  title: Text(
+                    opt['label'] as String,
                     style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
+                      fontSize: 13,
+                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  ...options.map((opt) {
-                    final isSelected = current == opt['hours'];
-                    return ListTile(
-                      dense: true,
-                      visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-                      title: Text(
-                        opt['label'] as String,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        ),
-                      ),
-                      subtitle: Text(
-                        opt['desc'] as String,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      trailing: isSelected
-                          ? Icon(
-                              Icons.check_circle_rounded,
-                              color: theme.colorScheme.primary,
-                              size: 20,
-                            )
-                          : null,
-                      onTap: () async {
-                        await LocalStorage.setTrackerFrequencyHours(opt['hours'] as int);
-                        await FeedUpdateNotifier.syncTrackedMangaConfig();
-                        if (!dialogCtx.mounted) return;
-                        Navigator.pop(dialogCtx);
-                        setState(() {});
-                      },
-                    );
-                  }),
-                ],
-              ),
-            ),
+                  subtitle: Text(
+                    opt['desc'] as String,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: isSelected
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          color: theme.colorScheme.primary,
+                          size: 18,
+                        )
+                      : null,
+                  onTap: () async {
+                    await LocalStorage.setTrackerFrequencyHours(opt['hours'] as int);
+                    await FeedUpdateNotifier.syncTrackedMangaConfig();
+                    if (!dialogCtx.mounted) return;
+                    Navigator.pop(dialogCtx);
+                    setState(() {});
+                  },
+                );
+              }),
+            ],
           );
         },
       ),
       actions: [
-        GlassDialogAction(
+        GlassCompactDialogAction(
           label: 'Tutup',
-          foregroundColor: scheme.primary,
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],
