@@ -1,5 +1,8 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../settings/widgets/ios_settings_widgets.dart';
 import 'security_service.dart';
 
 class SecuritySettingsScreen extends StatefulWidget {
@@ -70,104 +73,144 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
       {'label': 'Setelah 30 menit di latar belakang', 'value': 30},
     ];
 
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Waktu Kunci Otomatis', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        children: options.map((opt) {
-          final isSelected = current == opt['value'];
-          return ListTile(
-            dense: true,
-            title: Text(opt['label'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setAppLockTimeout(opt['value'] as int);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
+      barrierDismissible: true,
+      title: 'Waktu Kunci Otomatis',
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = current == opt['value'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                ),
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 18,
+                      )
+                    : null,
+                onTap: () async {
+                  await LocalStorage.setAppLockTimeout(opt['value'] as int);
+                  if (!dialogCtx.mounted) return;
+                  Navigator.pop(dialogCtx);
+                  setState(() {});
+                },
+              );
+            }).toList(),
           );
-        }).toList(),
+        },
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Tutup',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 
   void _showSetPinDialog() {
     final controller = TextEditingController();
-    showDialog(
+    final hasPin = LocalStorage.getInAppPin().isNotEmpty;
+    BuildContext? dialogContext;
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Atur PIN Cadangan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan 4-6 angka PIN sebagai alternatif jika biometrik tidak dapat membaca sidik jari:',
-              style: TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: controller,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              style: const TextStyle(fontSize: 20, letterSpacing: 8, fontWeight: FontWeight.bold),
-              decoration: const InputDecoration(
-                hintText: 'PIN Baru',
-                border: OutlineInputBorder(),
-                isDense: true,
+      barrierDismissible: true,
+      title: 'Atur PIN Cadangan',
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Masukkan 4-6 angka PIN sebagai alternatif jika biometrik tidak dapat membaca sidik jari:',
+                style: TextStyle(fontSize: 12.5),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          if (LocalStorage.getInAppPin().isNotEmpty)
-            TextButton(
-              onPressed: () async {
-                await LocalStorage.setInAppPin('');
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                setState(() {});
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                    content: Text('PIN cadangan dihapus'),
-                  ),
-                );
-              },
-              child: const Text('Hapus PIN', style: TextStyle(color: Colors.red)),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final pin = controller.text.trim();
-              if (pin.length >= 4) {
-                await LocalStorage.setInAppPin(pin);
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                setState(() {});
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                    content: Text('PIN cadangan berhasil disimpan'),
-                  ),
-                );
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: controller,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                style: const TextStyle(fontSize: 20, letterSpacing: 8, fontWeight: FontWeight.bold),
+                decoration: const InputDecoration(
+                  hintText: 'PIN Baru',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          );
+        },
       ),
+      actions: [
+        if (hasPin)
+          GlassCompactDialogAction(
+            label: 'Hapus PIN',
+            isDestructive: true,
+            onPressed: () async {
+              await LocalStorage.setInAppPin('');
+              final ctx = dialogContext;
+              if (ctx == null || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              setState(() {});
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                  content: Text('PIN cadangan dihapus'),
+                ),
+              );
+            },
+          ),
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassCompactDialogAction(
+          label: 'Simpan',
+          isPrimary: true,
+          onPressed: () async {
+            final pin = controller.text.trim();
+            if (pin.length >= 4) {
+              await LocalStorage.setInAppPin(pin);
+              final ctx = dialogContext;
+              if (ctx == null || !ctx.mounted) return;
+              Navigator.pop(ctx);
+              setState(() {});
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                  content: Text('PIN cadangan berhasil disimpan'),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 
@@ -178,62 +221,67 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     final timeout = LocalStorage.getAppLockTimeout();
     final hasPin = LocalStorage.getInAppPin().isNotEmpty;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Keamanan & Privasi', style: TextStyle(fontWeight: FontWeight.bold)),
-      ),
-      body: ListView(
-        children: [
-          SwitchListTile(
-            secondary: const Icon(Icons.lock_outline_rounded),
-            title: const Text('Kunci Aplikasi (App Lock)'),
-            subtitle: const Text('Minta verifikasi sidik jari atau PIN saat membuka aplikasi'),
-            value: isLock,
-            onChanged: _toggleAppLock,
-          ),
-          if (isLock) ...[
-            const Divider(height: 1),
-            SwitchListTile(
-              secondary: const Icon(Icons.fingerprint_rounded),
-              title: const Text('Autentikasi Biometrik'),
-              subtitle: Text(
-                _canCheckBiometrics
+    return IosSettingsScaffold(
+      title: 'Keamanan & Privasi',
+      children: [
+        const IosSettingsSectionHeader('Kunci Aplikasi'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.lock_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Kunci Aplikasi (App Lock)',
+              subtitle:
+                  'Minta verifikasi sidik jari atau PIN saat membuka aplikasi',
+              value: isLock,
+              onChanged: _toggleAppLock,
+            ),
+            if (isLock) ...[
+              IosSettingsSwitchTile(
+                leading: const IosSettingsIconBadge(
+                  icon: Icons.fingerprint_rounded,
+                  color: Color(0xFF34C759),
+                ),
+                title: 'Autentikasi Biometrik',
+                subtitle: _canCheckBiometrics
                     ? 'Gunakan sidik jari atau pemindai wajah perangkat'
                     : 'Sensor biometrik tidak terdeteksi pada perangkat ini',
+                value: isBiometric,
+                onChanged: _canCheckBiometrics
+                    ? (val) async {
+                        await LocalStorage.setBiometricEnabled(val);
+                        setState(() {});
+                      }
+                    : null,
               ),
-              value: isBiometric,
-              onChanged: _canCheckBiometrics
-                  ? (val) async {
-                      await LocalStorage.setBiometricEnabled(val);
-                      setState(() {});
-                    }
-                  : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.timer_outlined),
-              title: const Text('Waktu Kunci Otomatis'),
-              subtitle: Text(
-                timeout == 0
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: CupertinoIcons.timer,
+                  color: Color(0xFFFF9500),
+                ),
+                title: 'Waktu Kunci Otomatis',
+                subtitle: timeout == 0
                     ? 'Seketika saat berpindah aplikasi'
                     : 'Setelah $timeout menit di latar belakang',
+                onTap: _showTimeoutDialog,
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _showTimeoutDialog,
-            ),
-            ListTile(
-              leading: const Icon(Icons.pin_rounded),
-              title: const Text('PIN Cadangan Dalam Aplikasi'),
-              subtitle: Text(
-                hasPin
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: Icons.pin_rounded,
+                  color: Color(0xFF5856D6),
+                ),
+                title: 'PIN Cadangan Dalam Aplikasi',
+                subtitle: hasPin
                     ? 'PIN cadangan telah diatur (Ketuk untuk ubah/hapus)'
                     : 'Atur PIN darurat jika sidik jari gagal',
+                onTap: _showSetPinDialog,
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _showSetPinDialog,
-            ),
+            ],
           ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

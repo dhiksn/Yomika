@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
@@ -11,6 +12,8 @@ import '../../shared/models/manga_item.dart';
 import '../../shared/models/manga_source.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import 'manga_details_screen.dart';
 
@@ -394,11 +397,12 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
 
   void _showEditQueryDialog() {
     final controller = TextEditingController(text: _currentQuery);
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cari Alternatif', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        content: TextField(
+      barrierDismissible: true,
+      title: 'Cari Alternatif',
+      content: Builder(
+        builder: (dialogCtx) => TextField(
           controller: controller,
           autofocus: true,
           decoration: const InputDecoration(
@@ -406,42 +410,39 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
             prefixIcon: Icon(Icons.search),
           ),
           onSubmitted: (val) {
-            Navigator.pop(ctx);
+            Navigator.pop(dialogCtx);
             if (val.trim().isNotEmpty) {
               _startSearch(val.trim());
             }
           },
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              if (controller.text.trim().isNotEmpty) {
-                _startSearch(controller.text.trim());
-              }
-            },
-            child: const Text('Cari'),
-          ),
-        ],
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Cari',
+          isPrimary: true,
+          onPressed: () {
+            Navigator.of(context).pop();
+            if (controller.text.trim().isNotEmpty) {
+              _startSearch(controller.text.trim());
+            }
+          },
+        ),
+      ],
     );
   }
 
   void _showFilterBottomSheet() {
     final theme = Theme.of(context);
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      backgroundColor: theme.colorScheme.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (bContext) => StatefulBuilder(
         builder: (builderContext, setSheetState) {
-          return SafeArea(
+          return SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Column(
@@ -551,30 +552,32 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
     final oldSourceName = widget.sourceName ?? _getSourceName(widget.source);
     final newSourceName = _getSourceName(target.source ?? '');
 
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        icon: Icon(Icons.copy_rounded, size: 32, color: theme.colorScheme.primary),
-        title: const Text('Migrasi manga', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        content: Text(
-          'Ganti sumber manga ini?\n\nRiwayat bacaan dan status favorit akan dimigrasikan dari "${widget.title}" ($oldSourceName) ke "${target.title}" ($newSourceName).',
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 14, height: 1.4),
+      barrierDismissible: true,
+      title: 'Migrasi manga',
+      content: Text(
+        'Ganti sumber manga ini?\n\nRiwayat bacaan dan status favorit akan dimigrasikan dari "${widget.title}" ($oldSourceName) ke "${target.title}" ($newSourceName).',
+        style: TextStyle(
+          fontSize: 13,
+          height: 1.4,
+          color: theme.colorScheme.onSurface,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogCtx);
-              _performMigration(target);
-            },
-            child: const Text('Migrasi'),
-          ),
-        ],
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Migrasi',
+          isPrimary: true,
+          onPressed: () {
+            Navigator.of(context).pop();
+            _performMigration(target);
+          },
+        ),
+      ],
     );
   }
 
@@ -815,15 +818,33 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
 
     final progressRatio = _totalSources > 0 ? _completedSources / _totalSources : 0.0;
 
-    return Scaffold(
-      appBar: AppBar(
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
         centerTitle: true,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
         title: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               'Alternatif',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: colorScheme.onSurface,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -831,7 +852,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.normal,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -839,11 +860,13 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
+            color: colorScheme.onSurface,
             tooltip: 'Ubah Pencarian',
             onPressed: _showEditQueryDialog,
           ),
           IconButton(
             icon: const Icon(Icons.filter_list_rounded),
+            color: colorScheme.onSurface,
             tooltip: 'Filter & Urutkan',
             onPressed: _showFilterBottomSheet,
           ),
@@ -854,7 +877,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
               ? LinearProgressIndicator(
                   value: _totalSources > 0 ? progressRatio : null,
                   backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                  valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
                   minHeight: 2.5,
                 )
               : const SizedBox(height: 2.5),

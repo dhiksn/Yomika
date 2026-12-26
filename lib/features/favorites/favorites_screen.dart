@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/local_storage.dart';
@@ -7,6 +8,8 @@ import '../../core/services/sync_service.dart';
 import '../feed/feed_provider.dart';
 import '../../shared/models/manga_item.dart';
 import '../../shared/widgets/cached_cover.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../details/manga_details_screen.dart';
@@ -381,35 +384,32 @@ class FavoritesScreenState extends State<FavoritesScreen>
 
   Future<String?> _promptNewCategory(BuildContext context) async {
     final controller = TextEditingController();
-    return showDialog<String>(
+    return showGlassCompactDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Kategori Baru',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      barrierDismissible: true,
+      title: 'Kategori Baru',
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Nama Kategori',
+          hintText: 'Misal: Manhwa, Favorit...',
         ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nama Kategori',
-            hintText: 'Misal: Manhwa, Favorit...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              Navigator.pop(ctx, text.isNotEmpty ? text : null);
-            },
-            child: const Text('Buat'),
-          ),
-        ],
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Buat',
+          isPrimary: true,
+          onPressed: () {
+            final text = controller.text.trim();
+            Navigator.of(context).pop(text.isNotEmpty ? text : null);
+          },
+        ),
+      ],
     );
   }
 
@@ -436,26 +436,17 @@ class FavoritesScreenState extends State<FavoritesScreen>
         ? activeTab
         : (categories.isNotEmpty ? categories.first : '');
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) {
+      barrierDismissible: true,
+      builder: (dialogContext) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final allCats = LocalStorage.getFavoriteCategories();
 
-            return AlertDialog(
-              title: Text(
-                'Pindahkan ke Kategori',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              content: SizedBox(
-                width: double.maxFinite,
-                child: Column(
+            return GlassCompactDialogFrame(
+              title: 'Pindahkan ke Kategori',
+              content: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -573,14 +564,15 @@ class FavoritesScreenState extends State<FavoritesScreen>
                       },
                     ),
                   ],
-                ),
               ),
               actions: [
-                TextButton(
+                GlassCompactDialogAction(
+                  label: 'Batal',
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Batal'),
                 ),
-                FilledButton(
+                GlassCompactDialogAction(
+                  label: 'Pindahkan',
+                  isPrimary: true,
                   onPressed:
                       (selectedCategory.isEmpty ||
                           !allCats.contains(selectedCategory))
@@ -626,7 +618,6 @@ class FavoritesScreenState extends State<FavoritesScreen>
                             );
                           }
                         },
-                  child: const Text('Pindahkan'),
                 ),
               ],
             );
@@ -643,11 +634,12 @@ class FavoritesScreenState extends State<FavoritesScreen>
         LocalStorage.isSyncLoggedIn() && LocalStorage.isSyncEnabled();
     bool deleteFromServer = isSyncActive;
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Hapus dari Favorit'),
+      barrierDismissible: true,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => GlassCompactDialogFrame(
+          title: 'Hapus dari Favorit',
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -656,6 +648,10 @@ class FavoritesScreenState extends State<FavoritesScreen>
                 count == 1
                     ? 'Hapus 1 manga dari daftar kesukaan?'
                     : 'Hapus $count manga dari daftar kesukaan?',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(ctx).colorScheme.onSurface,
+                ),
               ),
               if (isSyncActive) ...[
                 const SizedBox(height: 12),
@@ -675,15 +671,14 @@ class FavoritesScreenState extends State<FavoritesScreen>
             ],
           ),
           actions: [
-            TextButton(
+            GlassCompactDialogAction(
+              label: 'Batal',
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
             ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-              ),
+            GlassCompactDialogAction(
+              label: 'Hapus',
+              tintColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
               onPressed: () async {
                 Navigator.pop(ctx);
                 final toDelete = Set<String>.from(_selectedSlugs);
@@ -758,7 +753,6 @@ class FavoritesScreenState extends State<FavoritesScreen>
                   );
                 }
               },
-              child: const Text('Hapus'),
             ),
           ],
         ),
@@ -1343,21 +1337,15 @@ class FavoritesScreenState extends State<FavoritesScreen>
   }
 
   void _showListModeSheet() {
-    showModalBottomSheet(
+    showSolidBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      sheetAnimationStyle: AnimationStyle(
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-        duration: const Duration(milliseconds: 300),
-        reverseDuration: const Duration(milliseconds: 250),
-      ),
+      showDragHandle: false,
+      predictiveBack: true,
       builder: (ctx) {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
           child: Material(
-            color: theme.colorScheme.surfaceContainerLow,
+            color: theme.colorScheme.surfaceContainerHigh,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             clipBehavior: Clip.antiAlias,
             child: StatefulBuilder(
@@ -1589,13 +1577,36 @@ class FavoritesScreenState extends State<FavoritesScreen>
                 )
               else ...[
                 KotatsuSearchBar(
-                  trailingMenu: PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert, size: 20),
-                    offset: const Offset(0, 40),
-                    constraints: const BoxConstraints(
-                      minWidth: 160,
-                      maxWidth: 200,
-                    ),
+                  trailingMenu: GlassMoreMenu<String>(
+                    iconSize: 20,
+                    menuWidth: 220,
+                    items: const [
+                      GlassMoreMenuItem(
+                        value: 'list_mode',
+                        label: 'Opsi daftar',
+                        icon: Icons.view_agenda_outlined,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'content_mode',
+                        label: 'Mode Konten',
+                        icon: Icons.dashboard_customize_outlined,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'select',
+                        label: 'Pilih komik',
+                        icon: Icons.checklist_rounded,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'categories',
+                        label: 'Kategori disukai',
+                        icon: Icons.category_outlined,
+                      ),
+                      GlassMoreMenuItem(
+                        value: 'settings',
+                        label: 'Pengaturan',
+                        icon: Icons.settings_outlined,
+                      ),
+                    ],
                     onSelected: (val) async {
                       if (val == 'select') {
                         final currentTab = allCategoryTabs.isNotEmpty
@@ -1630,66 +1641,6 @@ class FavoritesScreenState extends State<FavoritesScreen>
                         );
                       }
                     },
-                    itemBuilder: (ctx) => [
-                      const PopupMenuItem(
-                        value: 'list_mode',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.view_agenda_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text('Opsi daftar', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'content_mode',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.dashboard_customize_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text('Mode Konten', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'select',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.checklist_rounded, size: 18),
-                            SizedBox(width: 10),
-                            Text('Pilih komik', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'categories',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.category_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text(
-                              'Kategori disukai',
-                              style: TextStyle(fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'settings',
-                        height: 40,
-                        child: Row(
-                          children: [
-                            Icon(Icons.settings_outlined, size: 18),
-                            SizedBox(width: 10),
-                            Text('Pengaturan', style: TextStyle(fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                    ],
                   ),
                 ),
               ],
@@ -1724,58 +1675,50 @@ class FavoritesScreenState extends State<FavoritesScreen>
                       }).toList();
                     }
 
+                    final colorScheme = theme.colorScheme;
                     return Column(
                       children: [
-                        TabBar(
-                          controller: _tabController,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          labelStyle: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          child: GlassSegmentedControl.scrollable(
+                            segments: tabs.map((cat) {
+                              final raw = favsForCat(cat);
+                              final count = _filterUnread
+                                  ? raw.where(_isItemUnread).length
+                                  : raw.length;
+                              return GlassSegment(
+                                id: cat,
+                                label: count > 0 ? '$cat · $count' : cat,
+                                semanticLabel: count > 0
+                                    ? '$cat, $count item'
+                                    : cat,
+                                tooltip: count > 0 ? '$cat ($count)' : cat,
+                              );
+                            }).toList(),
+                            selectedIndex: _tabController.index,
+                            onSegmentSelected: (index) {
+                              if (index != _tabController.index) {
+                                _tabController.animateTo(index);
+                              }
+                            },
+                            height: 44,
+                            backgroundColor: colorScheme.surfaceContainerHigh,
+                            indicatorColor: colorScheme.secondaryContainer,
+                            activeSelectedColor: colorScheme.onSecondaryContainer,
+                            selectedTextStyle: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: colorScheme.onSecondaryContainer,
+                            ),
+                            unselectedTextStyle: TextStyle(
+                              fontWeight: FontWeight.normal,
+                              fontSize: 13.5,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
                           ),
-                          unselectedLabelStyle: const TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 13.5,
-                          ),
-                          tabs: tabs.map((cat) {
-                            final raw = favsForCat(cat);
-                            final count = _filterUnread ? raw.where(_isItemUnread).length : raw.length;
-                            return Tab(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(cat),
-                                  if (count > 0) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 1.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: theme
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '$count',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            );
-                          }).toList(),
                         ),
                         Expanded(
                           child: TabBarView(
@@ -1787,10 +1730,14 @@ class FavoritesScreenState extends State<FavoritesScreen>
                               final items = _filterAndSortItems(rawItems);
 
                               if (rawItems.isEmpty) {
-                                return _buildEmptyState();
+                                return KeyedSubtree(
+                                  key: PageStorageKey('favorites-tab-$tabIndex'),
+                                  child: _buildEmptyState(),
+                                );
                               }
 
                               return Column(
+                                key: PageStorageKey('favorites-tab-$tabIndex'),
                                 children: [
                                   // Subheader Toolbar (Filter chip on left, Sort + List mode on right)
                                   Padding(

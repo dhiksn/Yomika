@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/chapter.dart';
 import '../../shared/widgets/floating_navbar.dart';
+import '../../shared/widgets/glass_floating_navbar.dart';
 import '../../shared/widgets/search_overlay_notifier.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../auth/pin_lock_screen.dart';
@@ -370,7 +371,7 @@ class _MainScreenState extends State<MainScreen>
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: FloatingNavbar(
+                        child: GlassFloatingNavbar(
                           currentIndex: _currentIndex,
                           searchOpenNotifier: _searchOpenNotifier,
                           items: [
@@ -405,7 +406,7 @@ class _MainScreenState extends State<MainScreen>
                 ),
                 bottomNavigationBar: isFloatingNav
                     ? null
-                    : FloatingNavbar(
+                    : GlassFloatingNavbar(
                         isFloating: false,
                         currentIndex: _currentIndex,
                         searchOpenNotifier: _searchOpenNotifier,

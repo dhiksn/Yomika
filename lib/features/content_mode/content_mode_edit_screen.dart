@@ -1,9 +1,11 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/providers/app_providers.dart';
 import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/cached_cover.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class ContentModeEditScreen extends ConsumerStatefulWidget {
   final ContentMode? initialMode;
@@ -101,9 +103,27 @@ class _ContentModeEditScreenState extends ConsumerState<ContentModeEditScreen> {
     final theme = Theme.of(context);
     final sourcesAsync = ref.watch(sourcesListProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Mode Konten' : 'Mode Konten Baru'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          _isEditing ? 'Edit Mode Konten' : 'Mode Konten Baru',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),

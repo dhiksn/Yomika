@@ -1,6 +1,9 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/services/sync_service.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class CategoryEditScreen extends StatefulWidget {
   final String? initialName;
@@ -64,80 +67,32 @@ class _CategoryEditScreenState extends State<CategoryEditScreen> {
     }
   }
 
-  void _confirmDelete() {
+  Future<void> _confirmDelete() async {
     if (widget.initialName == null) return;
     final catName = widget.initialName!;
-    bool isDeleting = false;
-
-    showDialog(
+    final deleted = await showGlassCompactDialogFrame<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (dialogCtx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Row(
-            children: [
-              Icon(Icons.delete_outline_rounded, color: Colors.red, size: 22),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text('Hapus Kategori', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Yakin ingin menghapus kategori "$catName"?\n\nKomik di dalamnya akan tetap tersimpan di koleksi utama tanpa kategori.',
-                style: const TextStyle(fontSize: 13, height: 1.35),
-              ),
-              if (isDeleting) ...[
-                const SizedBox(height: 16),
-                const Row(
-                  children: [
-                    SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                    SizedBox(width: 12),
-                    Text('Menghapus dari perangkat & server...', style: TextStyle(fontSize: 12)),
-                  ],
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: isDeleting ? null : () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-              onPressed: isDeleting
-                  ? null
-                  : () async {
-                      setDialogState(() => isDeleting = true);
-                      final modeId = LocalStorage.getActiveContentModeId();
+      builder: (_) => _DeleteCategoryDialog(
+        catName: catName,
+        onDelete: () async {
+          final modeId = LocalStorage.getActiveContentModeId();
 
-                      // 1. Hapus dari database lokal & reassign komik & catat tombstone
-                      await LocalStorage.deleteFavoriteCategory(catName, modeId: modeId);
+          // 1. Hapus dari database lokal & reassign komik & catat tombstone
+          await LocalStorage.deleteFavoriteCategory(catName, modeId: modeId);
 
-                      // 2. Hapus langsung di server jika terhubung
-                      if (LocalStorage.isSyncLoggedIn() && LocalStorage.isSyncFavoritesEnabled()) {
-                        try {
-                          await SyncService.deleteCategoryOnServer(catName, modeId: modeId);
-                        } catch (_) {}
-                      }
-
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      if (mounted) Navigator.pop(context, true);
-                    },
-              child: const Text('Hapus'),
-            ),
-          ],
-        ),
+          // 2. Hapus langsung di server jika terhubung
+          if (LocalStorage.isSyncLoggedIn() && LocalStorage.isSyncFavoritesEnabled()) {
+            try {
+              await SyncService.deleteCategoryOnServer(catName, modeId: modeId);
+            } catch (_) {}
+          }
+        },
       ),
     );
+    if (deleted == true && mounted) {
+      Navigator.pop(context, true);
+    }
   }
 
   @override
@@ -146,15 +101,29 @@ class _CategoryEditScreenState extends State<CategoryEditScreen> {
     final isEditing = widget.initialName != null;
     final isSaveEnabled = _nameController.text.trim().isNotEmpty;
 
-    return Scaffold(
-      appBar: AppBar(
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
+          color: colorScheme.onSurface,
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           isEditing ? 'Sunting kategori' : 'Kategori baru',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+            color: colorScheme.onSurface,
+          ),
         ),
         actions: [
           Padding(
@@ -251,6 +220,107 @@ class _CategoryEditScreenState extends State<CategoryEditScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DeleteCategoryDialog extends StatefulWidget {
+  final String catName;
+  final Future<void> Function() onDelete;
+
+  const _DeleteCategoryDialog({
+    required this.catName,
+    required this.onDelete,
+  });
+
+  @override
+  State<_DeleteCategoryDialog> createState() => _DeleteCategoryDialogState();
+}
+
+class _DeleteCategoryDialogState extends State<_DeleteCategoryDialog> {
+  bool _isDeleting = false;
+
+  Future<void> _delete() async {
+    setState(() => _isDeleting = true);
+    await widget.onDelete();
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return GlassCompactDialogFrame(
+      content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.delete_outline_rounded,
+                    color: scheme.error,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Hapus Kategori',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Yakin ingin menghapus kategori "${widget.catName}"?\n\nKomik di dalamnya akan tetap tersimpan di koleksi utama tanpa kategori.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: scheme.onSurface,
+                ),
+              ),
+              if (_isDeleting) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Menghapus dari perangkat & server...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: _isDeleting ? null : () => Navigator.pop(context),
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: _isDeleting ? null : _delete,
+        ),
+      ],
     );
   }
 }

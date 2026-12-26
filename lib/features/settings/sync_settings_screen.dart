@@ -1,8 +1,11 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute;
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import 'sync_auth_screen.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class SyncSettingsScreen extends StatefulWidget {
   final String? modeId;
@@ -41,7 +44,7 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   Future<void> _openAuthScreen() async {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => SyncAuthScreen(modeId: _currentModeId)),
+      CupertinoPageRoute(builder: (_) => SyncAuthScreen(modeId: _currentModeId)),
     );
     if (result == true && mounted) {
       setState(() {});
@@ -61,18 +64,14 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
       {'name': 'Dhiksn Server', 'url': 'https://sync.dhiksn.my.id'},
     ];
 
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      barrierDismissible: true,
+      builder: (dialogContext) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          return AlertDialog(
-            titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-            contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            title: const Text('Alamat Server Sinkronisasi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            content: SingleChildScrollView(
-              child: Column(
+          return GlassCompactDialogFrame(
+            title: 'Alamat Server Sinkronisasi',
+            content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -198,15 +197,15 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),
                 ],
-              ),
             ),
             actions: [
-              TextButton(
+              GlassCompactDialogAction(
+                label: 'Batal',
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Batal'),
               ),
-              FilledButton(
-                style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+              GlassCompactDialogAction(
+                label: 'Simpan',
+                isPrimary: true,
                 onPressed: () async {
                   final target = customCtrl.text.trim();
                   if (target.isNotEmpty) {
@@ -217,7 +216,6 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                   if (!mounted) return;
                   setState(() {});
                 },
-                child: const Text('Simpan'),
               ),
             ],
           );
@@ -237,33 +235,40 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
       {'hours': 0, 'label': 'Manual saja (Nonaktif)'},
     ];
 
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Frekuensi Sinkronisasi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['hours'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(
-              opt['label'] as String,
-              style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500),
-            ),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setSyncPeriodHours(opt['hours'] as int, modeId: _currentModeId);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              if (!mounted) return;
-              setState(() {});
-            },
+      barrierDismissible: true,
+      title: 'Frekuensi Sinkronisasi',
+      actions: const [],
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = current == opt['hours'];
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(fontSize: 13, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500),
+                ),
+                trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 18) : null,
+                onTap: () async {
+                  await LocalStorage.setSyncPeriodHours(opt['hours'] as int, modeId: _currentModeId);
+                  if (!dialogCtx.mounted) return;
+                  Navigator.pop(dialogCtx);
+                  if (!mounted) return;
+                  setState(() {});
+                },
+              );
+            }).toList(),
           );
-        }).toList(),
+        },
       ),
     );
   }
@@ -301,34 +306,27 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   }
 
   Future<void> _confirmDeleteServerHistory() async {
-    final confirm = await showDialog<bool>(
+    final scheme = Theme.of(context).colorScheme;
+    final confirm = await showGlassCompactDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Hapus Riwayat di Server?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Semua riwayat bacaan Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.',
-          style: TextStyle(fontSize: 13, height: 1.35),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Colors.white,
-              visualDensity: VisualDensity.compact,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Permanen'),
-          ),
-        ],
+      barrierDismissible: true,
+      title: 'Hapus Riwayat di Server?',
+      content: Text(
+        'Semua riwayat bacaan Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.',
+        style: TextStyle(fontSize: 13, height: 1.35, color: scheme.onSurface),
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus Permanen',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
     );
 
     if (confirm != true || !mounted) return;
@@ -356,34 +354,27 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   }
 
   Future<void> _confirmDeleteServerFavorites() async {
-    final confirm = await showDialog<bool>(
+    final scheme = Theme.of(context).colorScheme;
+    final confirm = await showGlassCompactDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Hapus Favorit di Server?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Semua komik favorit Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Kategori Anda akan tetap tersimpan. Tindakan ini tidak dapat dibatalkan.',
-          style: TextStyle(fontSize: 13, height: 1.35),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Colors.white,
-              visualDensity: VisualDensity.compact,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus Permanen'),
-          ),
-        ],
+      barrierDismissible: true,
+      title: 'Hapus Favorit di Server?',
+      content: Text(
+        'Semua komik favorit Anda di server akun cloud dan di perangkat ini akan dihapus secara permanen. Kategori Anda akan tetap tersimpan. Tindakan ini tidak dapat dibatalkan.',
+        style: TextStyle(fontSize: 13, height: 1.35, color: scheme.onSurface),
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus Permanen',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
     );
 
     if (confirm != true || !mounted) return;
@@ -413,6 +404,7 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = IosSettingsPalette.of(context);
     final isSyncEnabled = LocalStorage.isSyncEnabled(modeId: _currentModeId);
     final email = LocalStorage.getSyncEmail(modeId: _currentModeId);
     final serverUrl = LocalStorage.getSyncServerUrl(modeId: _currentModeId);
@@ -421,22 +413,14 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
     final isSyncHist = LocalStorage.isSyncHistoryEnabled(modeId: _currentModeId);
     final periodHours = LocalStorage.getSyncPeriodHours(modeId: _currentModeId);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Sinkronisasi (${_currentMode.name})'),
-      ),
-      body: ListView(
-        children: [
-          // 1. Account status card
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Container(
+    return IosSettingsScaffold(
+      title: 'Sinkronisasi (${_currentMode.name})',
+      children: [
+        // 1. Account status card
+        IosSettingsGroup(
+          children: [
+            Padding(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
-              ),
               child: Column(
                 children: [
                   Row(
@@ -446,13 +430,17 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                         height: 48,
                         decoration: BoxDecoration(
                           color: isSyncEnabled
-                              ? theme.colorScheme.primary.withValues(alpha: 0.15)
-                              : Colors.orange.withValues(alpha: 0.15),
+                              ? const Color(0xFF007AFF).withValues(alpha: 0.16)
+                              : const Color(0xFFFF9500).withValues(alpha: 0.16),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          isSyncEnabled ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
-                          color: isSyncEnabled ? theme.colorScheme.primary : Colors.orange,
+                          isSyncEnabled
+                              ? Icons.cloud_done_rounded
+                              : CupertinoIcons.cloud_fill,
+                          color: isSyncEnabled
+                              ? const Color(0xFF007AFF)
+                              : const Color(0xFFFF9500),
                           size: 26,
                         ),
                       ),
@@ -465,16 +453,24 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    isSyncEnabled ? (email ?? 'Akun Terhubung') : 'Belum Masuk Akun',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                    isSyncEnabled
+                                        ? (email ?? 'Akun Terhubung')
+                                        : 'Belum Masuk Akun',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 15.5,
+                                      color: palette.titleColor,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                                    color: theme.colorScheme.primary
+                                        .withValues(alpha: 0.12),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -495,7 +491,7 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                                   : 'Masuk akun untuk menyinkronkan data mode ${_currentMode.name}',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: theme.colorScheme.onSurfaceVariant,
+                                color: palette.subtitleColor,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -511,6 +507,11 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                       if (!isSyncEnabled)
                         Expanded(
                           child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
                             onPressed: _openAuthScreen,
                             icon: const Icon(Icons.login_rounded, size: 18),
                             label: const Text('Masuk / Daftar Akun'),
@@ -519,31 +520,37 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                       else ...[
                         Expanded(
                           child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
                             onPressed: () async {
-                              final confirm = await showDialog<bool>(
+                              final confirm = await showGlassCompactDialog<bool>(
                                 context: context,
-                                builder: (ctx) => AlertDialog(
-                                  titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-                                  contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                                  actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                                  title: const Text('Keluar Akun?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                                  content: Text(
-                                    'Data lokal mode "${_currentMode.name}" di perangkat Anda tidak akan terhapus, tetapi sinkronisasi akan dihentikan.',
-                                    style: const TextStyle(fontSize: 13, height: 1.35),
+                                barrierDismissible: true,
+                                title: 'Keluar Akun?',
+                                content: Text(
+                                  'Data lokal mode "${_currentMode.name}" di perangkat Anda tidak akan terhapus, tetapi sinkronisasi akan dihentikan.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.35,
+                                    color: theme.colorScheme.onSurface,
                                   ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx, false),
-                                      child: const Text('Batal'),
-                                    ),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                                      onPressed: () => Navigator.pop(ctx, true),
-                                      child: const Text('Keluar'),
-                                    ),
-                                  ],
                                 ),
+                                actions: [
+                                  GlassCompactDialogAction(
+                                    label: 'Batal',
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(false),
+                                  ),
+                                  GlassCompactDialogAction(
+                                    label: 'Keluar',
+                                    isPrimary: true,
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(true),
+                                  ),
+                                ],
                               );
                               if (confirm == true) {
                                 await SyncService.logout(modeId: _currentModeId);
@@ -557,12 +564,20 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
                             onPressed: _isSyncing ? null : _triggerSync,
                             icon: _isSyncing
                                 ? const SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
                                   )
                                 : const Icon(Icons.sync_rounded, size: 18),
                             label: Text(_isSyncing ? 'Proses...' : 'Sinkronkan'),
@@ -575,156 +590,177 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
                     const SizedBox(height: 10),
                     Text(
                       _syncStatusMessage!,
-                      style: TextStyle(fontSize: 12, color: theme.colorScheme.primary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
-          ),
+          ],
+        ),
 
-          // 2. Data yang disinkronkan
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(
-              'Data yang Disinkronkan',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          SwitchListTile(
-            title: const Text('Favorit & Kategori'),
-            subtitle: const Text('Koleksi manga favorit dan kategori folder Anda'),
-            value: isSyncFavs,
-            onChanged: (val) async {
-              await LocalStorage.setSyncFavoritesEnabled(val, modeId: _currentModeId);
-              setState(() {});
-            },
-          ),
-          SwitchListTile(
-            title: const Text('Riwayat Bacaan & Progres'),
-            subtitle: const Text('Bab terakhir dan posisi halaman yang telah dibaca'),
-            value: isSyncHist,
-            onChanged: (val) async {
-              await LocalStorage.setSyncHistoryEnabled(val, modeId: _currentModeId);
-              setState(() {});
-            },
-          ),
+        const SizedBox(height: 24),
 
-          const Divider(height: 24),
-
-          // 3. Konfigurasi Server & Jadwal
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(
-              'Konfigurasi Server & Waktu',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+        // 2. Data yang disinkronkan
+        const IosSettingsSectionHeader('Data yang Disinkronkan'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.heart_fill,
+                color: Color(0xFFFF2D55),
               ),
+              title: 'Favorit & Kategori',
+              subtitle: 'Koleksi manga favorit dan kategori folder Anda',
+              value: isSyncFavs,
+              onChanged: (val) async {
+                await LocalStorage.setSyncFavoritesEnabled(val,
+                    modeId: _currentModeId);
+                setState(() {});
+              },
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.dns_rounded),
-            title: const Text('Alamat Server'),
-            subtitle: Text(serverUrl),
-            trailing: const Icon(Icons.edit_outlined, size: 18),
-            onTap: _showServerDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.timer_outlined),
-            title: const Text('Frekuensi Pengecekan'),
-            subtitle: Text(
-              periodHours > 0 ? 'Setiap $periodHours jam' : 'Manual saja (Nonaktif)',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showFrequencyDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.history_toggle_off_rounded),
-            title: const Text('Terakhir Disinkronkan'),
-            subtitle: Text(_formatLastSync(lastSyncTime)),
-          ),
-
-          // 4. Kelola Data Server Sinkronisasi (Hapus dari Cloud Server)
-          if (isSyncEnabled) ...[
-            const Divider(height: 24),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: Text(
-                'Kelola Data Server Sinkronisasi',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: theme.colorScheme.error,
-                ),
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.clock_fill,
+                color: Color(0xFF5856D6),
               ),
-            ),
-            ListTile(
-              leading: Icon(Icons.delete_sweep_rounded, color: theme.colorScheme.error),
-              title: Text(
-                'Hapus Riwayat di Server',
-                style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Hapus seluruh riwayat bacaan dari cloud server & perangkat ini'),
-              onTap: _confirmDeleteServerHistory,
-            ),
-            ListTile(
-              leading: Icon(Icons.heart_broken_rounded, color: theme.colorScheme.error),
-              title: Text(
-                'Hapus Favorit di Server',
-                style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Hapus seluruh komik favorit dari cloud server & perangkat ini'),
-              onTap: _confirmDeleteServerFavorites,
+              title: 'Riwayat Bacaan & Progres',
+              subtitle: 'Bab terakhir dan posisi halaman yang telah dibaca',
+              value: isSyncHist,
+              onChanged: (val) async {
+                await LocalStorage.setSyncHistoryEnabled(val,
+                    modeId: _currentModeId);
+                setState(() {});
+              },
             ),
           ],
+        ),
 
-          const Divider(height: 24),
+        const SizedBox(height: 24),
 
-          // 5. VPS Card Info
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.2)),
+        // 3. Konfigurasi Server & Jadwal
+        const IosSettingsSectionHeader('Konfigurasi Server & Waktu'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.dns_rounded,
+                color: Color(0xFF32ADE6),
               ),
+              title: 'Alamat Server',
+              subtitle: serverUrl,
+              trailing: Icon(
+                CupertinoIcons.pencil,
+                size: 18,
+                color: palette.subtitleColor,
+              ),
+              onTap: _showServerDialog,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.timer,
+                color: Color(0xFFFF9500),
+              ),
+              title: 'Frekuensi Pengecekan',
+              subtitle: periodHours > 0
+                  ? 'Setiap $periodHours jam'
+                  : 'Manual saja (Nonaktif)',
+              onTap: _showFrequencyDialog,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.arrow_2_circlepath,
+                color: Color(0xFF34C759),
+              ),
+              title: 'Terakhir Disinkronkan',
+              subtitle: _formatLastSync(lastSyncTime),
+              trailing: const SizedBox.shrink(),
+            ),
+          ],
+        ),
+
+        // 4. Kelola Data Server Sinkronisasi
+        if (isSyncEnabled) ...[
+          const SizedBox(height: 24),
+          IosSettingsSectionHeader(
+            'Kelola Data Server Sinkronisasi',
+            color: theme.colorScheme.error,
+          ),
+          IosSettingsGroup(
+            children: [
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: CupertinoIcons.trash_fill,
+                  color: Color(0xFFFF3B30),
+                ),
+                title: 'Hapus Riwayat di Server',
+                titleColor: theme.colorScheme.error,
+                subtitle:
+                    'Hapus seluruh riwayat bacaan dari cloud server & perangkat ini',
+                onTap: _confirmDeleteServerHistory,
+              ),
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: Icons.heart_broken_rounded,
+                  color: Color(0xFFFF3B30),
+                ),
+                title: 'Hapus Favorit di Server',
+                titleColor: theme.colorScheme.error,
+                subtitle:
+                    'Hapus seluruh komik favorit dari cloud server & perangkat ini',
+                onTap: _confirmDeleteServerFavorites,
+              ),
+            ],
+          ),
+        ],
+
+        const SizedBox(height: 24),
+
+        // 5. VPS Card Info
+        IosSettingsGroup(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.terminal_rounded, size: 20, color: theme.colorScheme.primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Dukungan VPS Mandiri (Self-Hosted)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: theme.colorScheme.primary,
+                      const IosSettingsIconBadge(
+                        icon: Icons.terminal_rounded,
+                        color: Color(0xFF8E8E93),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Dukungan VPS Mandiri (Self-Hosted)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                            color: palette.titleColor,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
+                  const SizedBox(height: 10),
+                  Text(
                     'Anda dapat menjalankan server Kotatsu di VPS Anda sendiri menggunakan Docker resmi: "KotatsuApp/kotatsu-syncserver". Masukkan alamat IP/Domain VPS Anda di menu Alamat Server di atas.',
-                    style: TextStyle(fontSize: 12),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.subtitleColor,
+                      height: 1.35,
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

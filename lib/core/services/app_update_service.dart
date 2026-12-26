@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -61,6 +62,17 @@ class AppUpdateCheckResult {
 }
 
 class AppUpdateService {
+  /// Test hooks; when null the real download/install path is used.
+  @visibleForTesting
+  static Future<String> Function(
+    String url,
+    String fileName, {
+    void Function(int received, int total)? onProgress,
+    CancelToken? cancelToken,
+  })? debugDownloadApkOverride;
+  @visibleForTesting
+  static Future<String> Function(String filePath)? debugInstallApkOverride;
+
   static const String repoOwner = 'dhiksn';
   static const String repoName = 'Yomika';
   static const String repoUrl = 'https://github.com/$repoOwner/$repoName';
@@ -281,6 +293,15 @@ class AppUpdateService {
     void Function(int received, int total)? onProgress,
     CancelToken? cancelToken,
   }) async {
+    final override = debugDownloadApkOverride;
+    if (override != null) {
+      return override(
+        url,
+        fileName,
+        onProgress: onProgress,
+        cancelToken: cancelToken,
+      );
+    }
     final extDirs = Platform.isAndroid
         ? await getExternalCacheDirectories()
         : null;
@@ -324,6 +345,10 @@ class AppUpdateService {
 
   /// Returns `'STARTED'`, `'PERMISSION_REQUIRED'`, or throws a [PlatformException].
   static Future<String> installApk(String filePath) async {
+    final override = debugInstallApkOverride;
+    if (override != null) {
+      return override(filePath);
+    }
     final result = await _deviceChannel.invokeMethod<String>(
       'installApk',
       {'filePath': filePath},

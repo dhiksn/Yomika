@@ -2,12 +2,14 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:rive/rive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/storage/local_storage.dart';
 import 'core/services/tracker_notification_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/glass_theme_bridge.dart';
 import 'core/providers/app_providers.dart';
 import 'core/network/app_http_overrides.dart';
 import 'core/network/parser_channel.dart';
@@ -40,6 +42,7 @@ void callbackDispatcher() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await LiquidGlassWidgets.initialize();
   try {
     await RiveNative.init();
   } catch (e) {
@@ -79,8 +82,14 @@ Future<void> main() async {
   );
 
   runApp(
-    const ProviderScope(
-      child: YomikaApp(),
+    ProviderScope(
+      child: LiquidGlassWidgets.wrap(
+        adaptiveQuality: true,
+        adaptiveConfig: GlassThemeBridge.adaptiveConfig,
+        theme: GlassThemeBridge.standardTheme,
+        brightnessResolver: Theme.maybeBrightnessOf,
+        child: const YomikaApp(),
+      ),
     ),
   );
 }
@@ -154,16 +163,18 @@ class _YomikaAppState extends ConsumerState<YomikaApp> with WidgetsBindingObserv
       darkTheme: darkTheme ?? AppTheme.darkTheme,
       themeMode: themeMode,
       builder: (context, child) {
-        return ValueListenableBuilder<bool>(
-          valueListenable: SecurityService.isLockedNotifier,
-          builder: (context, isLocked, _) {
-            return Stack(
-              children: [
-                ?child,
-                if (isLocked) const AppLockScreen(),
-              ],
-            );
-          },
+        return GlassThemeBridge(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: SecurityService.isLockedNotifier,
+            builder: (context, isLocked, _) {
+              return Stack(
+                children: [
+                  ?child,
+                  if (isLocked) const AppLockScreen(),
+                ],
+              );
+            },
+          ),
         );
       },
       home: _initialHome,

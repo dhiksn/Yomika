@@ -1,5 +1,8 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class ReaderSettingsScreen extends StatefulWidget {
   const ReaderSettingsScreen({super.key});
@@ -9,238 +12,211 @@ class ReaderSettingsScreen extends StatefulWidget {
 }
 
 class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
-  void _showOrientationDialog() {
-    final current = LocalStorage.getReaderOrientation();
-    final options = [
-      {'label': 'Otomatis (Ikuti Sistem)', 'value': 'system', 'desc': 'Mengikuti sensor rotasi perangkat'},
-      {'label': 'Terkunci Potret (Portrait)', 'value': 'portrait', 'desc': 'Selalu tegak lurus, nyaman untuk satu tangan'},
-      {'label': 'Terkunci Lanskap (Landscape)', 'value': 'landscape', 'desc': 'Layar lebar, ideal untuk double-page spread'},
-    ];
-
-    showDialog(
+  void _showChoiceDialog({
+    required String title,
+    required List<Map<String, dynamic>> options,
+    required dynamic currentValue,
+    required Future<void> Function(dynamic value) onSelected,
+  }) {
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Orientasi Layar Pembaca', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['value'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(opt['label']!, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setReaderOrientation(opt['value']!);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
+      barrierDismissible: true,
+      title: title,
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = currentValue == opt['value'];
+              final desc = opt['desc'] as String?;
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                ),
+                subtitle: desc != null
+                    ? Text(
+                        desc,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : null,
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 18,
+                      )
+                    : null,
+                onTap: () async {
+                  await onSelected(opt['value']);
+                  if (!dialogCtx.mounted) return;
+                  Navigator.pop(dialogCtx);
+                  setState(() {});
+                },
+              );
+            }).toList(),
           );
-        }).toList(),
+        },
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Tutup',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+
+  void _showOrientationDialog() {
+    _showChoiceDialog(
+      title: 'Orientasi Layar Pembaca',
+      currentValue: LocalStorage.getReaderOrientation(),
+      options: const [
+        {'label': 'Otomatis (Ikuti Sistem)', 'value': 'system', 'desc': 'Mengikuti sensor rotasi perangkat'},
+        {'label': 'Terkunci Potret (Portrait)', 'value': 'portrait', 'desc': 'Selalu tegak lurus, nyaman untuk satu tangan'},
+        {'label': 'Terkunci Lanskap (Landscape)', 'value': 'landscape', 'desc': 'Layar lebar, ideal untuk double-page spread'},
+      ],
+      onSelected: (value) => LocalStorage.setReaderOrientation(value as String),
     );
   }
 
   void _showCdnDialog() {
-    final currentCdn = LocalStorage.getReaderCdn();
-    final cdns = ['cdn1', 'cdn2', 'cdn3'];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Server CDN Gambar Softkomik', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: cdns.map((cdn) {
-          final isSelected = currentCdn == cdn;
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(cdn.toUpperCase(), style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setReaderCdn(cdn);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Server CDN Gambar Softkomik',
+      currentValue: LocalStorage.getReaderCdn(),
+      options: const [
+        {'label': 'CDN1', 'value': 'cdn1'},
+        {'label': 'CDN2', 'value': 'cdn2'},
+        {'label': 'CDN3', 'value': 'cdn3'},
+      ],
+      onSelected: (value) => LocalStorage.setReaderCdn(value as String),
     );
   }
 
   void _showShinigamiServerDialog() {
-    final currentServer = LocalStorage.getShinigamiServer();
-    final servers = [
-      {'id': 1, 'name': 'Server 1 (storage.shngm.id)'},
-      {'id': 2, 'name': 'Server 2 (delivery.shngm.id)'},
-      {'id': 3, 'name': 'Server 3 (mirror1.shngm.id)'},
-      {'id': 4, 'name': 'Server 4 (mirror2.shngm.id)'},
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Default Server Shinigami', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: servers.map((s) {
-          final isSelected = currentServer == s['id'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(s['name'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setShinigamiServer(s['id'] as int);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Default Server Shinigami',
+      currentValue: LocalStorage.getShinigamiServer(),
+      options: const [
+        {'label': 'Server 1 (storage.shngm.id)', 'value': 1},
+        {'label': 'Server 2 (delivery.shngm.id)', 'value': 2},
+        {'label': 'Server 3 (mirror1.shngm.id)', 'value': 3},
+        {'label': 'Server 4 (mirror2.shngm.id)', 'value': 4},
+      ],
+      onSelected: (value) => LocalStorage.setShinigamiServer(value as int),
     );
   }
 
   void _showKomikuServerDialog() {
-    final currentServer = LocalStorage.getKomikuServer();
-    final servers = [
-      {'id': 'origin', 'name': 'Utama (img.komiku.org)'},
-      {'id': 's1', 'name': 'Cadangan 1 (image1.komiku.to)'},
-      {'id': 's2', 'name': 'Super Kencang 1 (image2.komiku.to)'},
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Default Server Komiku', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: servers.map((s) {
-          final isSelected = currentServer == s['id'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(s['name'] as String, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setKomikuServer(s['id'] as String);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Default Server Komiku',
+      currentValue: LocalStorage.getKomikuServer(),
+      options: const [
+        {'label': 'Utama (img.komiku.org)', 'value': 'origin'},
+        {'label': 'Cadangan 1 (image1.komiku.to)', 'value': 's1'},
+        {'label': 'Super Kencang 1 (image2.komiku.to)', 'value': 's2'},
+      ],
+      onSelected: (value) => LocalStorage.setKomikuServer(value as String),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final currentOrientation = LocalStorage.getReaderOrientation();
     final isKeepScreenOn = LocalStorage.isKeepScreenOn();
     final currentCdn = LocalStorage.getReaderCdn();
     final currentShinigamiServer = LocalStorage.getShinigamiServer();
     final currentKomikuServer = LocalStorage.getKomikuServer();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pengaturan Pembaca'),
-      ),
-      body: ListView(
-        children: [
-          // Navigasi & Layar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(
-              'Layar & Orientasi',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+    return IosSettingsScaffold(
+      title: 'Pengaturan Pembaca',
+      children: [
+        const IosSettingsSectionHeader('Layar & Orientasi'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.screen_rotation_rounded,
+                color: Color(0xFFFF9500),
               ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.screen_rotation_rounded),
-            title: const Text('Orientasi Layar'),
-            subtitle: Text(
-              currentOrientation == 'portrait'
+              title: 'Orientasi Layar',
+              subtitle: currentOrientation == 'portrait'
                   ? 'Terkunci Potret (Portrait)'
                   : currentOrientation == 'landscape'
                       ? 'Terkunci Lanskap (Landscape)'
                       : 'Otomatis (Ikuti Sistem)',
+              onTap: _showOrientationDialog,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showOrientationDialog,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.remove_red_eye_outlined),
-            title: const Text('Cegah Layar Mati (Keep Screen On)'),
-            subtitle: const Text('Pertahankan layar tetap menyala terus selama membaca komik'),
-            value: isKeepScreenOn,
-            onChanged: (val) async {
-              await LocalStorage.setKeepScreenOn(val);
-              setState(() {});
-            },
-          ),
-
-          const Divider(height: 24),
-
-          // Server CDN
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Server Gambar Pembaca',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.sun_max_fill,
+                color: Color(0xFF34C759),
               ),
+              title: 'Cegah Layar Mati (Keep Screen On)',
+              subtitle:
+                  'Pertahankan layar tetap menyala terus selama membaca komik',
+              value: isKeepScreenOn,
+              onChanged: (val) async {
+                await LocalStorage.setKeepScreenOn(val);
+                setState(() {});
+              },
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.cloud_outlined),
-            title: const Text('Server CDN Softkomik'),
-            subtitle: Text('${currentCdn.toUpperCase()} (Alternatif bila gambar gagal muat)'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showCdnDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.dns_outlined),
-            title: const Text('Server Gambar Shinigami'),
-            subtitle: Text('Server $currentShinigamiServer (delivery/storage shngm)'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showShinigamiServerDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.storage_outlined),
-            title: const Text('Server Gambar Komiku'),
-            subtitle: Text(
-              currentKomikuServer == 's1'
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        const IosSettingsSectionHeader('Server Gambar Pembaca'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.cloud_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Server CDN Softkomik',
+              subtitle:
+                  '${currentCdn.toUpperCase()} (Alternatif bila gambar gagal muat)',
+              onTap: _showCdnDialog,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.dns_rounded,
+                color: Color(0xFF5856D6),
+              ),
+              title: 'Server Gambar Shinigami',
+              subtitle:
+                  'Server $currentShinigamiServer (delivery/storage shngm)',
+              onTap: _showShinigamiServerDialog,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.storage_rounded,
+                color: Color(0xFF30B0C7),
+              ),
+              title: 'Server Gambar Komiku',
+              subtitle: currentKomikuServer == 's1'
                   ? 'Cadangan 1 (image1.komiku.to)'
                   : currentKomikuServer == 's2'
                       ? 'Super Kencang 1 (image2.komiku.to)'
                       : 'Utama (img.komiku.org)',
+              onTap: _showKomikuServerDialog,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showKomikuServerDialog,
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }

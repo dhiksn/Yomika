@@ -4,9 +4,11 @@ import '../../core/storage/local_storage.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/models/feed_item.dart';
 import '../../shared/widgets/cached_cover.dart';
+import '../../shared/widgets/glass_more_menu.dart';
 import '../details/manga_details_screen.dart';
 import '../settings/settings_screen.dart';
 import 'feed_provider.dart';
+import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/kotatsu_search_bar.dart';
 import '../../shared/widgets/visible_listenable_builder.dart';
 import '../content_mode/content_mode_dialog.dart';
@@ -56,68 +58,37 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           children: [
             // Top Search Bar matching Kotatsu fragment_explore / actionbar
             KotatsuSearchBar(
-              trailingMenu: PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, size: 20),
-                offset: const Offset(0, 40),
-                constraints: const BoxConstraints(minWidth: 160, maxWidth: 190),
-                onSelected: (value) => _handleMenuOption(value),
-                itemBuilder: (context) => [
-                  const PopupMenuItem(
+              trailingMenu: GlassMoreMenu<String>(
+                iconSize: 20,
+                menuWidth: 220,
+                items: const [
+                  GlassMoreMenuItem(
                     value: 'content_mode',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.dashboard_customize_outlined, size: 18),
-                        SizedBox(width: 10),
-                        Text('Mode Konten', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
+                    label: 'Mode Konten',
+                    icon: Icons.dashboard_customize_outlined,
                   ),
-                  const PopupMenuItem(
+                  GlassMoreMenuItem(
                     value: 'check_now',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.refresh_rounded, size: 18),
-                        SizedBox(width: 10),
-                        Text('Periksa sekarang', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
+                    label: 'Periksa sekarang',
+                    icon: Icons.refresh_rounded,
                   ),
-                  const PopupMenuItem(
+                  GlassMoreMenuItem(
                     value: 'mark_all_read',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.done_all_rounded, size: 18),
-                        SizedBox(width: 10),
-                        Text('Tandai dibaca', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
+                    label: 'Tandai dibaca',
+                    icon: Icons.done_all_rounded,
                   ),
-                  const PopupMenuItem(
+                  GlassMoreMenuItem(
                     value: 'clear_feed',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete_sweep_outlined, size: 18),
-                        SizedBox(width: 10),
-                        Text('Bersihkan', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
+                    label: 'Bersihkan',
+                    icon: Icons.delete_sweep_outlined,
                   ),
-                  const PopupMenuItem(
+                  GlassMoreMenuItem(
                     value: 'settings',
-                    height: 40,
-                    child: Row(
-                      children: [
-                        Icon(Icons.settings_outlined, size: 18),
-                        SizedBox(width: 10),
-                        Text('Pengaturan', style: TextStyle(fontSize: 13)),
-                      ],
-                    ),
+                    label: 'Pengaturan',
+                    icon: Icons.settings_outlined,
                   ),
                 ],
+                onSelected: _handleMenuOption,
               ),
             ),
             // Body content
@@ -755,37 +726,40 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   void _showClearFeedDialog() {
     final currentMode = LocalStorage.getActiveContentMode();
-    showDialog(
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Bersihkan Umpan (${currentMode.name})'),
-        content: Text('Bersihkan semua riwayat pembaruan mode "${currentMode.name}" secara permanen?'),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await LocalStorage.clearFeed(modeId: currentMode.id);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Umpan mode ${currentMode.name} telah dibersihkan'),
-                    duration: const Duration(seconds: 2),
-                  ),
-                );
-              }
-            },
-            child: const Text('Bersihkan'),
-          ),
-        ],
+      barrierDismissible: true,
+      title: 'Bersihkan Umpan (${currentMode.name})',
+      content: Text(
+        'Bersihkan semua riwayat pembaruan mode "${currentMode.name}" secara permanen?',
+        style: TextStyle(
+          fontSize: 13,
+          height: 1.35,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        GlassCompactDialogAction(
+          label: 'Bersihkan',
+          isDestructive: true,
+          onPressed: () async {
+            Navigator.of(context).pop();
+            await LocalStorage.clearFeed(modeId: currentMode.id);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Umpan mode ${currentMode.name} telah dibersihkan'),
+                  duration: const Duration(seconds: 2),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 

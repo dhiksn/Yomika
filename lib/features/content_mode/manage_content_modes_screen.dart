@@ -1,8 +1,12 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/providers/app_providers.dart';
 import '../../shared/models/content_mode.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_more_menu.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import 'content_mode_edit_screen.dart';
 
 class ManageContentModesScreen extends ConsumerStatefulWidget {
@@ -94,64 +98,80 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
     final favCount = LocalStorage.getFavorites(modeId: mode.id).length;
     final histCount = LocalStorage.getHistory(modeId: mode.id).length;
 
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    BuildContext? dialogContext;
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Hapus Mode "${mode.name}"?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Apakah kamu yakin ingin menghapus mode "${mode.name}"?'),
-            if (favCount > 0 || histCount > 0) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Theme.of(ctx).colorScheme.errorContainer.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Mode ini memiliki $favCount komik favorit dan $histCount riwayat baca yang akan ikut terhapus.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(ctx).colorScheme.onErrorContainer,
-                  ),
+      barrierDismissible: true,
+      title: 'Hapus Mode "${mode.name}"?',
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Apakah kamu yakin ingin menghapus mode "${mode.name}"?',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Theme.of(ctx).colorScheme.onError,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await LocalStorage.deleteContentMode(mode.id);
-              ref.read(contentModesListProvider.notifier).reload();
-              ref.read(activeContentModeProvider.notifier).refresh();
-              _loadModes();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Mode "${mode.name}" berhasil dihapus'),
-                    behavior: SnackBarBehavior.floating,
-                    margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+              if (favCount > 0 || histCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                );
-              }
-            },
-            child: const Text('Hapus'),
-          ),
-        ],
+                  child: Text(
+                    'Mode ini memiliki $favCount komik favorit dan $histCount riwayat baca yang akan ikut terhapus.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () async {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+            await LocalStorage.deleteContentMode(mode.id);
+            ref.read(contentModesListProvider.notifier).reload();
+            ref.read(activeContentModeProvider.notifier).refresh();
+            _loadModes();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Mode "${mode.name}" berhasil dihapus'),
+                  behavior: SnackBarBehavior.floating,
+                  margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 
@@ -161,55 +181,69 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
     final favCount = LocalStorage.getFavorites(modeId: mode.id).length;
     final histCount = LocalStorage.getHistory(modeId: mode.id).length;
 
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    BuildContext? dialogContext;
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Bersihkan Data "${mode.name}"?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Seluruh data favorit ($favCount komik), kategori, dan riwayat ($histCount item) pada mode "${mode.name}" akan dihapus bersih.',
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Data di mode lain (seperti mode Normal) tidak akan terpengaruh sama sekali.',
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+      barrierDismissible: true,
+      title: 'Bersihkan Data "${mode.name}"?',
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Seluruh data favorit ($favCount komik), kategori, dan riwayat ($histCount item) pada mode "${mode.name}" akan dihapus bersih.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Theme.of(ctx).colorScheme.onError,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await LocalStorage.clearModeData(mode.id);
-              _loadModes();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Data mode "${mode.name}" berhasil dibersihkan.'),
-                    behavior: SnackBarBehavior.floating,
-                    margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                  ),
-                );
-              }
-            },
-            child: const Text('Bersihkan'),
-          ),
-        ],
+              const SizedBox(height: 10),
+              Text(
+                'Data di mode lain (seperti mode Normal) tidak akan terpengaruh sama sekali.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          );
+        },
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassCompactDialogAction(
+          label: 'Bersihkan',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () async {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+            await LocalStorage.clearModeData(mode.id);
+            _loadModes();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Data mode "${mode.name}" berhasil dibersihkan.'),
+                  behavior: SnackBarBehavior.floating,
+                  margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 
@@ -228,16 +262,40 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kelola Mode Konten'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Kelola Mode Konten',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_rounded),
+            color: colorScheme.onSurface,
             tooltip: 'Tambah Mode Konten',
             onPressed: _openCreateMode,
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openCreateMode,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Mode Baru'),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -415,9 +473,42 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
                             ],
                           ),
                         ),
-                        PopupMenuButton<String>(
-                          icon: const Icon(Icons.more_vert_rounded, size: 20),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        GlassMoreMenu<String>(
+                          iconSize: 20,
+                          menuWidth: 240,
+                          items: [
+                            if (!isActive)
+                              const GlassMoreMenuItem(
+                                value: 'switch',
+                                label: 'Gunakan Mode Ini',
+                                icon: Icons.swap_horiz_rounded,
+                              ),
+                            if (!mode.isDefault)
+                              const GlassMoreMenuItem(
+                                value: 'default',
+                                label: 'Jadikan Mode Default',
+                                icon: Icons.star_outline_rounded,
+                              ),
+                            const GlassMoreMenuItem(
+                              value: 'edit',
+                              label: 'Edit Mode',
+                              icon: Icons.edit_outlined,
+                            ),
+                            if (!isNormal) ...[
+                              const GlassMoreMenuItem(
+                                value: 'clear',
+                                label: 'Bersihkan Data Mode',
+                                icon: Icons.cleaning_services_outlined,
+                                isDestructive: true,
+                              ),
+                              const GlassMoreMenuItem(
+                                value: 'delete',
+                                label: 'Hapus Mode',
+                                icon: Icons.delete_outline_rounded,
+                                isDestructive: true,
+                              ),
+                            ],
+                          ],
                           onSelected: (val) {
                             switch (val) {
                               case 'switch':
@@ -437,81 +528,6 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
                                 break;
                             }
                           },
-                          itemBuilder: (ctx) => [
-                            if (!isActive)
-                              const PopupMenuItem(
-                                value: 'switch',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.swap_horiz_rounded, size: 18),
-                                    SizedBox(width: 10),
-                                    Text('Gunakan Mode Ini', style: TextStyle(fontSize: 13)),
-                                  ],
-                                ),
-                              ),
-                            if (!mode.isDefault)
-                              const PopupMenuItem(
-                                value: 'default',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.star_outline_rounded, size: 18),
-                                    SizedBox(width: 10),
-                                    Text('Jadikan Mode Default', style: TextStyle(fontSize: 13)),
-                                  ],
-                                ),
-                              ),
-                            const PopupMenuItem(
-                              value: 'edit',
-                              height: 40,
-                              child: Row(
-                                children: [
-                                  Icon(Icons.edit_outlined, size: 18),
-                                  SizedBox(width: 10),
-                                  Text('Edit Mode', style: TextStyle(fontSize: 13)),
-                                ],
-                              ),
-                            ),
-                            if (!isNormal) ...[
-                              PopupMenuItem(
-                                value: 'clear',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.cleaning_services_outlined,
-                                        size: 18, color: theme.colorScheme.error),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      'Bersihkan Data Mode',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: theme.colorScheme.error,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                height: 40,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.delete_outline_rounded,
-                                        size: 18, color: theme.colorScheme.error),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      'Hapus Mode',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: theme.colorScheme.error,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
                         ),
                       ],
                     ),
@@ -521,11 +537,6 @@ class _ManageContentModesScreenState extends ConsumerState<ManageContentModesScr
             },
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCreateMode,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Mode Baru'),
       ),
     );
   }
