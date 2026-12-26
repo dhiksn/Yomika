@@ -1,6 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'glass_overlay_style.dart';
@@ -128,13 +125,16 @@ class GlassCompactDialogFrame extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final adaptiveQuality =
-        GlassAdaptiveScopeData.maybeOf(context)?.effectiveQuality;
-    final useBlur = adaptiveQuality != GlassQuality.minimal;
 
-    final surfaceColor = isDark
-        ? const Color(0xFF222226).withValues(alpha: useBlur ? 0.80 : 0.96)
-        : const Color(0xFFFFFFFF).withValues(alpha: useBlur ? 0.84 : 0.98);
+    // Surface semi-transparan dengan gradient tipis memberi kesan kaca tanpa
+    // BackdropFilter. Blur latar di dalam transisi fade/scale sangat berat
+    // karena harus dihitung ulang setiap frame dan membuat dialog tersendat.
+    final surfaceTop = isDark
+        ? const Color(0xFF2A2A2E).withValues(alpha: 0.96)
+        : const Color(0xFFFFFFFF).withValues(alpha: 0.98);
+    final surfaceBottom = isDark
+        ? const Color(0xFF1F1F23).withValues(alpha: 0.95)
+        : const Color(0xFFF4F4F8).withValues(alpha: 0.95);
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.08);
@@ -195,21 +195,18 @@ class GlassCompactDialogFrame extends StatelessWidget {
 
     final radius = BorderRadius.circular(kGlassCompactDialogRadius);
 
-    Widget panel = Container(
+    final panel = Container(
       decoration: BoxDecoration(
-        color: surfaceColor,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [surfaceTop, surfaceBottom],
+        ),
         borderRadius: radius,
         border: Border.all(color: borderColor, width: 0.9),
       ),
       child: innerContent,
     );
-
-    if (useBlur) {
-      panel = BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-        child: panel,
-      );
-    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -220,10 +217,10 @@ class GlassCompactDialogFrame extends StatelessWidget {
             borderRadius: radius,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.16),
-                blurRadius: 32,
-                spreadRadius: -4,
-                offset: const Offset(0, 14),
+                color: Colors.black.withValues(alpha: isDark ? 0.38 : 0.14),
+                blurRadius: 22,
+                spreadRadius: -5,
+                offset: const Offset(0, 10),
               ),
             ],
           ),
@@ -406,7 +403,7 @@ Future<T?> showGlassCompactDialogFrame<T>({
         opacity: curved,
         child: ScaleTransition(
           scale: Tween<double>(begin: 1.08, end: 1.0).animate(curved),
-          child: child,
+          child: RepaintBoundary(child: child),
         ),
       );
     },

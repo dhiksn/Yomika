@@ -114,6 +114,8 @@ void main() {
     await tester.tap(find.text('Buka Mode'));
     await _pumpFrames(tester);
     expect(find.text('Pilih library konten komik'), findsOneWidget);
+    // Dialog tidak memakai BackdropFilter agar transisi buka/tutup halus.
+    expect(find.byType(BackdropFilter), findsNothing);
     expect(find.text('Normal'), findsWidgets);
     expect(find.text('Restricted'), findsWidgets);
     expect(find.text('Kelola'), findsOneWidget);
