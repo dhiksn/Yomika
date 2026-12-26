@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +12,7 @@ import '../../core/storage/local_storage.dart';
 import '../../core/services/backup_service.dart';
 import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class BackupSettingsScreen extends StatefulWidget {
   const BackupSettingsScreen({super.key});
@@ -856,9 +858,27 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
                 ? 'Setiap Minggu'
                 : 'Nonaktif';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pencadangan dan Pemulihan'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Pencadangan dan Pemulihan',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: _isLoading
           ? const Center(
