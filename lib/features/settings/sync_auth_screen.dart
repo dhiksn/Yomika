@@ -130,6 +130,7 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
     final topInset = MediaQuery.paddingOf(context).top;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
+    final isDark = theme.brightness == Brightness.dark;
     return GlassPageScaffold(
       backgroundColor: palette.backgroundColor,
       extendBody: true,
@@ -139,6 +140,11 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
         buttonSize: 36.0,
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
         automaticSurfaceVisibility: true,
+        backdropBlurSigma: 0.0,
+        backdropTint: palette.backgroundColor.withValues(
+          alpha: isDark ? 0.92 : 0.94,
+        ),
+        groupBackdrop: false,
         title: Text(
           'Masuk Akun (${_currentMode.name})',
           maxLines: 1,
@@ -151,7 +157,8 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
           ),
         ),
       ),
-      body: SingleChildScrollView(
+      body: RepaintBoundary(
+        child: SingleChildScrollView(
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -463,6 +470,7 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

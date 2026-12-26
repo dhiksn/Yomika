@@ -71,6 +71,7 @@ class _IosSettingsScaffoldState extends State<IosSettingsScaffold> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = IosSettingsPalette.of(context);
     const toolbarHeight = 48.0;
     final topInset = MediaQuery.paddingOf(context).top;
@@ -85,6 +86,11 @@ class _IosSettingsScaffoldState extends State<IosSettingsScaffold> {
         largeTitleController: _titleController,
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
         automaticSurfaceVisibility: true,
+        backdropBlurSigma: 0.0,
+        backdropTint: palette.backgroundColor.withValues(
+          alpha: isDark ? 0.92 : 0.94,
+        ),
+        groupBackdrop: false,
         title: Text(
           widget.title,
           maxLines: 1,
@@ -98,31 +104,35 @@ class _IosSettingsScaffoldState extends State<IosSettingsScaffold> {
         ),
       ),
       body: widget.loadingBody ??
-          CustomScrollView(
-            controller: _titleController.scrollController,
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(height: topInset + toolbarHeight + 4),
+          RepaintBoundary(
+            child: CustomScrollView(
+              controller: _titleController.scrollController,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
               ),
-              GlassLargeTitle(
-                text: widget.title,
-                controller: _titleController,
-                color: palette.titleColor,
-                padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 14),
-              ),
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ...widget.children,
-                    SizedBox(height: MediaQuery.paddingOf(context).bottom + 32),
-                  ],
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: topInset + toolbarHeight + 4),
                 ),
-              ),
-            ],
+                GlassLargeTitle(
+                  text: widget.title,
+                  controller: _titleController,
+                  color: palette.titleColor,
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 14),
+                ),
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...widget.children,
+                      SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom + 32,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
     );
   }

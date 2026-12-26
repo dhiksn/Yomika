@@ -105,6 +105,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         largeTitleController: _titleController,
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
         automaticSurfaceVisibility: true,
+        backdropBlurSigma: 0.0,
+        backdropTint: backgroundColor.withValues(
+          alpha: isDark ? 0.92 : 0.94,
+        ),
+        groupBackdrop: false,
         title: Text(
           'Pengaturan',
           style: TextStyle(
@@ -115,7 +120,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
         ),
       ),
-      body: CustomScrollView(
+      body: RepaintBoundary(
+        child: CustomScrollView(
         controller: _titleController.scrollController,
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
@@ -301,6 +307,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
