@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../core/storage/local_storage.dart';
@@ -332,6 +333,7 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.arrow_back_rounded),
+                    color: theme.colorScheme.onSurface,
                     tooltip: 'Kembali',
                     onPressed: () {
                       _focusNode.unfocus();
@@ -340,33 +342,27 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
                   ),
                   const SizedBox(width: 4),
                   Expanded(
-                    child: TextField(
+                    child: GlassSearchBar(
                       controller: _controller,
                       focusNode: _focusNode,
-                      style: const TextStyle(fontSize: 16),
-                      decoration: InputDecoration(
-                        hintText: 'Cari manga...',
-                        hintStyle: TextStyle(
-                          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                          fontSize: 15,
-                        ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                      onChanged: (v) => setState(() {}),
+                      placeholder: 'Cari manga...',
+                      onChanged: (_) => setState(() {}),
                       onSubmitted: _submitSearch,
+                      height: 44,
+                      searchIconColor: theme.colorScheme.onSurfaceVariant,
+                      clearIconColor: theme.colorScheme.onSurfaceVariant,
+                      textStyle: TextStyle(
+                        fontSize: 16,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                      placeholderStyle: TextStyle(
+                        fontSize: 15,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.7,
+                        ),
+                      ),
                     ),
                   ),
-                  if (currentText.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                      tooltip: 'Hapus',
-                      onPressed: () {
-                        _controller.clear();
-                        setState(() {});
-                      },
-                    ),
                   IconButton(
                     icon: const Icon(Icons.search_rounded),
                     tooltip: 'Cari',

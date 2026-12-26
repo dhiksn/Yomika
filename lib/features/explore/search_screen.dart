@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/theme/app_theme.dart';
@@ -309,110 +311,124 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return g.isLoading || g.items.isNotEmpty || g.error != null;
     }).toList();
 
+    final colorScheme = theme.colorScheme;
     return ScaffoldMessenger(
-      child: Scaffold(
-        appBar: AppBar(
-          titleSpacing: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (_isEditingQuery && _currentQuery.isNotEmpty) {
-              setState(() => _isEditingQuery = false);
-            } else {
-              Navigator.of(context).pop();
-            }
-          },
-        ),
-        title: _isEditingQuery
-            ? TextField(
-                controller: _editController,
-                focusNode: _editFocusNode,
-                autofocus: true,
-                style: const TextStyle(fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: 'Cari komik...',
-                  border: InputBorder.none,
-                  suffixIcon: _editController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 20),
-                          onPressed: () {
-                            _editController.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
+      child: GlassPageScaffold(
+        appBar: GlassAppBar(
+          centerTitle: false,
+          toolbarHeight: kToolbarHeight,
+          surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+          automaticSurfaceVisibility: false,
+          backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+          bottomBorder: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            color: colorScheme.onSurface,
+            onPressed: () {
+              if (_isEditingQuery && _currentQuery.isNotEmpty) {
+                setState(() => _isEditingQuery = false);
+              } else {
+                Navigator.of(context).pop();
+              }
+            },
+          ),
+          title: _isEditingQuery
+              ? TextField(
+                  controller: _editController,
+                  focusNode: _editFocusNode,
+                  autofocus: true,
+                  style: TextStyle(fontSize: 16, color: colorScheme.onSurface),
+                  decoration: InputDecoration(
+                    hintText: 'Cari komik...',
+                    hintStyle: TextStyle(color: colorScheme.onSurfaceVariant),
+                    border: InputBorder.none,
+                    suffixIcon: _editController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 20),
+                            color: colorScheme.onSurfaceVariant,
+                            onPressed: () {
+                              _editController.clear();
+                              setState(() {});
+                            },
+                          )
+                        : null,
+                  ),
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (val) {
+                    if (val.trim().isNotEmpty) {
+                      _startGlobalSearch(val);
+                    }
+                  },
+                )
+              : GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _isEditingQuery = true;
+                      _editController.text = _currentQuery;
+                    });
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _currentQuery.isEmpty ? 'Cari' : _currentQuery,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 17,
+                          height: 1.2,
+                          color: colorScheme.onSurface,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        'Hasil pencarian',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.normal,
+                          color: colorScheme.onSurfaceVariant,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                textInputAction: TextInputAction.search,
-                onSubmitted: (val) {
-                  if (val.trim().isNotEmpty) {
-                    _startGlobalSearch(val);
-                  }
-                },
-              )
-            : GestureDetector(
-                onTap: () {
+          actions: [
+            if (!_isEditingQuery)
+              IconButton(
+                icon: const Icon(Icons.search_rounded),
+                color: colorScheme.onSurface,
+                onPressed: () {
                   setState(() {
                     _isEditingQuery = true;
                     _editController.text = _currentQuery;
                   });
                 },
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _currentQuery.isEmpty ? 'Cari' : _currentQuery,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                        height: 1.2,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      'Hasil pencarian',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.normal,
-                        color: theme.colorScheme.onSurfaceVariant,
-                        height: 1.1,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-        actions: [
-          if (!_isEditingQuery)
             IconButton(
-              icon: const Icon(Icons.search_rounded),
-              onPressed: () {
-                setState(() {
-                  _isEditingQuery = true;
-                  _editController.text = _currentQuery;
-                });
-              },
+              icon: const Icon(Icons.filter_alt_outlined),
+              color: colorScheme.onSurface,
+              onPressed: () => _openFilterSheet(theme),
             ),
-          IconButton(
-            icon: const Icon(Icons.filter_alt_outlined),
-            onPressed: () => _openFilterSheet(theme),
-          ),
-          const SizedBox(width: 4),
-        ],
-        bottom: _isGlobalSearching
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(2),
-                child: LinearProgressIndicator(
-                  minHeight: 2,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  color: theme.colorScheme.primary,
-                ),
-              )
-            : null,
+            const SizedBox(width: 4),
+          ],
+          bottom: _isGlobalSearching
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(2),
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
+                    color: colorScheme.primary,
+                  ),
+                )
+              : null,
+        ),
+        body: _buildBody(theme, visibleGroups),
       ),
-      body: _buildBody(theme, visibleGroups),
-    ), // Scaffold
-    ); // ScaffoldMessenger
+    );
   }
 
   Widget _buildBody(ThemeData theme, List<_SourceResultGroup> visibleGroups) {

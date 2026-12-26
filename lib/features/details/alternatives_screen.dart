@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
@@ -12,6 +13,7 @@ import '../../shared/models/manga_source.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../../shared/widgets/shimmer_loading.dart';
 import 'manga_details_screen.dart';
 
@@ -816,15 +818,33 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
 
     final progressRatio = _totalSources > 0 ? _completedSources / _totalSources : 0.0;
 
-    return Scaffold(
-      appBar: AppBar(
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
         centerTitle: true,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
         title: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               'Alternatif',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: colorScheme.onSurface,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -832,7 +852,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.normal,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ],
@@ -840,11 +860,13 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
+            color: colorScheme.onSurface,
             tooltip: 'Ubah Pencarian',
             onPressed: _showEditQueryDialog,
           ),
           IconButton(
             icon: const Icon(Icons.filter_list_rounded),
+            color: colorScheme.onSurface,
             tooltip: 'Filter & Urutkan',
             onPressed: _showFilterBottomSheet,
           ),
@@ -855,7 +877,7 @@ class _AlternativesScreenState extends ConsumerState<AlternativesScreen> with Si
               ? LinearProgressIndicator(
                   value: _totalSources > 0 ? progressRatio : null,
                   backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
+                  valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
                   minHeight: 2.5,
                 )
               : const SizedBox(height: 2.5),

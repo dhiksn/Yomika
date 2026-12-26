@@ -1,5 +1,6 @@
 import 'dart:async' show unawaited;
 
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/storage/local_storage.dart';
@@ -1709,58 +1710,50 @@ class FavoritesScreenState extends State<FavoritesScreen>
                       }).toList();
                     }
 
+                    final colorScheme = theme.colorScheme;
                     return Column(
                       children: [
-                        TabBar(
-                          controller: _tabController,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          labelStyle: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.5,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                          child: GlassSegmentedControl.scrollable(
+                            segments: tabs.map((cat) {
+                              final raw = favsForCat(cat);
+                              final count = _filterUnread
+                                  ? raw.where(_isItemUnread).length
+                                  : raw.length;
+                              return GlassSegment(
+                                id: cat,
+                                label: count > 0 ? '$cat · $count' : cat,
+                                semanticLabel: count > 0
+                                    ? '$cat, $count item'
+                                    : cat,
+                                tooltip: count > 0 ? '$cat ($count)' : cat,
+                              );
+                            }).toList(),
+                            selectedIndex: _tabController.index,
+                            onSegmentSelected: (index) {
+                              if (index != _tabController.index) {
+                                _tabController.animateTo(index);
+                              }
+                            },
+                            height: 44,
+                            backgroundColor: colorScheme.surfaceContainerHigh,
+                            indicatorColor: colorScheme.secondaryContainer,
+                            activeSelectedColor: colorScheme.onSecondaryContainer,
+                            selectedTextStyle: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                              color: colorScheme.onSecondaryContainer,
+                            ),
+                            unselectedTextStyle: TextStyle(
+                              fontWeight: FontWeight.normal,
+                              fontSize: 13.5,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            labelPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
                           ),
-                          unselectedLabelStyle: const TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 13.5,
-                          ),
-                          tabs: tabs.map((cat) {
-                            final raw = favsForCat(cat);
-                            final count = _filterUnread ? raw.where(_isItemUnread).length : raw.length;
-                            return Tab(
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(cat),
-                                  if (count > 0) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 1.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: theme
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        '$count',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            );
-                          }).toList(),
                         ),
                         Expanded(
                           child: TabBarView(
@@ -1772,10 +1765,14 @@ class FavoritesScreenState extends State<FavoritesScreen>
                               final items = _filterAndSortItems(rawItems);
 
                               if (rawItems.isEmpty) {
-                                return _buildEmptyState();
+                                return KeyedSubtree(
+                                  key: PageStorageKey('favorites-tab-$tabIndex'),
+                                  child: _buildEmptyState(),
+                                );
                               }
 
                               return Column(
+                                key: PageStorageKey('favorites-tab-$tabIndex'),
                                 children: [
                                   // Subheader Toolbar (Filter chip on left, Sort + List mode on right)
                                   Padding(

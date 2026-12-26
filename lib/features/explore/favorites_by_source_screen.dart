@@ -1,3 +1,4 @@
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +9,7 @@ import '../../shared/models/manga_source.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../../shared/widgets/manga_card.dart';
 import '../../shared/widgets/manga_card_badges.dart';
 import '../../shared/widgets/predictive_back_bottom_sheet.dart';
@@ -839,11 +841,20 @@ class _FavoritesBySourceScreenState
       sourceMap[s.id.toLowerCase()] = s;
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
           onPressed: () {
             if (_isSearching) {
               _stopSearch();
@@ -857,24 +868,29 @@ class _FavoritesBySourceScreenState
                 controller: _searchController,
                 focusNode: _searchFocusNode,
                 autofocus: true,
-                style: const TextStyle(fontSize: 16),
+                style: TextStyle(fontSize: 16, color: colorScheme.onSurface),
                 decoration: InputDecoration(
                   hintText: 'Cari di favorit...',
                   border: InputBorder.none,
                   hintStyle: TextStyle(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    color: colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
               )
-            : const Text(
+            : Text(
                 'Favorit per Sumber',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  color: colorScheme.onSurface,
+                ),
               ),
         actions: [
           if (_isSearching)
             if (_searchQuery.isNotEmpty)
               IconButton(
                 icon: const Icon(Icons.close_rounded),
+                color: colorScheme.onSurface,
                 onPressed: () {
                   _searchController.clear();
                   _searchQuery = '';
@@ -886,12 +902,13 @@ class _FavoritesBySourceScreenState
           else
             IconButton(
               icon: const Icon(Icons.search_rounded),
+              color: colorScheme.onSurface,
               tooltip: 'Cari',
               onPressed: _startSearch,
             ),
           PopupMenuButton<String>(
             tooltip: 'Urutkan',
-            icon: const Icon(Icons.swap_vert_rounded),
+            icon: Icon(Icons.swap_vert_rounded, color: colorScheme.onSurface),
             offset: const Offset(0, 40),
             initialValue: _sortOrder,
             onSelected: (val) {
@@ -910,6 +927,7 @@ class _FavoritesBySourceScreenState
           ),
           IconButton(
             icon: const Icon(Icons.view_agenda_outlined),
+            color: colorScheme.onSurface,
             tooltip: 'Mode daftar',
             onPressed: _showListModeSheet,
           ),
@@ -917,6 +935,7 @@ class _FavoritesBySourceScreenState
         ],
       ),
       body: SafeArea(
+        top: false,
         child: Column(
           children: [
             Expanded(
@@ -968,59 +987,54 @@ class _FavoritesBySourceScreenState
 
                   return Column(
                     children: [
-                      TabBar(
-                        controller: tabCtrl,
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.start,
-                        indicatorSize: TabBarIndicatorSize.tab,
-                        labelStyle: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
-                        ),
-                        unselectedLabelStyle: const TextStyle(
-                          fontWeight: FontWeight.normal,
-                          fontSize: 13.5,
-                        ),
-                        tabs: tabs.map((srcKey) {
-                          final raw = favsForSource(srcKey);
-                          final count = _filterUnread
-                              ? raw.where(_isItemUnread).length
-                              : raw.length;
-                          final displayName =
-                              _formatSourceName(srcKey, sourceMap);
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        child: GlassSegmentedControl.scrollable(
+                          segments: tabs.map((srcKey) {
+                            final raw = favsForSource(srcKey);
+                            final count = _filterUnread
+                                ? raw.where(_isItemUnread).length
+                                : raw.length;
+                            final displayName =
+                                _formatSourceName(srcKey, sourceMap);
 
-                          return Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(displayName),
-                                if (count > 0) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 1.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: theme.colorScheme
-                                          .surfaceContainerHighest,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      '$count',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: theme
-                                            .colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          );
-                        }).toList(),
+                            return GlassSegment(
+                              id: srcKey,
+                              label: count > 0
+                                  ? '$displayName · $count'
+                                  : displayName,
+                              semanticLabel: count > 0
+                                  ? '$displayName, $count item'
+                                  : displayName,
+                              tooltip: count > 0
+                                  ? '$displayName ($count)'
+                                  : displayName,
+                            );
+                          }).toList(),
+                          selectedIndex: tabCtrl.index,
+                          onSegmentSelected: (index) {
+                            if (index != tabCtrl.index) {
+                              tabCtrl.animateTo(index);
+                            }
+                          },
+                          height: 44,
+                          backgroundColor: colorScheme.surfaceContainerHigh,
+                          indicatorColor: colorScheme.secondaryContainer,
+                          activeSelectedColor: colorScheme.onSecondaryContainer,
+                          selectedTextStyle: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13.5,
+                            color: colorScheme.onSecondaryContainer,
+                          ),
+                          unselectedTextStyle: TextStyle(
+                            fontWeight: FontWeight.normal,
+                            fontSize: 13.5,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                          ),
+                        ),
                       ),
                       Expanded(
                         child: TabBarView(
@@ -1032,15 +1046,19 @@ class _FavoritesBySourceScreenState
                             final items = _filterAndSortItems(rawItems);
 
                             if (rawItems.isEmpty) {
-                              return const EmptyView(
-                                icon: Icons.collections_bookmark_outlined,
-                                title: 'Belum Ada Komik',
-                                subtitle:
-                                    'Tidak ada komik favorit untuk sumber ini.',
+                              return KeyedSubtree(
+                                key: PageStorageKey('source-favorites-tab-$tabIndex'),
+                                child: const EmptyView(
+                                  icon: Icons.collections_bookmark_outlined,
+                                  title: 'Belum Ada Komik',
+                                  subtitle:
+                                      'Tidak ada komik favorit untuk sumber ini.',
+                                ),
                               );
                             }
 
                             return Column(
+                              key: PageStorageKey('source-favorites-tab-$tabIndex'),
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
