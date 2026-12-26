@@ -58,6 +58,10 @@ void main() {
     await _pumpFrames(tester);
 
     expect(find.byType(GlassMenu), findsOneWidget);
+    expect(
+      tester.widget<GlassMenu>(find.byType(GlassMenu)).enableContinuousSwipe,
+      isTrue,
+    );
     expect(find.byTooltip('Opsi lainnya'), findsOneWidget);
     expect(find.text('Aksi Satu'), findsNothing);
 

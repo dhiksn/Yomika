@@ -78,6 +78,9 @@ class GlassMenuDropdown<T> extends StatelessWidget {
       quality: GlassQuality.minimal,
       morphSpeed: MorphSpeed.fast,
       enableInteractionGlow: false,
+      // Izinkan press lalu geser jari vertikal ke item menu (slide-to-select)
+      // tanpa harus mengangkat jari dulu.
+      enableContinuousSwipe: true,
       autoAdjustToScreen: true,
       menuWidth: menuWidth,
       menuPadding: const EdgeInsets.all(12),
