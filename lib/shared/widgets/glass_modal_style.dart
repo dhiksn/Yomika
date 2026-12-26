@@ -1,21 +1,17 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'glass_overlay_style.dart';
 
-const Duration kGlassModalOpenDuration = Duration(milliseconds: 220);
-const Duration kGlassModalCloseDuration = Duration(milliseconds: 200);
+const Duration kGlassModalOpenDuration = Duration(milliseconds: 240);
+const Duration kGlassModalCloseDuration = Duration(milliseconds: 190);
 const double kSolidSheetMaxHeightFraction = 0.7;
-const double kGlassCompactDialogMaxWidth = 300;
-const double kGlassCompactDialogRadius = 20;
-const double kGlassCompactDialogPadding = 16;
+const double kGlassCompactDialogMaxWidth = 310;
+const double kGlassCompactDialogRadius = 28;
+const double kGlassCompactDialogPadding = 20;
 const double kGlassCompactTouchTarget = 48;
-
-/// Modal memakai jalur minimal (tanpa shader) dan tanpa blur agar animasi
-/// buka/tutup tetap halus di perangkat kelas menengah.
-LiquidGlassSettings _glassModalSettings(BuildContext context) {
-  return glassOverlaySettings(context).copyWith(blur: 0, frost: 0);
-}
 
 /// Bottom sheet SOLID dari colorScheme, tanpa kaca dan tanpa blur.
 /// Sudut atas membulat, drag handle opsional, tinggi maksimal 70% layar.
@@ -110,7 +106,9 @@ class GlassCompactDialogAction {
   });
 }
 
-/// Frame dialog kaca ringkas: padding 16, radius 20, tombol minimal 48 dp.
+/// Frame dialog kaca bergaya iOS 26: sudut superellipse membulat besar,
+/// frosted backdrop blur adaptif (menghormati mode "Kurangi efek kaca"),
+/// border spekular tipis, dan tombol kapsul (pill) penuh.
 class GlassCompactDialogFrame extends StatelessWidget {
   final String? title;
   final Widget content;
@@ -129,6 +127,21 @@ class GlassCompactDialogFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final adaptiveQuality =
+        GlassAdaptiveScopeData.maybeOf(context)?.effectiveQuality;
+    final useBlur = adaptiveQuality != GlassQuality.minimal;
+
+    final surfaceColor = isDark
+        ? const Color(0xFF222226).withValues(alpha: useBlur ? 0.80 : 0.96)
+        : const Color(0xFFFFFFFF).withValues(alpha: useBlur ? 0.84 : 0.98);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.08);
+    final titleColor = isDark
+        ? const Color(0xFFF5F5F7)
+        : const Color(0xFF000000);
+
     final scrollChild = title == null
         ? content
         : Column(
@@ -138,52 +151,85 @@ class GlassCompactDialogFrame extends StatelessWidget {
               Text(
                 title!,
                 style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: scheme.onSurface,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.35,
+                  color: titleColor,
                 ),
               ),
               const SizedBox(height: 8),
               content,
             ],
           );
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: GlassContainer.card(
-        settings: _glassModalSettings(context),
-        quality: GlassQuality.minimal,
-        shape: const LiquidRoundedSuperellipse(
-          borderRadius: kGlassCompactDialogRadius,
+
+    final innerContent = Material(
+      type: MaterialType.transparency,
+      child: DefaultTextStyle(
+        style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+          color: scheme.onSurface,
         ),
-        padding: EdgeInsets.zero,
-        child: Material(
-          type: MaterialType.transparency,
-          child: DefaultTextStyle(
-            style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-              color: scheme.onSurface,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      kGlassCompactDialogPadding,
-                      kGlassCompactDialogPadding,
-                      kGlassCompactDialogPadding,
-                      8,
-                    ),
-                    child: scrollChild,
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  kGlassCompactDialogPadding,
+                  kGlassCompactDialogPadding,
+                  kGlassCompactDialogPadding,
+                  actions.isEmpty ? kGlassCompactDialogPadding : 12,
                 ),
-                if (actions.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                    child: _CompactDialogActions(actions: actions),
-                  ),
-              ],
+                child: scrollChild,
+              ),
             ),
+            if (actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                child: _CompactDialogActions(actions: actions),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    final radius = BorderRadius.circular(kGlassCompactDialogRadius);
+
+    Widget panel = Container(
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: radius,
+        border: Border.all(color: borderColor, width: 0.9),
+      ),
+      child: innerContent,
+    );
+
+    if (useBlur) {
+      panel = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        child: panel,
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.16),
+                blurRadius: 32,
+                spreadRadius: -4,
+                offset: const Offset(0, 14),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: panel,
           ),
         ),
       ),
@@ -198,68 +244,106 @@ class _CompactDialogActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      runSpacing: 4,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    if (actions.length == 1) {
+      return _buildPillButton(context, scheme, isDark, actions.first);
+    }
+
+    if (actions.length == 2) {
+      return Row(
+        children: [
+          Expanded(
+            child: _buildPillButton(context, scheme, isDark, actions[0]),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _buildPillButton(context, scheme, isDark, actions[1]),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final action in actions)
-          _buildButton(context, scheme, action),
+        for (var i = 0; i < actions.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _buildPillButton(context, scheme, isDark, actions[i]),
+        ],
       ],
     );
   }
 
-  Widget _buildButton(
+  Widget _buildPillButton(
     BuildContext context,
     ColorScheme scheme,
+    bool isDark,
     GlassCompactDialogAction action,
   ) {
     final isFilled = action.isPrimary || action.tintColor != null;
-    final fill = action.tintColor ??
-        (action.isPrimary ? scheme.primary : null);
-    final foreground = action.foregroundColor ??
-        (action.isDestructive
-            ? scheme.error
-            : (isFilled ? scheme.onPrimary : scheme.primary));
-    const shape = StadiumBorder();
-    const minimumSize = Size(0, kGlassCompactTouchTarget);
-    const padding = EdgeInsets.symmetric(horizontal: 14);
-    const textStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+    final isDestructiveTint = action.isDestructive && !isFilled;
+
+    final Color bgColor;
+    final Color fgColor;
 
     if (isFilled) {
-      return FilledButton(
-        onPressed: action.onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: fill,
-          foregroundColor: foreground,
-          minimumSize: minimumSize,
-          padding: padding,
-          tapTargetSize: MaterialTapTargetSize.padded,
-          shape: shape,
-          textStyle: textStyle,
-        ),
-        child: Text(action.label),
-      );
+      bgColor = action.tintColor ?? scheme.primary;
+      fgColor = action.foregroundColor ??
+          (action.tintColor != null ? Colors.white : scheme.onPrimary);
+    } else if (isDestructiveTint) {
+      bgColor = scheme.error.withValues(alpha: isDark ? 0.22 : 0.12);
+      fgColor = action.foregroundColor ?? scheme.error;
+    } else {
+      bgColor = isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.06);
+      fgColor = action.foregroundColor ??
+          (isDark ? const Color(0xFFF5F5F7) : const Color(0xFF1C1C1E));
     }
 
-    return TextButton(
-      onPressed: action.onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: foreground,
-        minimumSize: minimumSize,
-        padding: padding,
-        tapTargetSize: MaterialTapTargetSize.padded,
-        shape: shape,
-        textStyle: textStyle,
+    final enabled = action.onPressed != null;
+
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.45,
+      child: Material(
+        color: bgColor,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: action.onPressed,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kGlassCompactTouchTarget,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Center(
+                child: Text(
+                  action.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                    color: fgColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      child: Text(action.label),
     );
   }
 }
 
-/// Dialog kaca ringkas dengan transisi fade + scale 220/200 ms.
+/// Dialog kaca ringkas dengan transisi iOS (fade + subtle zoom-in 1.08 → 1.0).
 Future<T?> showGlassCompactDialog<T>({
   required BuildContext context,
   required Widget content,
@@ -321,7 +405,7 @@ Future<T?> showGlassCompactDialogFrame<T>({
       return FadeTransition(
         opacity: curved,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+          scale: Tween<double>(begin: 1.08, end: 1.0).animate(curved),
           child: child,
         ),
       );

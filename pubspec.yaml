@@ -1,5 +1,5 @@
 name: manga_app
-description: "A new Flutter project."
+description: "Aplikasi pembaca komik/manga Android berbasis **Flutter** dan **Material 3**, dirancang bebas iklan dengan pengalaman baca yang halus, sinkronisasi lintas perangkat, dan pembaruan langsung dari GitHub Releases."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.4.9
 

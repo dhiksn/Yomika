@@ -18,5 +18,5 @@ LiquidGlassSettings glassOverlaySettings(BuildContext context) {
 }
 
 Color glassOverlayBarrierColor(BuildContext context) {
-  return Theme.of(context).colorScheme.scrim.withValues(alpha: 0.45);
+  return Theme.of(context).colorScheme.scrim.withValues(alpha: 0.38);
 }
