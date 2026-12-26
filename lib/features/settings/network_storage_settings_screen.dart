@@ -1,8 +1,11 @@
+﻿import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/network/parser_channel.dart';
 import '../../core/network/app_http_overrides.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 import '../../shared/widgets/sliced_page_image.dart';
 
 class NetworkStorageSettingsScreen extends StatefulWidget {
@@ -13,6 +16,68 @@ class NetworkStorageSettingsScreen extends StatefulWidget {
 }
 
 class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScreen> {
+  void _showChoiceDialog({
+    required String title,
+    required List<Map<String, dynamic>> options,
+    required dynamic currentValue,
+    required Future<void> Function(dynamic value, BuildContext dialogCtx) onSelected,
+  }) {
+    showGlassCompactDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      title: title,
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: options.map((opt) {
+              final isSelected = currentValue == opt['value'];
+              final desc = opt['desc'] as String?;
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                minVerticalPadding: 2,
+                title: Text(
+                  opt['label'] as String,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  ),
+                ),
+                subtitle: desc != null
+                    ? Text(
+                        desc,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : null,
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 18,
+                      )
+                    : null,
+                onTap: () => onSelected(opt['value'], dialogCtx),
+              );
+            }).toList(),
+          );
+        },
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Tutup',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+
   void _showDohDialog() {
     final current = LocalStorage.getDohProvider();
     final options = [
@@ -24,108 +89,52 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
       {'label': 'Kustom DoH (URL Sendiri)', 'value': 'custom', 'desc': 'Gunakan server DoH kustom (mis. NextDNS, dsb)'},
     ];
 
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('DNS over HTTPS (DoH)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['value'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(opt['label']!, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              Navigator.pop(ctx);
-              if (opt['value'] == 'custom') {
-                _showCustomDohDialog();
-              } else {
-                await LocalStorage.setDohProvider(opt['value']!);
-                await ParserChannel.setDohConfig(opt['value']!);
-                if (!mounted) return;
-                setState(() {});
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    behavior: SnackBarBehavior.floating,
-                    margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                    content: Text(opt['value'] == 'none'
-                        ? 'DoH dinonaktifkan (DNS Sistem aktif)'
-                        : 'DoH aktif: ${opt['label']}'),
-                  ),
-                );
-              }
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'DNS over HTTPS (DoH)',
+      options: options,
+      currentValue: current,
+      onSelected: (value, ctx) async {
+        Navigator.pop(ctx);
+        if (value == 'custom') {
+          _showCustomDohDialog();
+          return;
+        }
+        final v = value as String;
+        await LocalStorage.setDohProvider(v);
+        await ParserChannel.setDohConfig(v);
+        if (!mounted) return;
+        setState(() {});
+        final label = options.firstWhere((o) => o['value'] == v)['label'];
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+            content: Text(v == 'none'
+                ? 'DoH dinonaktifkan (DNS Sistem aktif)'
+                : 'DoH aktif: $label'),
+          ),
+        );
+      },
     );
   }
 
-  void _showCustomDohDialog() {
-    final controller = TextEditingController(text: LocalStorage.getCustomDohUrl());
-    showDialog(
+  Future<void> _showCustomDohDialog() async {
+    final result = await showGlassCompactDialogFrame<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Server DoH Kustom', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Masukkan endpoint URL DNS over HTTPS (DoH):',
-              style: TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: 'https://dns.nextdns.io/xxxxxx',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final url = controller.text.trim();
-              if (url.isNotEmpty) {
-                await LocalStorage.setDohProvider('custom');
-                await LocalStorage.setCustomDohUrl(url);
-                await ParserChannel.setDohConfig('custom', customUrl: url);
-              } else {
-                await LocalStorage.setDohProvider('none');
-                await ParserChannel.setDohConfig('none');
-              }
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  behavior: SnackBarBehavior.floating,
-                  margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-                  content: Text(url.isNotEmpty
-                      ? 'DoH Kustom aktif: $url'
-                      : 'DoH dinonaktifkan'),
-                ),
-              );
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+      barrierDismissible: true,
+      builder: (_) => _CustomDohDialog(
+        initialUrl: LocalStorage.getCustomDohUrl(),
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+        content: Text(result.isNotEmpty
+            ? 'DoH Kustom aktif: $result'
+            : 'DoH dinonaktifkan'),
       ),
     );
   }
@@ -138,196 +147,136 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
       {'label': 'Langsung (Tanpa Proxy)', 'value': 'none', 'desc': 'Hanya unduh gambar langsung dari server sumber'},
     ];
 
-    showDialog(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Proxy Gambar (Image Proxy)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        children: options.map((opt) {
-          final isSelected = current == opt['value'];
-          return ListTile(
-            dense: true,
-            visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
-            title: Text(opt['label']!, style: TextStyle(fontSize: 13.5, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500)),
-            subtitle: Text(opt['desc']!, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            trailing: isSelected ? Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 20) : null,
-            onTap: () async {
-              await LocalStorage.setImageProxy(opt['value']!);
-              if (!ctx.mounted) return;
-              Navigator.pop(ctx);
-              setState(() {});
-            },
-          );
-        }).toList(),
-      ),
+    _showChoiceDialog(
+      title: 'Proxy Gambar (Image Proxy)',
+      options: options,
+      currentValue: current,
+      onSelected: (value, ctx) async {
+        await LocalStorage.setImageProxy(value as String);
+        if (!ctx.mounted) return;
+        Navigator.pop(ctx);
+        setState(() {});
+      },
     );
   }
 
-  void _showManualProxyDialog() {
-    final hostController = TextEditingController(text: LocalStorage.getManualProxyHost());
-    final portController = TextEditingController(text: LocalStorage.getManualProxyPort().toString());
-    String type = LocalStorage.getManualProxyType();
-
-    showDialog(
+  Future<void> _showManualProxyDialog() async {
+    final saved = await showGlassCompactDialogFrame<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-          contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: const Text('Konfigurasi Proxy Manual', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const Text('Protokol:', style: TextStyle(fontSize: 13.5)),
-                  const SizedBox(width: 14),
-                  DropdownButton<String>(
-                    value: type,
-                    isDense: true,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                    items: const [
-                      DropdownMenuItem(value: 'HTTP', child: Text('HTTP')),
-                      DropdownMenuItem(value: 'SOCKS5', child: Text('SOCKS5')),
-                    ],
-                    onChanged: (val) {
-                      if (val != null) setDialogState(() => type = val);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: hostController,
-                style: const TextStyle(fontSize: 13.5),
-                decoration: const InputDecoration(
-                  labelText: 'Alamat Host / IP',
-                  hintText: '127.0.0.1',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: portController,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(fontSize: 13.5),
-                decoration: const InputDecoration(
-                  labelText: 'Port',
-                  hintText: '8080',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-              onPressed: () async {
-                final host = hostController.text.trim();
-                final port = int.tryParse(portController.text.trim()) ?? 8080;
-                await LocalStorage.setManualProxy(
-                  enabled: host.isNotEmpty,
-                  host: host,
-                  port: port,
-                  type: type,
-                );
-                AppHttpOverrides.install();
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                setState(() {});
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text(host.isNotEmpty ? 'Proxy disimpan ($type $host:$port)' : 'Proxy dinonaktifkan')),
-                );
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
-        ),
+      barrierDismissible: true,
+      builder: (_) => _ManualProxyDialog(
+        initialHost: LocalStorage.getManualProxyHost(),
+        initialPort: LocalStorage.getManualProxyPort().toString(),
+        initialType: LocalStorage.getManualProxyType(),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    setState(() {});
+    final host = LocalStorage.getManualProxyHost();
+    final port = LocalStorage.getManualProxyPort();
+    final type = LocalStorage.getManualProxyType();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+        content: Text(host.isNotEmpty
+            ? 'Proxy disimpan ($type $host:$port)'
+            : 'Proxy dinonaktifkan'),
       ),
     );
   }
 
   void _confirmClearHistory() {
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    BuildContext? dialogContext;
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Bersihkan Riwayat Baca', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Hapus semua riwayat membaca komik secara permanen?',
-          style: TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-              visualDensity: VisualDensity.compact,
+      barrierDismissible: true,
+      title: 'Bersihkan Riwayat Baca',
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          final theme = Theme.of(dialogCtx);
+          return Text(
+            'Hapus semua riwayat membaca komik secara permanen?',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: theme.colorScheme.onSurface,
             ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await LocalStorage.clearHistory();
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Riwayat membaca berhasil dibersihkan')),
-              );
-            },
-            child: const Text('Hapus'),
-          ),
-        ],
+          );
+        },
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () async {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+            await LocalStorage.clearHistory();
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Riwayat membaca berhasil dibersihkan')),
+            );
+          },
+        ),
+      ],
     );
   }
 
   void _confirmClearFeed() {
-    showDialog(
+    final scheme = Theme.of(context).colorScheme;
+    BuildContext? dialogContext;
+    showGlassCompactDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Bersihkan Umpan Pembaruan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: const Text(
-          'Hapus semua daftar pembaruan di Umpan?',
-          style: TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade700,
-              visualDensity: VisualDensity.compact,
+      barrierDismissible: true,
+      title: 'Bersihkan Umpan Pembaruan',
+      content: Builder(
+        builder: (dialogCtx) {
+          dialogContext = dialogCtx;
+          final theme = Theme.of(dialogCtx);
+          return Text(
+            'Hapus semua daftar pembaruan di Umpan?',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.35,
+              color: theme.colorScheme.onSurface,
             ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await LocalStorage.clearFeed();
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Umpan pembaruan berhasil dibersihkan')),
-              );
-            },
-            child: const Text('Hapus'),
-          ),
-        ],
+          );
+        },
       ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+          },
+        ),
+        GlassCompactDialogAction(
+          label: 'Hapus',
+          tintColor: scheme.error,
+          foregroundColor: scheme.onError,
+          onPressed: () async {
+            final ctx = dialogContext;
+            if (ctx != null && ctx.mounted) Navigator.pop(ctx);
+            await LocalStorage.clearFeed();
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Umpan pembaruan berhasil dibersihkan')),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -341,9 +290,27 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
     final proxyHost = LocalStorage.getManualProxyHost();
     final proxyPort = LocalStorage.getManualProxyPort();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Penyimpanan & Jaringan'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Penyimpanan & Jaringan',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: ListView(
         children: [
@@ -460,6 +427,224 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CustomDohDialog extends StatefulWidget {
+  final String initialUrl;
+
+  const _CustomDohDialog({required this.initialUrl});
+
+  @override
+  State<_CustomDohDialog> createState() => _CustomDohDialogState();
+}
+
+class _CustomDohDialogState extends State<_CustomDohDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialUrl);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final url = _controller.text.trim();
+    if (url.isNotEmpty) {
+      await LocalStorage.setDohProvider('custom');
+      await LocalStorage.setCustomDohUrl(url);
+      await ParserChannel.setDohConfig('custom', customUrl: url);
+    } else {
+      await LocalStorage.setDohProvider('none');
+      await ParserChannel.setDohConfig('none');
+    }
+    if (!mounted) return;
+    Navigator.pop(context, url);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return GlassCompactDialogFrame(
+      content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Server DoH Kustom',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Masukkan endpoint URL DNS over HTTPS (DoH):',
+                style: TextStyle(fontSize: 12.5, color: scheme.onSurface),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: 'https://dns.nextdns.io/xxxxxx',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.pop(context),
+        ),
+        GlassCompactDialogAction(
+          label: 'Simpan',
+          isPrimary: true,
+          onPressed: _save,
+        ),
+      ],
+    );
+  }
+}
+
+class _ManualProxyDialog extends StatefulWidget {
+  final String initialHost;
+  final String initialPort;
+  final String initialType;
+
+  const _ManualProxyDialog({
+    required this.initialHost,
+    required this.initialPort,
+    required this.initialType,
+  });
+
+  @override
+  State<_ManualProxyDialog> createState() => _ManualProxyDialogState();
+}
+
+class _ManualProxyDialogState extends State<_ManualProxyDialog> {
+  late final TextEditingController _hostController;
+  late final TextEditingController _portController;
+  late String _type;
+
+  @override
+  void initState() {
+    super.initState();
+    _hostController = TextEditingController(text: widget.initialHost);
+    _portController = TextEditingController(text: widget.initialPort);
+    _type = widget.initialType;
+  }
+
+  @override
+  void dispose() {
+    _hostController.dispose();
+    _portController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final host = _hostController.text.trim();
+    final port = int.tryParse(_portController.text.trim()) ?? 8080;
+    await LocalStorage.setManualProxy(
+      enabled: host.isNotEmpty,
+      host: host,
+      port: port,
+      type: _type,
+    );
+    AppHttpOverrides.install();
+    if (!mounted) return;
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return GlassCompactDialogFrame(
+      content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Konfigurasi Proxy Manual',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Text('Protokol:', style: TextStyle(fontSize: 13.5, color: scheme.onSurface)),
+                  const SizedBox(width: 14),
+                  DropdownButton<String>(
+                    value: _type,
+                    isDense: true,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'HTTP', child: Text('HTTP')),
+                      DropdownMenuItem(value: 'SOCKS5', child: Text('SOCKS5')),
+                    ],
+                    onChanged: (val) {
+                      if (val != null) setState(() => _type = val);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _hostController,
+                style: const TextStyle(fontSize: 13.5),
+                decoration: const InputDecoration(
+                  labelText: 'Alamat Host / IP',
+                  hintText: '127.0.0.1',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _portController,
+                keyboardType: TextInputType.number,
+                style: const TextStyle(fontSize: 13.5),
+                decoration: const InputDecoration(
+                  labelText: 'Port',
+                  hintText: '8080',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+            ],
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.pop(context),
+        ),
+        GlassCompactDialogAction(
+          label: 'Simpan',
+          isPrimary: true,
+          onPressed: _save,
+        ),
+      ],
     );
   }
 }

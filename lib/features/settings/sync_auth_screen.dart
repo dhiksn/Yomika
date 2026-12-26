@@ -1,7 +1,10 @@
+﻿import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
+import '../../shared/widgets/glass_modal_style.dart';
+import '../../shared/widgets/glass_page_scaffold.dart';
 
 class SyncAuthScreen extends StatefulWidget {
   final String? modeId;
@@ -37,258 +40,27 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
     super.dispose();
   }
 
-  void _showChangeServerDialog() {
-    final currentUrl = LocalStorage.getSyncServerUrl(modeId: _currentModeId);
-    final customCtrl = TextEditingController(text: currentUrl);
-    bool isTesting = false;
-    String? testMsg;
-    bool? isOnline;
-
-    final presets = [
-      {'name': 'Server Resmi Kotatsu', 'url': 'https://sync.kotatsuredo.app'},
-      {'name': 'Cringe Studios Server', 'url': 'https://kotatsu.cringe-studios.com'},
-      {'name': 'Dhiksn Server', 'url': 'https://sync.dhiksn.my.id'},
-    ];
-
-    showDialog(
+  Future<void> _showChangeServerDialog() async {
+    final saved = await showGlassCompactDialogFrame<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final theme = Theme.of(ctx);
-          return AlertDialog(
-            titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-            contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            title: const Text('Alamat Server Sinkronisasi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Pilih server resmi atau gunakan VPS / domain mandiri:',
-                    style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 8),
-                  ...presets.map((p) {
-                    final isSel = customCtrl.text.trim() == p['url'];
-                    return ListTile(
-                      dense: true,
-                      visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                      title: Text(
-                        p['name']!,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(p['url']!, style: const TextStyle(fontSize: 11)),
-                      trailing: isSel ? const Icon(Icons.check_circle_rounded, color: Colors.green, size: 18) : null,
-                      onTap: () {
-                        setDialogState(() {
-                          customCtrl.text = p['url']!;
-                          testMsg = null;
-                          isOnline = null;
-                        });
-                      },
-                    );
-                  }),
-                  const Divider(height: 14),
-                  const Text(
-                    'Server Mandiri / VPS:',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: customCtrl,
-                    style: const TextStyle(fontSize: 13),
-                    decoration: const InputDecoration(
-                      hintText: 'https://sync.dhiksn.my.id',
-                      hintStyle: TextStyle(fontSize: 12.5),
-                      prefixIcon: Icon(Icons.dns_outlined, size: 20),
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                    ),
-                    onChanged: (_) {
-                      if (testMsg != null) {
-                        setDialogState(() {
-                          testMsg = null;
-                          isOnline = null;
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        ),
-                        onPressed: isTesting
-                            ? null
-                            : () async {
-                                final target = customCtrl.text.trim();
-                                if (target.isEmpty) return;
-                                setDialogState(() {
-                                  isTesting = true;
-                                  testMsg = null;
-                                });
-                                final res = await SyncService.testConnection(target);
-                                setDialogState(() {
-                                  isTesting = false;
-                                  isOnline = res.isOnline;
-                                  testMsg = res.message;
-                                });
-                              },
-                        icon: isTesting
-                            ? const SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.network_ping_rounded, size: 15),
-                        label: const Text('Tes Koneksi', style: TextStyle(fontSize: 11.5)),
-                      ),
-                      const SizedBox(width: 8),
-                      if (testMsg != null)
-                        Expanded(
-                          child: Text(
-                            testMsg!,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isOnline == true ? Colors.green[700] : Colors.redAccent,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Batal'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                onPressed: () async {
-                  final target = customCtrl.text.trim();
-                  if (target.isNotEmpty) {
-                    await LocalStorage.setSyncServerUrl(target, modeId: _currentModeId);
-                    if (!mounted) return;
-                    setState(() {});
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('Simpan'),
-              ),
-            ],
-          );
-        },
+      barrierDismissible: true,
+      builder: (_) => _ChangeServerDialog(
+        initialUrl: LocalStorage.getSyncServerUrl(modeId: _currentModeId),
+        modeId: _currentModeId,
       ),
     );
+    if (saved == true && mounted) {
+      setState(() {});
+    }
   }
 
   void _showForgotPasswordDialog() {
-    final emailCtrl = TextEditingController(text: _emailController.text.trim());
-    bool isSending = false;
-    String? statusMsg;
-    bool isSuccess = false;
-
-    showDialog(
+    showGlassCompactDialogFrame<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final theme = Theme.of(ctx);
-          return AlertDialog(
-            titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
-            contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            title: const Text('Lupa Kata Sandi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Masukkan email akun sinkronisasi Anda untuk mengirimkan permintaan pemulihan kata sandi ke server.',
-                  style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    prefixIcon: Icon(Icons.email_outlined, size: 20),
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  ),
-                ),
-                if (statusMsg != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    statusMsg!,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: isSuccess ? Colors.green[700] : Colors.redAccent,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Tutup'),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                onPressed: isSending
-                    ? null
-                    : () async {
-                        final email = emailCtrl.text.trim();
-                        if (email.isEmpty) return;
-                        setDialogState(() {
-                          isSending = true;
-                          statusMsg = null;
-                        });
-
-                        try {
-                          await SyncService.forgotPassword(email: email, modeId: _currentModeId);
-                          setDialogState(() {
-                            isSending = false;
-                            isSuccess = true;
-                            statusMsg = 'Instruksi pemulihan telah dikirim (periksa email Anda).';
-                          });
-                        } catch (e) {
-                          setDialogState(() {
-                            isSending = false;
-                            isSuccess = false;
-                            statusMsg = e.toString().replaceAll('Exception: ', '');
-                          });
-                        }
-                      },
-                child: isSending
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Text('Kirim'),
-              ),
-            ],
-          );
-        },
+      barrierDismissible: true,
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: _emailController.text.trim(),
+        modeId: _currentModeId,
       ),
     );
   }
@@ -352,9 +124,27 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
     final theme = Theme.of(context);
     final currentServer = LocalStorage.getSyncServerUrl(modeId: _currentModeId);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Masuk Akun (${_currentMode.name})'),
+    final colorScheme = theme.colorScheme;
+    return GlassPageScaffold(
+      appBar: GlassAppBar(
+        centerTitle: false,
+        toolbarHeight: kToolbarHeight,
+        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
+        automaticSurfaceVisibility: false,
+        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
+        bottomBorder: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          color: colorScheme.onSurface,
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(
+          'Masuk Akun (${_currentMode.name})',
+          style: theme.appBarTheme.titleTextStyle,
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -668,6 +458,341 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String initialEmail;
+  final String modeId;
+
+  const _ForgotPasswordDialog({
+    required this.initialEmail,
+    required this.modeId,
+  });
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _emailCtrl;
+  bool _isSending = false;
+  String? _statusMsg;
+  bool _isSuccess = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailCtrl = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_isSending) return;
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty) return;
+    setState(() {
+      _isSending = true;
+      _statusMsg = null;
+    });
+    try {
+      await SyncService.forgotPassword(email: email, modeId: widget.modeId);
+      if (!mounted) return;
+      setState(() {
+        _isSending = false;
+        _isSuccess = true;
+        _statusMsg = 'Instruksi pemulihan telah dikirim (periksa email Anda).';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSending = false;
+        _isSuccess = false;
+        _statusMsg = e.toString().replaceAll('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return GlassCompactDialogFrame(
+      content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Lupa Kata Sandi',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Masukkan email akun sinkronisasi Anda untuk mengirimkan permintaan pemulihan kata sandi ke server.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: Icon(Icons.email_outlined, size: 20),
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                ),
+              ),
+              if (_isSending) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Mengirim permintaan...',
+                        style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (_statusMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _statusMsg!,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: _isSuccess ? scheme.primary : scheme.error,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ],
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Tutup',
+          onPressed: () => Navigator.pop(context),
+        ),
+        GlassCompactDialogAction(
+          label: 'Kirim',
+          isPrimary: true,
+          onPressed: _isSending ? null : _send,
+        ),
+      ],
+    );
+  }
+}
+
+class _ChangeServerDialog extends StatefulWidget {
+  final String initialUrl;
+  final String modeId;
+
+  const _ChangeServerDialog({
+    required this.initialUrl,
+    required this.modeId,
+  });
+
+  @override
+  State<_ChangeServerDialog> createState() => _ChangeServerDialogState();
+}
+
+class _ChangeServerDialogState extends State<_ChangeServerDialog> {
+  late final TextEditingController _customCtrl;
+  bool _isTesting = false;
+  String? _testMsg;
+  bool? _isOnline;
+
+  static const _presets = [
+    {'name': 'Server Resmi Kotatsu', 'url': 'https://sync.kotatsuredo.app'},
+    {'name': 'Cringe Studios Server', 'url': 'https://kotatsu.cringe-studios.com'},
+    {'name': 'Dhiksn Server', 'url': 'https://sync.dhiksn.my.id'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _customCtrl = TextEditingController(text: widget.initialUrl);
+  }
+
+  @override
+  void dispose() {
+    _customCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _testConnection() async {
+    final target = _customCtrl.text.trim();
+    if (target.isEmpty) return;
+    setState(() {
+      _isTesting = true;
+      _testMsg = null;
+    });
+    final res = await SyncService.testConnection(target);
+    if (!mounted) return;
+    setState(() {
+      _isTesting = false;
+      _isOnline = res.isOnline;
+      _testMsg = res.message;
+    });
+  }
+
+  Future<void> _save() async {
+    final target = _customCtrl.text.trim();
+    if (target.isNotEmpty) {
+      await LocalStorage.setSyncServerUrl(target, modeId: widget.modeId);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } else {
+      Navigator.pop(context, false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return GlassCompactDialogFrame(
+      content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Alamat Server Sinkronisasi',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Pilih server resmi atau gunakan VPS / domain mandiri:',
+                  style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 8),
+                ..._presets.map((p) {
+                  final isSel = _customCtrl.text.trim() == p['url'];
+                  return ListTile(
+                    dense: true,
+                    visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                    title: Text(
+                      p['name']!,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(p['url']!, style: const TextStyle(fontSize: 11)),
+                    trailing: isSel
+                        ? Icon(Icons.check_circle_rounded, color: scheme.primary, size: 18)
+                        : null,
+                    onTap: () {
+                      setState(() {
+                        _customCtrl.text = p['url']!;
+                        _testMsg = null;
+                        _isOnline = null;
+                      });
+                    },
+                  );
+                }),
+                const Divider(height: 14),
+                Text(
+                  'Server Mandiri / VPS:',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: _customCtrl,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: const InputDecoration(
+                    hintText: 'https://sync.dhiksn.my.id',
+                    hintStyle: TextStyle(fontSize: 12.5),
+                    prefixIcon: Icon(Icons.dns_outlined, size: 20),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  ),
+                  onChanged: (_) {
+                    if (_testMsg != null) {
+                      setState(() {
+                        _testMsg = null;
+                        _isOnline = null;
+                      });
+                    } else {
+                      setState(() {});
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      ),
+                      onPressed: _isTesting ? null : _testConnection,
+                      icon: _isTesting
+                          ? const SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.network_ping_rounded, size: 15),
+                      label: const Text('Tes Koneksi', style: TextStyle(fontSize: 11.5)),
+                    ),
+                    const SizedBox(width: 8),
+                    if (_testMsg != null)
+                      Expanded(
+                        child: Text(
+                          _testMsg!,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _isOnline == true ? scheme.primary : scheme.error,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.pop(context),
+        ),
+        GlassCompactDialogAction(
+          label: 'Simpan',
+          isPrimary: true,
+          onPressed: _save,
+        ),
+      ],
     );
   }
 }
