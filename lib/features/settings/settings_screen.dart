@@ -270,7 +270,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: CupertinoIcons.info_circle_fill,
                       iconBgColor: const Color(0xFF8E8E93),
                       title: 'Tentang',
-                      subtitle: 'Versi 1.4.7 • Cek pembaruan',
+                      subtitle: 'Versi 1.4.9 • Cek pembaruan',
                       titleColor: titleColor,
                       subtitleColor: subtitleColor,
                       destination: const AboutSettingsScreen(),
