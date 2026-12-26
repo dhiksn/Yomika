@@ -1,4 +1,4 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute, CupertinoSwitch;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
@@ -6,8 +6,8 @@ import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/cached_cover.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
 import 'supported_domains_screen.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class SourcesSettingsScreen extends ConsumerStatefulWidget {
   const SourcesSettingsScreen({super.key});
@@ -102,7 +102,7 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
                       Navigator.pop(dialogCtx);
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const SupportedDomainsScreen()),
+                        CupertinoPageRoute(builder: (_) => const SupportedDomainsScreen()),
                       );
                     },
                     child: Padding(
@@ -138,7 +138,7 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const SupportedDomainsScreen()),
+              CupertinoPageRoute(builder: (_) => const SupportedDomainsScreen()),
             );
           },
         ),
@@ -157,209 +157,158 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = IosSettingsPalette.of(context);
     final sourcesAsync = ref.watch(sourcesListProvider);
     final isHandleLinks = LocalStorage.isHandleLinksEnabled();
 
-    final colorScheme = theme.colorScheme;
-    return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          'Sumber Manga',
-          style: theme.appBarTheme.titleTextStyle,
-        ),
-      ),
-      body: ListView(
-        children: [
-          // Penanganan Tautan Web
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(
-              'Tautan & Eksternal',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+    return IosSettingsScaffold(
+      title: 'Sumber Manga',
+      children: [
+        const IosSettingsSectionHeader('Tautan & Eksternal'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.link,
+                color: Color(0xFF007AFF),
               ),
+              title: 'Penanganan Tautan Web (Handle Links)',
+              subtitle: 'Buka URL manga yang didukung langsung di dalam aplikasi',
+              value: isHandleLinks,
+              onChanged: (val) async {
+                await LocalStorage.setHandleLinksEnabled(val);
+                setState(() {});
+              },
             ),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.link_rounded),
-            title: const Text('Penanganan Tautan Web (Handle Links)'),
-            subtitle: const Text('Buka URL manga yang didukung langsung di dalam aplikasi'),
-            value: isHandleLinks,
-            onChanged: (val) async {
-              await LocalStorage.setHandleLinksEnabled(val);
-              setState(() {});
-            },
-          ),
-          ListTile(
-            leading: const SizedBox(width: 24),
-            title: const Text('Daftar domain & bantuan'),
-            subtitle: const Text('Lihat situs web manga yang didukung oleh aplikasi'),
-            trailing: const Icon(Icons.info_outline_rounded, size: 20),
-            onTap: _showHandleLinksDialog,
-          ),
-
-          const Divider(height: 24),
-
-          // Kelola Sumber
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Kelola Sumber (Manage Sources)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-                Text(
-                  'Aktifkan / Pin',
-                  style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.globe,
+                color: Color(0xFF32ADE6),
+              ),
+              title: 'Daftar domain & bantuan',
+              subtitle: 'Lihat situs web manga yang didukung oleh aplikasi',
+              onTap: _showHandleLinksDialog,
             ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        IosSettingsSectionHeader(
+          'Kelola Sumber (Manage Sources)',
+          trailing: Text(
+            'Aktifkan / Pin',
+            style: TextStyle(fontSize: 12, color: palette.subtitleColor),
           ),
+        ),
 
-          sourcesAsync.when(
-            data: (sources) {
-              if (sources.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: Text('Tidak ada sumber tersedia')),
-                );
-              }
-
-              return Column(
-                children: sources.map((source) {
-                  final isEnabled = LocalStorage.isSourceEnabled(source.id);
-                  final isPinned = LocalStorage.isSourcePinned(source.id);
-
-                  final initial = source.name.isNotEmpty ? source.name[0].toUpperCase() : '?';
-
-                  return ListTile(
-                    leading: SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: source.icon != null && source.icon!.isNotEmpty
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: CachedCover(
-                                imageUrl: source.icon!,
-                                fit: BoxFit.contain,
-                                placeholder: (context, url) => const SizedBox.shrink(),
-                                errorWidget: (context, url, error) => Container(
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.surfaceContainerHigh,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-                                      width: 1,
-                                    ),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      initial,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: theme.colorScheme.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            )
-                          : Container(
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-                                  width: 1,
-                                ),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  initial,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
-                    title: Text(
-                      source.name,
-                      style: TextStyle(
-                        fontWeight: isPinned ? FontWeight.bold : FontWeight.w500,
-                        color: isEnabled ? null : theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    subtitle: Text(
-                      source.id,
-                      style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: Icon(
-                            isPinned ? Icons.push_pin : Icons.push_pin_outlined,
-                            size: 20,
-                            color: isPinned ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
-                          ),
-                          tooltip: isPinned ? 'Lepas sematan' : 'Sematkan ke atas',
-                          onPressed: () async {
-                            await LocalStorage.togglePinSource(source.id);
-                            setState(() {});
-                          },
-                        ),
-                        Switch(
-                          value: isEnabled,
-                          onChanged: (val) async {
-                            await LocalStorage.setSourceEnabled(source.id, val);
-                            setState(() {});
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
+        sourcesAsync.when(
+          data: (sources) {
+            if (sources.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Tidak ada sumber tersedia')),
               );
-            },
-            loading: () => const Padding(
-              padding: EdgeInsets.all(32),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (err, stack) => Padding(
-              padding: const EdgeInsets.all(16),
-              child: ErrorView(
-                message: err.toString(),
-                onRetry: () => ref.invalidate(sourcesListProvider),
-              ),
+            }
+
+            return IosSettingsGroup(
+              dividerIndent: 68,
+              children: sources.map((source) {
+                final isEnabled = LocalStorage.isSourceEnabled(source.id);
+                final isPinned = LocalStorage.isSourcePinned(source.id);
+                final initial =
+                    source.name.isNotEmpty ? source.name[0].toUpperCase() : '?';
+
+                Widget fallbackIcon() => Container(
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant
+                              .withValues(alpha: 0.35),
+                          width: 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    );
+
+                return IosSettingsTile(
+                  leading: SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: source.icon != null && source.icon!.isNotEmpty
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: CachedCover(
+                              imageUrl: source.icon!,
+                              fit: BoxFit.contain,
+                              placeholder: (context, url) =>
+                                  const SizedBox.shrink(),
+                              errorWidget: (context, url, error) =>
+                                  fallbackIcon(),
+                            ),
+                          )
+                        : fallbackIcon(),
+                  ),
+                  title: source.name,
+                  titleColor: isEnabled
+                      ? palette.titleColor
+                      : palette.titleColor.withValues(alpha: 0.4),
+                  subtitle: source.id,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: Icon(
+                          isPinned
+                              ? Icons.push_pin
+                              : Icons.push_pin_outlined,
+                          size: 20,
+                          color: isPinned
+                              ? theme.colorScheme.primary
+                              : palette.subtitleColor,
+                        ),
+                        tooltip:
+                            isPinned ? 'Lepas sematan' : 'Sematkan ke atas',
+                        onPressed: () async {
+                          await LocalStorage.togglePinSource(source.id);
+                          setState(() {});
+                        },
+                      ),
+                      CupertinoSwitch(
+                        value: isEnabled,
+                        onChanged: (val) async {
+                          await LocalStorage.setSourceEnabled(source.id, val);
+                          setState(() {});
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            );
+          },
+          loading: () => const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (err, stack) => Padding(
+            padding: const EdgeInsets.all(16),
+            child: ErrorView(
+              message: err.toString(),
+              onRetry: () => ref.invalidate(sourcesListProvider),
             ),
           ),
-          const SizedBox(height: 24),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

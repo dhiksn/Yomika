@@ -1,8 +1,8 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
+import '../settings/widgets/ios_settings_widgets.dart';
 import 'security_service.dart';
 
 class SecuritySettingsScreen extends StatefulWidget {
@@ -216,89 +216,72 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final isLock = LocalStorage.isAppLockEnabled();
     final isBiometric = LocalStorage.isBiometricEnabled();
     final timeout = LocalStorage.getAppLockTimeout();
     final hasPin = LocalStorage.getInAppPin().isNotEmpty;
 
-    return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          'Keamanan & Privasi',
-          style: (theme.appBarTheme.titleTextStyle ?? const TextStyle()).copyWith(
-            fontWeight: FontWeight.bold,
-            color: colorScheme.onSurface,
-          ),
-        ),
-      ),
-      body: ListView(
-        children: [
-          SwitchListTile(
-            secondary: const Icon(Icons.lock_outline_rounded),
-            title: const Text('Kunci Aplikasi (App Lock)'),
-            subtitle: const Text('Minta verifikasi sidik jari atau PIN saat membuka aplikasi'),
-            value: isLock,
-            onChanged: _toggleAppLock,
-          ),
-          if (isLock) ...[
-            const Divider(height: 1),
-            SwitchListTile(
-              secondary: const Icon(Icons.fingerprint_rounded),
-              title: const Text('Autentikasi Biometrik'),
-              subtitle: Text(
-                _canCheckBiometrics
+    return IosSettingsScaffold(
+      title: 'Keamanan & Privasi',
+      children: [
+        const IosSettingsSectionHeader('Kunci Aplikasi'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.lock_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Kunci Aplikasi (App Lock)',
+              subtitle:
+                  'Minta verifikasi sidik jari atau PIN saat membuka aplikasi',
+              value: isLock,
+              onChanged: _toggleAppLock,
+            ),
+            if (isLock) ...[
+              IosSettingsSwitchTile(
+                leading: const IosSettingsIconBadge(
+                  icon: Icons.fingerprint_rounded,
+                  color: Color(0xFF34C759),
+                ),
+                title: 'Autentikasi Biometrik',
+                subtitle: _canCheckBiometrics
                     ? 'Gunakan sidik jari atau pemindai wajah perangkat'
                     : 'Sensor biometrik tidak terdeteksi pada perangkat ini',
+                value: isBiometric,
+                onChanged: _canCheckBiometrics
+                    ? (val) async {
+                        await LocalStorage.setBiometricEnabled(val);
+                        setState(() {});
+                      }
+                    : null,
               ),
-              value: isBiometric,
-              onChanged: _canCheckBiometrics
-                  ? (val) async {
-                      await LocalStorage.setBiometricEnabled(val);
-                      setState(() {});
-                    }
-                  : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.timer_outlined),
-              title: const Text('Waktu Kunci Otomatis'),
-              subtitle: Text(
-                timeout == 0
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: CupertinoIcons.timer,
+                  color: Color(0xFFFF9500),
+                ),
+                title: 'Waktu Kunci Otomatis',
+                subtitle: timeout == 0
                     ? 'Seketika saat berpindah aplikasi'
                     : 'Setelah $timeout menit di latar belakang',
+                onTap: _showTimeoutDialog,
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _showTimeoutDialog,
-            ),
-            ListTile(
-              leading: const Icon(Icons.pin_rounded),
-              title: const Text('PIN Cadangan Dalam Aplikasi'),
-              subtitle: Text(
-                hasPin
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: Icons.pin_rounded,
+                  color: Color(0xFF5856D6),
+                ),
+                title: 'PIN Cadangan Dalam Aplikasi',
+                subtitle: hasPin
                     ? 'PIN cadangan telah diatur (Ketuk untuk ubah/hapus)'
                     : 'Atur PIN darurat jika sidik jari gagal',
+                onTap: _showSetPinDialog,
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _showSetPinDialog,
-            ),
+            ],
           ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

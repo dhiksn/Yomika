@@ -1,12 +1,12 @@
-﻿import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/network/parser_channel.dart';
 import '../../core/network/app_http_overrides.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
 import '../../shared/widgets/sliced_page_image.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class NetworkStorageSettingsScreen extends StatefulWidget {
   const NetworkStorageSettingsScreen({super.key});
@@ -282,7 +282,6 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final currentDoh = LocalStorage.getDohProvider();
     final currentImageProxy = LocalStorage.getImageProxy();
     final isSslBypass = LocalStorage.isSslBypassEnabled();
@@ -290,92 +289,70 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
     final proxyHost = LocalStorage.getManualProxyHost();
     final proxyPort = LocalStorage.getManualProxyPort();
 
-    final colorScheme = theme.colorScheme;
-    return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          'Penyimpanan & Jaringan',
-          style: theme.appBarTheme.titleTextStyle,
-        ),
-      ),
-      body: ListView(
-        children: [
-          // Pembersihan Data (Data Cleanup)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(
-              'Pembersihan Data (Data Cleanup)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+    return IosSettingsScaffold(
+      title: 'Penyimpanan & Jaringan',
+      children: [
+        const IosSettingsSectionHeader('Pembersihan Data (Data Cleanup)'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.image_not_supported_rounded,
+                color: Color(0xFF30B0C7),
               ),
+              title: 'Hapus Cache Gambar & Cover',
+              subtitle:
+                  'Bersihkan memori disk cache cover manga dan thumbnail',
+              onTap: () async {
+                await DefaultCacheManager().emptyCache();
+                await PageSliceCache.instance.clear();
+                PaintingBinding.instance.imageCache.clear();
+                PaintingBinding.instance.imageCache.clearLiveImages();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    behavior: SnackBarBehavior.floating,
+                    margin: EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                    content: Text('Cache gambar berhasil dibersihkan'),
+                  ),
+                );
+              },
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.image_not_supported_outlined),
-            title: const Text('Hapus Cache Gambar & Cover'),
-            subtitle: const Text('Bersihkan memori disk cache cover manga dan thumbnail'),
-            trailing: const Icon(Icons.delete_sweep_outlined, size: 20),
-            onTap: () async {
-              await DefaultCacheManager().emptyCache();
-              await PageSliceCache.instance.clear();
-              PaintingBinding.instance.imageCache.clear();
-              PaintingBinding.instance.imageCache.clearLiveImages();
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(behavior: SnackBarBehavior.floating, margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16), content: Text('Cache gambar berhasil dibersihkan')),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.history_outlined),
-            title: const Text('Hapus Riwayat Baca'),
-            subtitle: const Text('Bersihkan seluruh daftar riwayat komik yang telah dibaca'),
-            trailing: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
-            onTap: _confirmClearHistory,
-          ),
-          ListTile(
-            leading: const Icon(Icons.rss_feed_rounded),
-            title: const Text('Bersihkan Umpan Pembaruan'),
-            subtitle: const Text('Kosongkan semua pemberitahuan bab baru di tab Umpan'),
-            trailing: const Icon(Icons.delete_sweep_outlined, color: Colors.redAccent, size: 20),
-            onTap: _confirmClearFeed,
-          ),
-
-          const Divider(height: 24),
-
-          // Proxy & Keamanan Jaringan
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Proxy & Keamanan Jaringan',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.clock_fill,
+                color: Color(0xFFFF3B30),
               ),
+              title: 'Hapus Riwayat Baca',
+              subtitle:
+                  'Bersihkan seluruh daftar riwayat komik yang telah dibaca',
+              onTap: _confirmClearHistory,
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.security_rounded),
-            title: const Text('DNS over HTTPS (DoH)'),
-            subtitle: Text(
-              currentDoh == 'cloudflare'
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.rss_feed_rounded,
+                color: Color(0xFFFF9500),
+              ),
+              title: 'Bersihkan Umpan Pembaruan',
+              subtitle:
+                  'Kosongkan semua pemberitahuan bab baru di tab Umpan',
+              onTap: _confirmClearFeed,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        const IosSettingsSectionHeader('Proxy & Keamanan Jaringan'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.shield_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'DNS over HTTPS (DoH)',
+              subtitle: currentDoh == 'cloudflare'
                   ? 'Cloudflare (1.1.1.1)'
                   : currentDoh == 'google'
                       ? 'Google Public DNS (8.8.8.8)'
@@ -386,47 +363,50 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
                               : currentDoh == 'custom'
                                   ? 'Kustom (${LocalStorage.getCustomDohUrl()})'
                                   : 'Nonaktif (DNS Sistem)',
+              onTap: _showDohDialog,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showDohDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.image_outlined),
-            title: const Text('Proxy Gambar (Image Proxy)'),
-            subtitle: Text(
-              currentImageProxy == 'wsrv'
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.photo_fill,
+                color: Color(0xFF5856D6),
+              ),
+              title: 'Proxy Gambar (Image Proxy)',
+              subtitle: currentImageProxy == 'wsrv'
                   ? 'Selalu via wsrv.nl'
                   : currentImageProxy == 'none'
                       ? 'Direct (Tanpa Proxy)'
                       : 'Bawaan Otomatis (Fallback wsrv.nl)',
+              onTap: _showImageProxyDialog,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showImageProxyDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.alt_route_rounded),
-            title: const Text('Proxy Manual (HTTP / SOCKS)'),
-            subtitle: Text(
-              isManualProxy && proxyHost.isNotEmpty
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.alt_route_rounded,
+                color: Color(0xFF34C759),
+              ),
+              title: 'Proxy Manual (HTTP / SOCKS)',
+              subtitle: isManualProxy && proxyHost.isNotEmpty
                   ? 'Aktif: $proxyHost:$proxyPort'
                   : 'Nonaktif (Koneksi langsung)',
+              onTap: _showManualProxyDialog,
             ),
-            trailing: const Icon(Icons.tune_rounded, size: 20),
-            onTap: _showManualProxyDialog,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.lock_open_rounded),
-            title: const Text('Abaikan Galat SSL (Bypass SSL)'),
-            subtitle: const Text('Lewati sertifikat SSL tidak valid atau expired pada web manga'),
-            value: isSslBypass,
-            onChanged: (val) async {
-              await LocalStorage.setSslBypassEnabled(val);
-              AppHttpOverrides.install();
-              setState(() {});
-            },
-          ),
-        ],
-      ),
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.lock_open_fill,
+                color: Color(0xFF8E8E93),
+              ),
+              title: 'Abaikan Galat SSL (Bypass SSL)',
+              subtitle:
+                  'Lewati sertifikat SSL tidak valid atau expired pada web manga',
+              value: isSslBypass,
+              onChanged: (val) async {
+                await LocalStorage.setSslBypassEnabled(val);
+                AppHttpOverrides.install();
+                setState(() {});
+              },
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

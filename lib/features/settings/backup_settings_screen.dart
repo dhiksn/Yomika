@@ -1,6 +1,6 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'dart:convert';
 import 'dart:io';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -12,7 +12,7 @@ import '../../core/storage/local_storage.dart';
 import '../../core/services/backup_service.dart';
 import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class BackupSettingsScreen extends StatefulWidget {
   const BackupSettingsScreen({super.key});
@@ -843,6 +843,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = IosSettingsPalette.of(context);
     final ContentMode activeMode = LocalStorage.getActiveContentMode();
     final favsCount = LocalStorage.getFavorites().length;
     final histCount = LocalStorage.getHistory().length;
@@ -858,193 +859,156 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
                 ? 'Setiap Minggu'
                 : 'Nonaktif';
 
-    final colorScheme = theme.colorScheme;
-    return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          'Pencadangan dan Pemulihan',
-          style: theme.appBarTheme.titleTextStyle,
-        ),
-      ),
-      body: _isLoading
+    return IosSettingsScaffold(
+      title: 'Pencadangan',
+      loadingBody: _isLoading
           ? const Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 12),
-                  Text('Sedang memproses cadangan...', style: TextStyle(fontSize: 13)),
+                  Text('Sedang memproses cadangan...',
+                      style: TextStyle(fontSize: 13)),
                 ],
               ),
             )
-          : ListView(
-              children: [
-                // Ringkasan Data
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Status Data (${activeMode.name})',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Mode Aktif',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.onSecondaryContainer,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _buildDataStat(context, '$favsCount', 'Favorit', Icons.favorite_rounded),
-                        _buildDataStat(context, '$histCount', 'Riwayat', Icons.history_rounded),
-                        _buildDataStat(context, '$catCount', 'Kategori', Icons.category_rounded),
-                        _buildDataStat(context, '$bookmarkCount', 'Penanda', Icons.bookmark_rounded),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const Divider(height: 24),
-
-                // Aksi Pencadangan
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                  child: Text(
-                    'Cadangkan & Pulihkan',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(Icons.file_upload_outlined, color: theme.colorScheme.primary),
-                  ),
-                  title: const Text('Buat Cadangan (Backup)', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text('Ekspor format resmi Kotatsu (.bk.zip) • ${_formatLastBackup()}'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _showCreateBackupDialog,
-                ),
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(Icons.file_download_outlined, color: theme.colorScheme.secondary),
-                  ),
-                  title: const Text('Pulihkan Cadangan (Restore)', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Impor file .bk.zip Kotatsu atau JSON cadangan'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _showRestoreBackupChoiceDialog,
-                ),
-
-                const Divider(height: 24),
-
-                // Otomatisasi
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                  child: Text(
-                    'Otomatisasi',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.schedule_rounded),
-                  title: const Text('Pencadangan Otomatis'),
-                  subtitle: Text(autoBackupLabel),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: _showAutoBackupDialog,
-                ),
-
-                const Divider(height: 24),
-
-                // Zona Bahaya
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                  child: Text(
-                    'Pengelolaan Data',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: Colors.red.shade400,
-                    ),
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.delete_sweep_outlined, color: Colors.red),
-                  title: const Text('Bersihkan Seluruh Data Lokal', style: TextStyle(color: Colors.red)),
-                  subtitle: const Text('Kosongkan semua riwayat, favorit, dan penanda mode ini'),
-                  onTap: _confirmClearData,
-                ),
-                const SizedBox(height: 24),
-              ],
+          : null,
+      children: [
+        IosSettingsSectionHeader(
+          'Status Data (${activeMode.name})',
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(8),
             ),
+            child: Text(
+              'Mode Aktif',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSecondaryContainer,
+              ),
+            ),
+          ),
+        ),
+        IosSettingsGroup(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildDataStat(
+                      context, '$favsCount', 'Favorit', CupertinoIcons.heart_fill),
+                  _buildDataStat(context, '$histCount', 'Riwayat',
+                      CupertinoIcons.clock_fill),
+                  _buildDataStat(context, '$catCount', 'Kategori',
+                      CupertinoIcons.folder_fill),
+                  _buildDataStat(context, '$bookmarkCount', 'Penanda',
+                      CupertinoIcons.bookmark_fill),
+                ],
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        const IosSettingsSectionHeader('Cadangkan & Pulihkan'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.arrow_up_doc_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Buat Cadangan (Backup)',
+              subtitle:
+                  'Ekspor format resmi Kotatsu (.bk.zip) • ${_formatLastBackup()}',
+              onTap: _showCreateBackupDialog,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.arrow_down_doc_fill,
+                color: Color(0xFF5856D6),
+              ),
+              title: 'Pulihkan Cadangan (Restore)',
+              subtitle: 'Impor file .bk.zip Kotatsu atau JSON cadangan',
+              onTap: _showRestoreBackupChoiceDialog,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        const IosSettingsSectionHeader('Otomatisasi'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.calendar_today,
+                color: Color(0xFF34C759),
+              ),
+              title: 'Pencadangan Otomatis',
+              subtitle: autoBackupLabel,
+              onTap: _showAutoBackupDialog,
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        IosSettingsSectionHeader(
+          'Pengelolaan Data',
+          color: Colors.red.shade400,
+        ),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.trash_fill,
+                color: Color(0xFFFF3B30),
+              ),
+              title: 'Bersihkan Seluruh Data Lokal',
+              titleColor: Colors.red.shade400,
+              subtitle:
+                  'Kosongkan semua riwayat, favorit, dan penanda mode ini',
+              trailing: Icon(
+                CupertinoIcons.chevron_forward,
+                color: palette.subtitleColor.withValues(alpha: 0.6),
+                size: 20,
+              ),
+              onTap: _confirmClearData,
+            ),
+          ],
+        ),
+      ],
     );
   }
 
-  Widget _buildDataStat(BuildContext context, String value, String label, IconData icon) {
+  Widget _buildDataStat(
+      BuildContext context, String value, String label, IconData icon) {
     final theme = Theme.of(context);
+    final palette = IosSettingsPalette.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 24, color: theme.colorScheme.primary),
+        Icon(icon, size: 22, color: theme.colorScheme.primary),
         const SizedBox(height: 6),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        Text(label, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+        Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+            color: palette.titleColor,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(fontSize: 12, color: palette.subtitleColor),
+        ),
       ],
     );
   }

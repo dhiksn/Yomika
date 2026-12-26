@@ -1,10 +1,12 @@
-﻿import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/glass_modal_style.dart';
 import '../../shared/widgets/glass_page_scaffold.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class SyncAuthScreen extends StatefulWidget {
   final String? modeId;
@@ -122,339 +124,343 @@ class _SyncAuthScreenState extends State<SyncAuthScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = IosSettingsPalette.of(context);
     final currentServer = LocalStorage.getSyncServerUrl(modeId: _currentModeId);
+    const toolbarHeight = 48.0;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    final colorScheme = theme.colorScheme;
     return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
+      backgroundColor: palette.backgroundColor,
+      extendBody: true,
+      appBar: GlassAppBar.pinned(
+        centerTitle: true,
+        toolbarHeight: toolbarHeight,
+        buttonSize: 36.0,
         surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
+        automaticSurfaceVisibility: true,
         title: Text(
           'Masuk Akun (${_currentMode.name})',
-          style: theme.appBarTheme.titleTextStyle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: palette.titleColor,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -0.4,
+          ),
         ),
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        padding: EdgeInsets.only(
+          top: topInset + toolbarHeight + 12,
+          bottom: bottomInset + 24,
+        ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header Icon & Title
+              Center(
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF007AFF).withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    CupertinoIcons.cloud_fill,
+                    size: 34,
+                    color: Color(0xFF007AFF),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Sinkronisasi Data Anda',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color:
+                        theme.colorScheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'Mode: ${_currentMode.name}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  'Masuk ke akun yang sudah ada atau buat akun baru untuk menyinkronkan komik favorit, riwayat baca, dan progress antar seluruh perangkat Anda.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: palette.subtitleColor,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              // Server Indicator Card
+              const IosSettingsSectionHeader('Server Sinkronisasi'),
+              IosSettingsGroup(
                 children: [
-                  const SizedBox(height: 8),
-
-                  // Header Icon & Title
-                  Center(
-                    child: Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.cloud_sync_rounded,
-                        size: 42,
-                        color: theme.colorScheme.primary,
-                      ),
+                  IosSettingsTile(
+                    leading: const IosSettingsIconBadge(
+                      icon: Icons.dns_rounded,
+                      color: Color(0xFF32ADE6),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    'Sinkronisasi Data Anda',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.onSurface,
+                    title: 'Alamat Server',
+                    subtitle: currentServer,
+                    trailing: TextButton(
+                      onPressed: _showChangeServerDialog,
+                      child: const Text('Ganti',
+                          style: TextStyle(fontSize: 13)),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        'Mode: ${_currentMode.name}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Masuk ke akun yang sudah ada atau buat akun baru untuk menyinkronkan komik favorit, riwayat baca, dan progress antar seluruh perangkat Anda.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: theme.colorScheme.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Server Indicator Card
-                  InkWell(
                     onTap: _showChangeServerDialog,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHigh,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.dns_rounded,
-                            size: 22,
-                            color: theme.colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Server Sinkronisasi',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  currentServer,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: _showChangeServerDialog,
-                            child: const Text('Ganti', style: TextStyle(fontSize: 12.5)),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
+                ],
+              ),
 
-                  const SizedBox(height: 24),
+              const SizedBox(height: 24),
 
-                  // Error Banner
-                  if (_errorMessage != null) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.error_outline_rounded,
-                            size: 20,
-                            color: theme.colorScheme.onErrorContainer,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _errorMessage!,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: theme.colorScheme.onErrorContainer,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Email Field
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: 'Email',
-                      hintText: 'nama@domain.com',
-                      prefixIcon: const Icon(Icons.email_outlined),
-                      suffixIcon: _emailController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () {
-                                _emailController.clear();
-                                setState(() {});
-                              },
-                            )
-                          : null,
-                      border: const OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(14)),
-                      ),
-                    ),
-                    validator: (val) {
-                      final str = val?.trim() ?? '';
-                      if (str.isEmpty) return 'Email tidak boleh kosong';
-                      if (!str.contains('@') || !str.contains('.')) {
-                        return 'Format email tidak valid';
-                      }
-                      return null;
-                    },
-                    onChanged: (_) {
-                      if (_errorMessage != null) {
-                        setState(() => _errorMessage = null);
-                      }
-                    },
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Password Field
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: _isObscure,
-                    autofillHints: const [AutofillHints.password],
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      labelText: 'Kata Sandi',
-                      helperText: 'Panjang 2 - 24 karakter (persyaratan Kotatsu Server)',
-                      prefixIcon: const Icon(Icons.lock_outline_rounded),
-                      suffixIcon: IconButton(
-                        icon: Icon(_isObscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                        onPressed: () => setState(() => _isObscure = !_isObscure),
-                      ),
-                      border: const OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(14)),
-                      ),
-                    ),
-                    validator: (val) {
-                      final str = val ?? '';
-                      if (str.isEmpty) return 'Kata sandi tidak boleh kosong';
-                      if (str.length < 2 || str.length > 24) {
-                        return 'Kata sandi harus terdiri dari 2 - 24 karakter';
-                      }
-                      return null;
-                    },
-                    onFieldSubmitted: (_) => _handleAuth(),
-                    onChanged: (_) {
-                      if (_errorMessage != null) {
-                        setState(() => _errorMessage = null);
-                      }
-                    },
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  // Forgot Password Button
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _showForgotPasswordDialog,
-                      child: const Text('Lupa Kata Sandi?', style: TextStyle(fontSize: 13)),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Submit Button
-                  SizedBox(
-                    height: 50,
-                    child: FilledButton(
-                      onPressed: _isLoading ? null : _handleAuth,
-                      style: FilledButton.styleFrom(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Masuk / Buat Akun',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                            ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Info Card (Kotatsu Account Behavior)
-                  Container(
-                    padding: const EdgeInsets.all(16),
+              // Error Banner
+              if (_errorMessage != null) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      color: theme.colorScheme.errorContainer,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
-                          Icons.info_outline_rounded,
+                          Icons.error_outline_rounded,
                           size: 20,
-                          color: theme.colorScheme.primary,
+                          color: theme.colorScheme.onErrorContainer,
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Jika email Anda belum pernah terdaftar di server, server akan otomatis mendaftarkannya saat proses masuk pertama kali.',
+                            _errorMessage!,
                             style: TextStyle(
-                              fontSize: 12.5,
-                              color: theme.colorScheme.onSurfaceVariant,
-                              height: 1.4,
+                              fontSize: 13,
+                              color: theme.colorScheme.onErrorContainer,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
-                  const SizedBox(height: 32),
+              // Form Fields Group
+              const IosSettingsSectionHeader('Kredensial Akun'),
+              IosSettingsGroup(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: 'Email',
+                            hintText: 'nama@domain.com',
+                            prefixIcon:
+                                const Icon(Icons.email_outlined, size: 20),
+                            suffixIcon: _emailController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear_rounded,
+                                        size: 18),
+                                    onPressed: () {
+                                      _emailController.clear();
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                            border: const OutlineInputBorder(
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(12)),
+                            ),
+                            isDense: true,
+                          ),
+                          validator: (val) {
+                            final str = val?.trim() ?? '';
+                            if (str.isEmpty) {
+                              return 'Email tidak boleh kosong';
+                            }
+                            if (!str.contains('@') || !str.contains('.')) {
+                              return 'Format email tidak valid';
+                            }
+                            return null;
+                          },
+                          onChanged: (_) {
+                            if (_errorMessage != null) {
+                              setState(() => _errorMessage = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _passwordController,
+                          obscureText: _isObscure,
+                          autofillHints: const [AutofillHints.password],
+                          textInputAction: TextInputAction.done,
+                          decoration: InputDecoration(
+                            labelText: 'Kata Sandi',
+                            helperText:
+                                'Panjang 2 - 24 karakter (persyaratan Kotatsu Server)',
+                            prefixIcon: const Icon(Icons.lock_outline_rounded,
+                                size: 20),
+                            suffixIcon: IconButton(
+                              icon: Icon(_isObscure
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined),
+                              onPressed: () =>
+                                  setState(() => _isObscure = !_isObscure),
+                            ),
+                            border: const OutlineInputBorder(
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(12)),
+                            ),
+                            isDense: true,
+                          ),
+                          validator: (val) {
+                            final str = val ?? '';
+                            if (str.isEmpty) {
+                              return 'Kata sandi tidak boleh kosong';
+                            }
+                            if (str.length < 2 || str.length > 24) {
+                              return 'Kata sandi harus terdiri dari 2 - 24 karakter';
+                            }
+                            return null;
+                          },
+                          onFieldSubmitted: (_) => _handleAuth(),
+                          onChanged: (_) {
+                            if (_errorMessage != null) {
+                              setState(() => _errorMessage = null);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-            ),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _showForgotPasswordDialog,
+                    child: const Text('Lupa Kata Sandi?',
+                        style: TextStyle(fontSize: 13)),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 6),
+
+              // Submit Button
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SizedBox(
+                  height: 50,
+                  child: FilledButton(
+                    onPressed: _isLoading ? null : _handleAuth,
+                    style: FilledButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: _isLoading
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Masuk / Buat Akun',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // Info Card (Kotatsu Account Behavior)
+              IosSettingsGroup(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const IosSettingsIconBadge(
+                          icon: CupertinoIcons.info,
+                          color: Color(0xFF8E8E93),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Jika email Anda belum pernah terdaftar di server, server akan otomatis mendaftarkannya saat proses masuk pertama kali.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.subtitleColor,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

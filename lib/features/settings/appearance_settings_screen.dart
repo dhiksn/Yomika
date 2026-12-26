@@ -1,11 +1,11 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/glass_effects_provider.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class AppearanceSettingsScreen extends ConsumerStatefulWidget {
   const AppearanceSettingsScreen({super.key});
@@ -295,7 +295,6 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final currentTheme = ref.watch(appThemeModeProvider);
     final reduceGlass = ref.watch(glassEffectsProvider);
     final isFloatingNav = LocalStorage.isFloatingNavEnabled();
@@ -304,161 +303,143 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
     final chapterDateFormat = LocalStorage.getChapterDateFormat();
     final isSortAscending = LocalStorage.getChapterSortAscending();
 
-    return GlassPageScaffold(
-      appBar: GlassAppBar.pinned(
-        centerTitle: false,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        title: Text(
-          'Tampilan',
-          style: theme.appBarTheme.titleTextStyle,
-        ),
-      ),
-      body: ListView(
-        children: [
-          // Kategori Tema
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(
-              'Tema & Warna',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+    return IosSettingsScaffold(
+      title: 'Tampilan',
+      children: [
+        const IosSettingsSectionHeader('Tema & Warna'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.paintbrush_fill,
+                color: Color(0xFF5856D6),
               ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.palette_outlined),
-            title: const Text('Tema Gelap / Terang'),
-            subtitle: Text(
-              currentTheme == 'amoled'
+              title: 'Tema Gelap / Terang',
+              subtitle: currentTheme == 'amoled'
                   ? 'AMOLED (Pure Black)'
                   : currentTheme == 'dark'
                       ? 'Mode Gelap'
                       : currentTheme == 'light'
                           ? 'Mode Terang'
                           : 'Mengikuti Sistem',
+              onTap: _showThemeDialog,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showThemeDialog,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.auto_awesome_outlined),
-            title: const Text('Kurangi efek kaca'),
-            subtitle: const Text('Gunakan kualitas kaca minimal tanpa shader untuk menghemat GPU'),
-            value: reduceGlass,
-            onChanged: (val) async {
-              await ref.read(glassEffectsProvider.notifier).setReduced(val);
-            },
-          ),
-
-          const Divider(height: 24),
-
-          // Kategori Detail Manga
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Detail Manga & Daftar Bab',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.sparkles,
+                color: Color(0xFF32ADE6),
               ),
+              title: 'Kurangi efek kaca',
+              subtitle:
+                  'Gunakan kualitas kaca minimal tanpa shader untuk menghemat GPU',
+              value: reduceGlass,
+              onChanged: (val) async {
+                await ref.read(glassEffectsProvider.notifier).setReduced(val);
+              },
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.calendar_today_outlined),
-            title: const Text('Format Tanggal Bab'),
-            subtitle: Text(_getChapterDateFormatLabel(chapterDateFormat)),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showChapterDateFormatDialog,
-          ),
-          ListTile(
-            leading: const Icon(Icons.sort_rounded),
-            title: const Text('Urutan Bab Default'),
-            subtitle: Text(isSortAscending ? 'Terlama ke Terbaru (Menaik)' : 'Terbaru ke Terlama (Menurun)'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: _showChapterSortDialog,
-          ),
+          ],
+        ),
 
-          const Divider(height: 24),
+        const SizedBox(height: 24),
 
-          // Kategori Bagian Layar Utama
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Bagian Layar Utama',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+        const IosSettingsSectionHeader('Detail Manga & Daftar Bab'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.calendar,
+                color: Color(0xFFFF3B30),
               ),
+              title: 'Format Tanggal Bab',
+              subtitle: _getChapterDateFormatLabel(chapterDateFormat),
+              onTap: _showChapterDateFormatDialog,
             ),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.navigation_outlined),
-            title: const Text('Bilah Navigasi Mengambang'),
-            subtitle: const Text('Tampilkan navbar bergaya kapsul melayang (Floating Navbar)'),
-            value: isFloatingNav,
-            onChanged: (val) async {
-              await LocalStorage.setFloatingNavEnabled(val);
-              setState(() {});
-            },
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.label_outline_rounded),
-            title: const Text('Tampilkan Label di Navbar'),
-            subtitle: const Text('Menampilkan teks judul di bawah ikon navbar'),
-            value: isShowLabels,
-            onChanged: (val) async {
-              await LocalStorage.setShowNavLabels(val);
-              setState(() {});
-            },
-          ),
-
-          const Divider(height: 24),
-
-          // Kategori Kunci Aplikasi
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Privasi & Kunci Aplikasi',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.sort_rounded,
+                color: Color(0xFFFF9500),
               ),
+              title: 'Urutan Bab Default',
+              subtitle: isSortAscending
+                  ? 'Terlama ke Terbaru (Menaik)'
+                  : 'Terbaru ke Terlama (Menurun)',
+              onTap: _showChapterSortDialog,
             ),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.lock_outline_rounded),
-            title: const Text('Kunci Aplikasi (PIN Lock)'),
-            subtitle: Text(
-              isAppLock
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        const IosSettingsSectionHeader('Bagian Layar Utama'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.compass_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Bilah Navigasi Mengambang',
+              subtitle:
+                  'Tampilkan navbar bergaya kapsul melayang (Floating Navbar)',
+              value: isFloatingNav,
+              onChanged: (val) async {
+                await LocalStorage.setFloatingNavEnabled(val);
+                setState(() {});
+              },
+            ),
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.tag_fill,
+                color: Color(0xFF34C759),
+              ),
+              title: 'Tampilkan Label di Navbar',
+              subtitle: 'Menampilkan teks judul di bawah ikon navbar',
+              value: isShowLabels,
+              onChanged: (val) async {
+                await LocalStorage.setShowNavLabels(val);
+                setState(() {});
+              },
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 24),
+
+        const IosSettingsSectionHeader('Privasi & Kunci Aplikasi'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.lock_fill,
+                color: Color(0xFF8E8E93),
+              ),
+              title: 'Kunci Aplikasi (PIN Lock)',
+              subtitle: isAppLock
                   ? 'Aplikasi diproteksi dengan 4-digit PIN'
                   : 'Buka aplikasi tanpa kode keamanan',
+              value: isAppLock,
+              onChanged: (val) async {
+                if (val) {
+                  _showPinDialog();
+                } else {
+                  await LocalStorage.setAppLockPin(null);
+                  setState(() {});
+                }
+              },
             ),
-            value: isAppLock,
-            onChanged: (val) async {
-              if (val) {
-                _showPinDialog();
-              } else {
-                await LocalStorage.setAppLockPin(null);
-                setState(() {});
-              }
-            },
-          ),
-          if (isAppLock)
-            ListTile(
-              leading: const SizedBox(width: 24),
-              title: const Text('Ubah PIN Keamanan'),
-              subtitle: const Text('Ganti 4-digit PIN yang tersimpan'),
-              trailing: const Icon(Icons.edit_outlined, size: 20),
-              onTap: _showPinDialog,
-            ),
-        ],
-      ),
+            if (isAppLock)
+              IosSettingsTile(
+                leading: const IosSettingsIconBadge(
+                  icon: CupertinoIcons.pencil,
+                  color: Color(0xFF5E5CE6),
+                ),
+                title: 'Ubah PIN Keamanan',
+                subtitle: 'Ganti 4-digit PIN yang tersimpan',
+                onTap: _showPinDialog,
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

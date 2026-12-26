@@ -1,5 +1,6 @@
 ﻿import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -169,15 +170,18 @@ void main() {
   testWidgets('switch Kurangi efek kaca mengubah dan menyimpan state', (tester) async {
     await _pumpAppearance(tester);
 
-    final toggle = find.ancestor(
-      of: find.text('Kurangi efek kaca'),
-      matching: find.byType(SwitchListTile),
+    final toggle = find.descendant(
+      of: find.ancestor(
+        of: find.text('Kurangi efek kaca'),
+        matching: find.byType(GlassListTile),
+      ),
+      matching: find.byType(CupertinoSwitch),
     );
     expect(toggle, findsOneWidget);
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<CupertinoSwitch>(toggle).value, isFalse);
 
     await _tapAndFlush(tester, find.text('Kurangi efek kaca'));
-    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(tester.widget<CupertinoSwitch>(toggle).value, isTrue);
     expect(GlassEffectsPreferences.isReduced(), isTrue);
     expect(
       GlassAdaptiveScopeData.maybeOf(
@@ -187,7 +191,7 @@ void main() {
     );
 
     await _tapAndFlush(tester, find.text('Kurangi efek kaca'));
-    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<CupertinoSwitch>(toggle).value, isFalse);
     expect(GlassEffectsPreferences.isReduced(), isFalse);
   });
 }

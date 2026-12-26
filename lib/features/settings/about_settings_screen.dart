@@ -1,12 +1,12 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/app_update_service.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class AboutSettingsScreen extends StatefulWidget {
   const AboutSettingsScreen({super.key});
@@ -121,134 +121,137 @@ class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = IosSettingsPalette.of(context);
 
-    final colorScheme = theme.colorScheme;
-    return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          'Tentang',
-          style: theme.appBarTheme.titleTextStyle,
-        ),
-      ),
-      body: ListView(
-        children: [
-          const SizedBox(height: 24),
-          // App Logo & Version
-          Center(
-            child: Column(
-              children: [
-                Container(
-                  width: 84,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.25),
-                      width: 1,
+    return IosSettingsScaffold(
+      title: 'Tentang',
+      children: [
+        const SizedBox(height: 8),
+        // App Logo & Version
+        Center(
+          child: Column(
+            children: [
+              Container(
+                width: 84,
+                height: 84,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: theme.colorScheme.outlineVariant
+                        .withValues(alpha: 0.25),
+                    width: 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.2),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.2),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(21),
+                  child: Image.asset(
+                    'assets/icon.png',
+                    width: 84,
+                    height: 84,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Yomika',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Versi $_versionName',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: palette.subtitleColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 28),
+
+        const IosSettingsSectionHeader('Aplikasi'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.arrow_down_circle_fill,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Periksa Pembaruan',
+              subtitle: _updateSubtitle,
+              trailing: _checkingUpdate
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : null,
+              onTap: _checkingUpdate ? null : _checkForUpdate,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.chevron_left_slash_chevron_right,
+                color: Color(0xFF5856D6),
+              ),
+              title: 'Kode Sumber & Repositori',
+              subtitle: 'github.com/dhiksn/Yomika',
+              onTap: _openRepository,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.doc_text_fill,
+                color: Color(0xFF8E8E93),
+              ),
+              title: 'Lisensi Open Source',
+              subtitle: 'GNU General Public License v3.0',
+              onTap: () {
+                showLicensePage(
+                  context: context,
+                  applicationName: 'Yomika',
+                  applicationVersion: _versionName,
+                  applicationIcon: Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/icon.png',
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
                       ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(21),
-                    child: Image.asset(
-                      'assets/icon.png',
-                      width: 84,
-                      height: 84,
-                      fit: BoxFit.cover,
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Yomika',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Versi $_versionName',
-                  style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ],
+                );
+              },
             ),
-          ),
-          const SizedBox(height: 24),
-          const Divider(),
+          ],
+        ),
 
-          // Opsi Tentang
-          ListTile(
-            leading: const Icon(Icons.system_update_rounded),
-            title: const Text('Periksa Pembaruan'),
-            subtitle: Text(_updateSubtitle),
-            trailing: _checkingUpdate
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : null,
-            onTap: _checkingUpdate ? null : _checkForUpdate,
-          ),
-          ListTile(
-            leading: const Icon(Icons.code_rounded),
-            title: const Text('Kode Sumber & Repositori'),
-            subtitle: const Text('github.com/dhiksn/Yomika'),
-            onTap: _openRepository,
-          ),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: const Text('Lisensi Open Source'),
-            subtitle: const Text('GNU General Public License v3.0'),
-            onTap: () {
-              showLicensePage(
-                context: context,
-                applicationName: 'Yomika',
-                applicationVersion: _versionName,
-                applicationIcon: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(
-                      'assets/icon.png',
-                      width: 48,
-                      height: 48,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: Text(
-              'Aplikasi pembaca komik/manga gratis, bebas iklan, dan open-source yang terinspirasi oleh Kotatsu Redo.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant, height: 1.4),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+          child: Text(
+            'Aplikasi pembaca komik/manga gratis, bebas iklan, dan open-source yang terinspirasi oleh Kotatsu Redo.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: palette.subtitleColor,
+              height: 1.4,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

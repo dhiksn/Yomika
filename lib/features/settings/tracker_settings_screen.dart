@@ -1,10 +1,10 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/tracker_notification_service.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/glass_page_scaffold.dart';
 import '../feed/feed_provider.dart';
+import 'widgets/ios_settings_widgets.dart';
 
 class TrackerSettingsScreen extends StatefulWidget {
   const TrackerSettingsScreen({super.key});
@@ -134,59 +134,35 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen>
     final frequencyHours = LocalStorage.getTrackerFrequencyHours();
     final isWifiOnly = LocalStorage.isTrackerWifiOnly();
 
-    final colorScheme = theme.colorScheme;
-    return GlassPageScaffold(
-      appBar: GlassAppBar(
-        centerTitle: false,
-        toolbarHeight: kToolbarHeight,
-        surfaceStyle: GlassAppBarSurfaceStyle.fullBlur,
-        automaticSurfaceVisibility: false,
-        backdropTint: colorScheme.surface.withValues(alpha: 0.86),
-        bottomBorder: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          color: colorScheme.onSurface,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Text(
-          'Periksa Bab Baru',
-          style: theme.appBarTheme.titleTextStyle,
-        ),
-      ),
-      body: ListView(
-        children: [
-          // Sakelar Pelacak Background
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-            child: Text(
-              'Otomatisasi Pelacak (Tracker)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+    return IosSettingsScaffold(
+      title: 'Periksa Bab Baru',
+      children: [
+        const IosSettingsSectionHeader('Otomatisasi Pelacak (Tracker)'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.arrow_2_circlepath,
+                color: Color(0xFF34C759),
               ),
+              title: 'Sakelar Pelacak Background',
+              subtitle:
+                  'Otomatis periksa rilis bab baru untuk seluruh komik di Favorit',
+              value: isTrackerEnabled,
+              onChanged: (val) async {
+                await LocalStorage.setTrackerEnabled(val);
+                await FeedUpdateNotifier.syncTrackedMangaConfig();
+                setState(() {});
+              },
             ),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.sync_rounded),
-            title: const Text('Sakelar Pelacak Background'),
-            subtitle: const Text('Otomatis periksa rilis bab baru untuk seluruh komik di Favorit'),
-            value: isTrackerEnabled,
-            onChanged: (val) async {
-              await LocalStorage.setTrackerEnabled(val);
-              await FeedUpdateNotifier.syncTrackedMangaConfig();
-              setState(() {});
-            },
-          ),
-          ListTile(
-            enabled: isTrackerEnabled,
-            leading: const Icon(Icons.timer_outlined),
-            title: const Text('Frekuensi Pengecekan'),
-            subtitle: Text(
-              frequencyHours == 1
+            IosSettingsTile(
+              enabled: isTrackerEnabled,
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.timer,
+                color: Color(0xFFFF9500),
+              ),
+              title: 'Frekuensi Pengecekan',
+              subtitle: frequencyHours == 1
                   ? 'Setiap 1 jam'
                   : frequencyHours == 2
                       ? 'Setiap 2 jam'
@@ -195,75 +171,83 @@ class _TrackerSettingsScreenState extends State<TrackerSettingsScreen>
                           : frequencyHours == 12
                               ? 'Setiap 12 jam (2x sehari)'
                               : 'Setiap 24 jam (1x sehari)',
+              onTap: isTrackerEnabled ? _showFrequencyDialog : null,
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: isTrackerEnabled ? _showFrequencyDialog : null,
-          ),
+          ],
+        ),
 
-          const Divider(height: 24),
+        const SizedBox(height: 24),
 
-          // Pengaturan Notifikasi
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: Text(
-              'Notifikasi & Jaringan',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-                color: theme.colorScheme.primary,
+        const IosSettingsSectionHeader('Notifikasi & Jaringan'),
+        IosSettingsGroup(
+          children: [
+            IosSettingsTile(
+              enabled: isTrackerEnabled,
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.bell_fill,
+                color: Color(0xFFFF3B30),
               ),
-            ),
-          ),
-          ListTile(
-            enabled: isTrackerEnabled,
-            leading: const Icon(Icons.notifications_none_rounded),
-            title: const Text('Pengaturan notifikasi'),
-            subtitle: Text(
-              _areNotificationsEnabled
+              title: 'Pengaturan notifikasi',
+              subtitle: _areNotificationsEnabled
                   ? 'Anda akan menerima notifikasi tentang pembaruan manga yang Anda baca'
                   : 'Anda tidak akan menerima notifikasi tetapi bab baru akan disorot dalam daftar',
+              onTap: isTrackerEnabled
+                  ? () async {
+                      await TrackerNotificationService
+                          .openNotificationSettings();
+                      _checkPermissions();
+                    }
+                  : null,
             ),
-            onTap: isTrackerEnabled
-                ? () async {
-                    await TrackerNotificationService.openNotificationSettings();
-                    _checkPermissions();
-                  }
-                : null,
-          ),
-          ListTile(
-            enabled: isTrackerEnabled,
-            leading: const Icon(Icons.battery_charging_full_rounded),
-            title: const Text('Pengoptimalan Baterai'),
-            subtitle: Text(
-              _isIgnoringBatteryOptimizations
+            IosSettingsTile(
+              enabled: isTrackerEnabled,
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.battery_charging,
+                color: Color(0xFF30B0C7),
+              ),
+              title: 'Pengoptimalan Baterai',
+              subtitle: _isIgnoringBatteryOptimizations
                   ? 'Tanpa batasan — Yomika dapat memeriksa bab baru otomatis meski aplikasi ditutup'
                   : 'Dibatasi sistem — Ketuk untuk izinkan aktivitas latar belakang agar pembaruan tidak terbunuh',
+              trailing: _isIgnoringBatteryOptimizations
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      color: theme.colorScheme.primary,
+                      size: 20,
+                    )
+                  : Icon(
+                      Icons.warning_amber_rounded,
+                      color: theme.colorScheme.error,
+                      size: 20,
+                    ),
+              onTap: isTrackerEnabled
+                  ? () async {
+                      await TrackerNotificationService
+                          .requestIgnoreBatteryOptimizations();
+                      await _checkPermissions();
+                    }
+                  : null,
             ),
-            trailing: _isIgnoringBatteryOptimizations
-                ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20)
-                : Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error, size: 20),
-            onTap: isTrackerEnabled
-                ? () async {
-                    await TrackerNotificationService.requestIgnoreBatteryOptimizations();
-                    await _checkPermissions();
-                  }
-                : null,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.wifi_rounded),
-            title: const Text('Hanya Menggunakan Wi-Fi'),
-            subtitle: const Text('Jangan gunakan kuota data seluler untuk pemeriksaan berkala'),
-            value: isWifiOnly,
-            onChanged: isTrackerEnabled
-                ? (val) async {
-                    await LocalStorage.setTrackerWifiOnly(val);
-                    await FeedUpdateNotifier.syncTrackedMangaConfig();
-                    setState(() {});
-                  }
-                : null,
-          ),
-        ],
-      ),
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.wifi,
+                color: Color(0xFF007AFF),
+              ),
+              title: 'Hanya Menggunakan Wi-Fi',
+              subtitle:
+                  'Jangan gunakan kuota data seluler untuk pemeriksaan berkala',
+              value: isWifiOnly,
+              onChanged: isTrackerEnabled
+                  ? (val) async {
+                      await LocalStorage.setTrackerWifiOnly(val);
+                      await FeedUpdateNotifier.syncTrackedMangaConfig();
+                      setState(() {});
+                    }
+                  : null,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
