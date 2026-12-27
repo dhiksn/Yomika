@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter_pages.dart';
 import '../../../shared/widgets/cached_cover.dart';
 import '../../../shared/widgets/webtoon_safe_image.dart';
 import '../../translator/widgets/reader_page_translator_wrapper.dart';
+import '../utils/reader_image_prefetcher.dart';
 import 'reader_page_error.dart';
 
 /// Renders a single manga page for either Webtoon (continuous) or Paged mode
@@ -72,6 +76,8 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
     final onRetry = _handleRetry;
     final primaryUrl =
         page.url.trim().isNotEmpty ? page.url : (page.directUrl ?? '');
+    final pageCacheKey =
+        ReaderImagePrefetcher.resolvePrimaryUrl(page) ?? primaryUrl.trim();
     final fallbackUrl = (page.directUrl != null &&
             page.directUrl!.trim().isNotEmpty &&
             page.directUrl!.trim() != primaryUrl.trim())
@@ -107,6 +113,17 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
             placeholderHeight: placeholderHeight,
             isScrolling: isScrolling,
             onReady: onLoaded,
+            onImageSize: (size) {
+              if (!isWebtoon || size.width <= 0 || size.height <= 0) return;
+              if (LocalStorage.getPagePixelSize(pageCacheKey) != null) return;
+              unawaited(
+                LocalStorage.savePagePixelSize(
+                  pageCacheKey,
+                  size.width,
+                  size.height,
+                ),
+              );
+            },
           );
         }
         WidgetsBinding.instance.addPostFrameCallback((_) {

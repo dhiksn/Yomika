@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:manga_page_view/manga_page_view.dart';
+import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter_pages.dart';
 import '../models/reader_mode.dart';
+import '../utils/reader_image_prefetcher.dart';
+import '../utils/reader_progress_helper.dart';
 import 'reader_chapter_toast.dart';
 import 'reader_page_item.dart';
 
@@ -76,7 +79,7 @@ class ReaderPageView extends StatelessWidget {
     final screenSize = MediaQuery.sizeOf(context);
     final isWebtoon = readerMode.isWebtoon;
     final webtoonWidth = _computeWebtoonWidth(context);
-    final placeholderHeight =
+    final fallbackPlaceholderHeight =
         webtoonWidth > 0 ? webtoonWidth * 3.0 : screenSize.width * 3.0;
     final memCacheWidth = _computeMemCacheWidth(context);
     final isLandscape =
@@ -93,7 +96,7 @@ class ReaderPageView extends StatelessWidget {
       pageCount: pages.length,
       options: MangaPageViewOptions(
         initialPageSize: isWebtoon
-            ? Size(webtoonWidth, placeholderHeight)
+            ? Size(webtoonWidth, fallbackPlaceholderHeight)
             : screenSize,
         precacheAhead: 3,
         precacheBehind: 2,
@@ -109,6 +112,18 @@ class ReaderPageView extends StatelessWidget {
       ),
       pageBuilder: (context, index) {
         final page = pages[index];
+        final pageCacheKey =
+            ReaderImagePrefetcher.resolvePrimaryUrl(page) ?? page.url.trim();
+        final cachedPixelSize = isWebtoon
+            ? LocalStorage.getPagePixelSize(pageCacheKey)
+            : null;
+        final pagePlaceholderHeight = isWebtoon
+            ? webtoonPlaceholderHeight(
+                displayWidth: webtoonWidth,
+                fallbackHeight: fallbackPlaceholderHeight,
+                pixelSize: cachedPixelSize,
+              )
+            : fallbackPlaceholderHeight;
         final item = ReaderPageItem(
           page: page,
           pageIndex: index,
@@ -118,7 +133,7 @@ class ReaderPageView extends StatelessWidget {
           isWebtoon: isWebtoon,
           retryCount: pageRetryCounters[index] ?? 0,
           memCacheWidth: memCacheWidth,
-          placeholderHeight: placeholderHeight,
+          placeholderHeight: pagePlaceholderHeight,
           isScrolling: isWebtoon ? scrollingNotifier : null,
           onRetry: () => onRetryPage(index),
           onLoaded: () => onPageLoaded(index),
