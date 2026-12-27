@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Nama tag rilis (contoh: v1.4.8). Kosongkan untuk pakai versi dari pubspec.yaml"
+        description: "Nama tag rilis (contoh: v1.4.19). Kosongkan untuk pakai versi dari pubspec.yaml"
         required: false
         type: string
+      warm_cache_only:
+        description: "Hanya isi cache di branch master (tanpa membuat release)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -53,6 +58,12 @@ jobs:
           path: /usr/local/lib/android/sdk/ndk/28.2.*
           key: ${{ runner.os }}-ndk-28.2
 
+      - name: Cache Android CMake 3.22.1
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/cmake/3.22.1
+          key: ${{ runner.os }}-cmake-3.22.1
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -67,8 +78,11 @@ jobs:
             build/rive_native
             .dart_tool/rive_native
           key: ${{ runner.os }}-rive-native-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-rive-native-
 
       - name: Restore release keystore
+        if: inputs.warm_cache_only != true
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -95,6 +109,7 @@ jobs:
         run: flutter build apk --split-per-abi --release --build-name="${{ steps.version.outputs.version }}"
 
       - name: Rename APK artifacts
+        if: inputs.warm_cache_only != true
         shell: bash
         run: |
           mkdir -p release-apks
@@ -107,6 +122,7 @@ jobs:
           ls -lh release-apks/
 
       - name: Upload APK artifacts
+        if: inputs.warm_cache_only != true
         uses: actions/upload-artifact@v4
         with:
           name: Yomika-${{ steps.version.outputs.version }}-apks
@@ -114,6 +130,7 @@ jobs:
           if-no-files-found: error
 
       - name: Extract release notes from tag
+        if: inputs.warm_cache_only != true
         id: notes
         shell: bash
         run: |
@@ -129,7 +146,7 @@ jobs:
           fi
 
       - name: Create GitHub Release (with tag release notes)
-        if: steps.notes.outputs.has_notes == 'true'
+        if: inputs.warm_cache_only != true && steps.notes.outputs.has_notes == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -139,7 +156,7 @@ jobs:
           files: release-apks/*.apk
 
       - name: Create GitHub Release (auto-generated notes)
-        if: steps.notes.outputs.has_notes != 'true'
+        if: inputs.warm_cache_only != true && steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
