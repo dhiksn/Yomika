@@ -51,6 +51,9 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 120 << 20; // 120 MB
   PaintingBinding.instance.imageCache.maximumSize = 60;
   await LocalStorage.init();
+  // Saat proses aplikasi baru dimulai (termasuk setelah di-swipe/hapus dari
+  // recent apps), reset sesi reader aktif agar kembali ke History meski < 10 menit.
+  await LocalStorage.clearActiveReaderSession();
   await ParserChannel.setDohConfig(
     LocalStorage.getDohProvider(),
     customUrl: LocalStorage.getCustomDohUrl(),
