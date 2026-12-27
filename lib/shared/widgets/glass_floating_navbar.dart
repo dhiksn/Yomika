@@ -286,48 +286,57 @@ class _GlassFloatingNavbarState extends State<GlassFloatingNavbar>
     final selectedLabelStyle = const TextStyle(fontWeight: FontWeight.w700);
     final unselectedLabelStyle = const TextStyle(fontWeight: FontWeight.w500);
 
-    final isFloating = widget.isFloating;
-    final Widget tabBar = GlassTabBar.bottom(
-      tabs: tabs,
-      selectedIndex: widget.currentIndex,
-      onTabSelected: _handleTabSelected,
-      indicatorColor: indicatorColor,
-      selectedIconColor: selectedColor,
-      unselectedIconColor: unselectedColor,
-      selectedLabelColor: selectedColor,
-      unselectedLabelColor: unselectedColor,
-      selectedLabelStyle: selectedLabelStyle,
-      unselectedLabelStyle: unselectedLabelStyle,
-      horizontalPadding: 0,
-      verticalPadding: 0,
-      barHeight: isFloating ? 64 : 72,
-      barBorderRadius: isFloating ? 32 : 0,
-      iconLabelSpacing: 2,
-      labelFontSize: 10.5,
-      iconSize: 22,
-      // Optimasi GPU: hindari double-render tab (ClipPath masking),
-      // offscreen blend pass, extra backdrop copy, dan shader glow sentuhan.
-      maskingQuality: MaskingQuality.off,
-      enableBlend: false,
-      groupBackdrop: false,
-      innerBlur: 0.0,
-      interactionBehavior: GlassInteractionBehavior.none,
-    );
-
-    final Widget bar = isFloating
-        ? Padding(
-            padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
-            child: tabBar,
-          )
-        : tabBar;
-
-    return RepaintBoundary(
-      child: SlideTransition(
-        position: _slideAnimation,
-        child: SafeArea(
-          top: false,
-          child: bar,
+    final Widget bar;
+    if (widget.isFloating) {
+      bar = Padding(
+        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+        child: GlassTabBar.bottom(
+          tabs: tabs,
+          selectedIndex: widget.currentIndex,
+          onTabSelected: _handleTabSelected,
+          indicatorColor: indicatorColor,
+          selectedIconColor: selectedColor,
+          unselectedIconColor: unselectedColor,
+          selectedLabelColor: selectedColor,
+          unselectedLabelColor: unselectedColor,
+          selectedLabelStyle: selectedLabelStyle,
+          unselectedLabelStyle: unselectedLabelStyle,
+          horizontalPadding: 0,
+          verticalPadding: 0,
+          barHeight: 64,
+          barBorderRadius: 32,
+          iconLabelSpacing: 2,
+          labelFontSize: 10.5,
+          iconSize: 22,
         ),
+      );
+    } else {
+      bar = GlassTabBar.bottom(
+        tabs: tabs,
+        selectedIndex: widget.currentIndex,
+        onTabSelected: _handleTabSelected,
+        indicatorColor: indicatorColor,
+        selectedIconColor: selectedColor,
+        unselectedIconColor: unselectedColor,
+        selectedLabelColor: selectedColor,
+        unselectedLabelColor: unselectedColor,
+        selectedLabelStyle: selectedLabelStyle,
+        unselectedLabelStyle: unselectedLabelStyle,
+        horizontalPadding: 0,
+        verticalPadding: 0,
+        barHeight: 72,
+        barBorderRadius: 0,
+        iconLabelSpacing: 2,
+        labelFontSize: 10.5,
+        iconSize: 22,
+      );
+    }
+
+    return SlideTransition(
+      position: _slideAnimation,
+      child: SafeArea(
+        top: false,
+        child: bar,
       ),
     );
   }
