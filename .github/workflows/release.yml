@@ -60,6 +60,14 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Cache Rive Native artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/rive_native
+            .dart_tool/rive_native
+          key: ${{ runner.os }}-rive-native-${{ hashFiles('pubspec.lock') }}
+
       - name: Restore release keystore
         shell: bash
         env:
