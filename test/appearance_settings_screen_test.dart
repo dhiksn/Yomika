@@ -95,25 +95,6 @@ void main() {
     expect(LocalStorage.getThemeMode(), 'dark');
   });
 
-  testWidgets('dialog format tanggal menyimpan pilihan dan bisa ditutup', (tester) async {
-    await _pumpAppearance(tester);
-
-    await tester.tap(find.text('Format Tanggal Bab'));
-    await _pumpFrames(tester);
-    await _tapAndFlush(tester, find.text('Selalu Tanggal Kalender (Absolut)'));
-    expect(find.byType(GlassCompactDialogFrame), findsNothing);
-    expect(LocalStorage.getChapterDateFormat(), 'absolute');
-    expect(find.text('Selalu Tanggal Kalender'), findsOneWidget);
-
-    await tester.tap(find.text('Format Tanggal Bab'));
-    await _pumpFrames(tester);
-    expect(find.byType(GlassCompactDialogFrame), findsOneWidget);
-    await tester.tapAt(const Offset(2, 2));
-    await _pumpFrames(tester);
-    expect(find.byType(GlassCompactDialogFrame), findsNothing);
-    expect(LocalStorage.getChapterDateFormat(), 'absolute');
-  });
-
   testWidgets('dialog urutan bab menyimpan pilihan dan bisa ditutup', (tester) async {
     await _pumpAppearance(tester);
 

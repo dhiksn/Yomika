@@ -1,5 +1,3 @@
-import '../utils/chapter_date_formatter.dart';
-
 class Chapter {
   final String chapter;
   final String title;
@@ -95,10 +93,11 @@ class Chapter {
     if (endpoint != null) 'endpoint': endpoint,
   };
 
-  /// Format tanggal bab terpadu bergaya Kotatsu-Redo
+  /// Mengembalikan tanggal bab asli langsung dari API tanpa di-resolve/reformat.
   String? get formattedDate {
-    if (date == null || date!.trim().isEmpty) return null;
-    return ChapterDateFormatter.format(date);
+    final raw = date?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    return raw;
   }
 
   /// Subtitle bab terpadu bergaya Kotatsu-Redo (e.g. "#124 • 2 jam lalu", "#124 • 15 Okt", atau "15 Okt")
