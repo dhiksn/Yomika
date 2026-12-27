@@ -135,14 +135,22 @@ jobs:
         shell: bash
         run: |
           TAG="${{ steps.version.outputs.tag }}"
-          TAG_MSG=$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          git fetch --force --depth=1 origin "refs/tags/${TAG}:refs/tags/${TAG}" || true
+          TAG_TYPE=$(git cat-file -t "refs/tags/${TAG}" 2>/dev/null || echo "none")
+          echo "Tag ${TAG} object type: ${TAG_TYPE}"
+          if [ "$TAG_TYPE" = "tag" ]; then
+            TAG_MSG=$(git for-each-ref --format='%(contents)' "refs/tags/${TAG}" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          else
+            TAG_MSG=""
+          fi
           if [ -n "$TAG_MSG" ] && [ "$TAG_MSG" != "Release $TAG" ]; then
             printf '%s\n' "$TAG_MSG" > release-notes.md
             echo "has_notes=true" >> "$GITHUB_OUTPUT"
-            echo "Extracted custom release notes from tag $TAG."
+            echo "Extracted custom release notes from annotated tag ${TAG}:"
+            cat release-notes.md
           else
             echo "has_notes=false" >> "$GITHUB_OUTPUT"
-            echo "No custom release notes in tag $TAG, falling back to auto-generated notes."
+            echo "No custom release notes in tag ${TAG}, falling back to auto-generated notes."
           fi
 
       - name: Create GitHub Release (with tag release notes)
