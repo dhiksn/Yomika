@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -29,6 +31,11 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   final GlobalKey<RefreshIndicatorState> _refreshIndicatorKey =
       GlobalKey<RefreshIndicatorState>();
   Future<List<MangaItem>>? _suggestionsFuture;
+
+  /// Cache ikon sumber yang sudah di-decode agar tidak reload/fade saat
+  /// kembali dari layar lain (misalnya SourceView).
+  static final Map<String, ui.Image> _sourceIconImageCache = {};
+  static final Set<String> _sourceIconCachePending = {};
   bool _lastSuggestionsState = false;
   String _listMode = 'compact';
   int _gridColumns = 4;
@@ -46,6 +53,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     if (!NetworkService.isConnected) {
       NetworkService.showNoInternetSnackBar(context, onRetry: _handleRefresh);
     }
+    // Refresh manual boleh memuat ulang ikon sumber.
+    _sourceIconImageCache.clear();
     ref.invalidate(sourcesListProvider);
     _loadSuggestions();
     try {
@@ -155,6 +164,39 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     );
   }
 
+  int _faviconMemCacheWidth(double size) =>
+      (size * 2.5).clamp(72, 160).round();
+
+  void _rememberSourceIcon(
+    String url,
+    BuildContext context,
+    ImageProvider provider,
+  ) {
+    if (_sourceIconImageCache.containsKey(url) ||
+        !_sourceIconCachePending.add(url)) {
+      return;
+    }
+    final stream = provider.resolve(createLocalImageConfiguration(context));
+    var handled = false;
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        if (handled) return;
+        handled = true;
+        stream.removeListener(listener);
+        _sourceIconCachePending.remove(url);
+        _sourceIconImageCache.putIfAbsent(url, () => info.image.clone());
+      },
+      onError: (_, _) {
+        if (handled) return;
+        handled = true;
+        stream.removeListener(listener);
+        _sourceIconCachePending.remove(url);
+      },
+    );
+    stream.addListener(listener);
+  }
+
   Widget _buildFavicon(
     dynamic src,
     String initial,
@@ -164,13 +206,41 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     double fontSize = 16,
   }) {
     if (src.icon != null && (src.icon as String).isNotEmpty) {
+      final iconUrl = src.icon as String;
+      final cachedImage = _sourceIconImageCache[iconUrl];
+      if (cachedImage != null) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(borderRadius),
+          child: RawImage(
+            image: cachedImage,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+          ),
+        );
+      }
+
+      final memCacheWidth = _faviconMemCacheWidth(size);
       return ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),
         child: CachedCover(
-          imageUrl: src.icon as String,
+          imageUrl: iconUrl,
           fit: BoxFit.contain,
-          memCacheWidth: (size * 2.5).clamp(72, 160).round(),
+          memCacheWidth: memCacheWidth,
           placeholder: (context, url) => const SizedBox.shrink(),
+          imageBuilder: (context, provider) {
+            final resized = ResizeImage.resizeIfNeeded(
+              memCacheWidth,
+              null,
+              provider,
+            );
+            _rememberSourceIcon(iconUrl, context, resized);
+            return Image(
+              image: resized,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
+            );
+          },
           errorWidget: (context, url, error) =>
               _buildFallbackIcon(initial, color, borderRadius, fontSize),
         ),

@@ -119,26 +119,12 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
     );
   }
 
-  void _showKomikuServerDialog() {
-    _showChoiceDialog(
-      title: 'Default Server Komiku',
-      currentValue: LocalStorage.getKomikuServer(),
-      options: const [
-        {'label': 'Utama (img.komiku.org)', 'value': 'origin'},
-        {'label': 'Cadangan 1 (image1.komiku.to)', 'value': 's1'},
-        {'label': 'Super Kencang 1 (image2.komiku.to)', 'value': 's2'},
-      ],
-      onSelected: (value) => LocalStorage.setKomikuServer(value as String),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final currentOrientation = LocalStorage.getReaderOrientation();
     final isKeepScreenOn = LocalStorage.isKeepScreenOn();
     final currentCdn = LocalStorage.getReaderCdn();
     final currentShinigamiServer = LocalStorage.getShinigamiServer();
-    final currentKomikuServer = LocalStorage.getKomikuServer();
 
     return IosSettingsScaffold(
       title: 'Pengaturan Pembaca',
@@ -200,19 +186,6 @@ class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
               subtitle:
                   'Server $currentShinigamiServer (delivery/storage shngm)',
               onTap: _showShinigamiServerDialog,
-            ),
-            IosSettingsTile(
-              leading: const IosSettingsIconBadge(
-                icon: Icons.storage_rounded,
-                color: Color(0xFF30B0C7),
-              ),
-              title: 'Server Gambar Komiku',
-              subtitle: currentKomikuServer == 's1'
-                  ? 'Cadangan 1 (image1.komiku.to)'
-                  : currentKomikuServer == 's2'
-                      ? 'Super Kencang 1 (image2.komiku.to)'
-                      : 'Utama (img.komiku.org)',
-              onTap: _showKomikuServerDialog,
             ),
           ],
         ),

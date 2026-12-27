@@ -792,7 +792,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       source: widget.source,
       activeCdn: state.activeCdn,
       activeShinigamiServer: state.activeShinigamiServer,
-      activeKomikuServer: state.activeKomikuServer,
       onModeChanged: (newMode) async {
         if (newMode == state.readerMode) return;
         final targetIdx = state.currentPageIndex;
@@ -815,10 +814,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       },
       onShinigamiServerChanged: (srv) async {
         await _readerController.setShinigamiServer(srv);
-        if (mounted) _loadChapter(_readerController.state.currentChapter);
-      },
-      onKomikuServerChanged: (srv) async {
-        await _readerController.setKomikuServer(srv);
         if (mounted) _loadChapter(_readerController.state.currentChapter);
       },
     ).whenComplete(() {

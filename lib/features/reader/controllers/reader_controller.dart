@@ -36,8 +36,6 @@ class ReaderController extends ChangeNotifier {
           activeCdn: _safeRead(() => LocalStorage.getReaderCdn(), 'cdn1'),
           activeShinigamiServer:
               _safeRead(() => LocalStorage.getShinigamiServer(), 1),
-          activeKomikuServer:
-              _safeRead(() => LocalStorage.getKomikuServer(), 'origin'),
         );
 
   static T _safeRead<T>(T Function() fn, T fallback) {
@@ -104,7 +102,6 @@ class ReaderController extends ChangeNotifier {
       final srcLower = source.trim().toLowerCase();
       final isSoftkomik = srcLower == 'softkomik';
       final isShinigami = srcLower == 'shinigami';
-      final isKomiku = srcLower == 'komiku';
 
       final api = ref.read(parserChannelProvider);
       final pages = await api.getPages(
@@ -112,9 +109,7 @@ class ReaderController extends ChangeNotifier {
         effectiveSlug,
         _state.currentChapter.chapter,
         cdn: isSoftkomik ? _state.activeCdn : null,
-        server: isShinigami
-            ? _state.activeShinigamiServer
-            : (isKomiku ? _state.activeKomikuServer : null),
+        server: isShinigami ? _state.activeShinigamiServer : null,
       );
 
       if (_disposed || epoch != _fetchEpoch) {
@@ -268,13 +263,6 @@ class ReaderController extends ChangeNotifier {
     updateState((s) => s.copyWith(activeShinigamiServer: server));
     try {
       await LocalStorage.setShinigamiServer(server);
-    } catch (_) {}
-  }
-
-  Future<void> setKomikuServer(String server) async {
-    updateState((s) => s.copyWith(activeKomikuServer: server));
-    try {
-      await LocalStorage.setKomikuServer(server);
     } catch (_) {}
   }
 

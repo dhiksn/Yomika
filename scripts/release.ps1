@@ -105,7 +105,55 @@ if (-not $SkipPubspecUpdate -and $targetVersion -ne $currentVersion) {
     Write-Host "pubspec.yaml diperbarui -> $newVersionLine" -ForegroundColor Cyan
 
     git add pubspec.yaml
-    git commit -m "chore(release): bump version to $targetVersion"
+
+    # Generate commit message via Qwen3 Coder AI
+    Write-Host "Membuat commit message via AI..." -ForegroundColor Cyan
+    $diffStat = ((git diff --cached --stat) -join '; ').Trim()
+    $lastTag = (git describe --tags --abbrev=0 2>$null)
+    $recentCommits = if ($lastTag) {
+        ((git log "$lastTag..HEAD" --oneline -n 10) -join '; ').Trim()
+    } else {
+        ((git log --oneline -n 10) -join '; ').Trim()
+    }
+    $cleanContext = ("Staged changes: $diffStat. Recent commits since last tag ($lastTag): $recentCommits") -replace '"', "'"
+
+    $prompt = @"
+You are a Git commit message generator following the Conventional Commits specification.
+Task: Write ONE concise single-line commit message for bumping the Flutter app version from $currentVersion to $targetVersion (tag $tagName).
+Context:
+$cleanContext
+
+Strict rules:
+- Output ONLY the single-line commit message. No explanation, no quotes, no backticks, no markdown, no extra lines.
+- Format: chore(release): bump version to $targetVersion - <brief summary if relevant>
+- Keep the total length under 72 characters.
+- Use imperative, lowercase English after the colon.
+"@ -replace "`r?`n", ' '
+
+    $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+    $aiScript = Join-Path $scriptDir "ai3.js"
+    $aiOutput = node $aiScript $prompt 2>$null
+    $commitMsg = $null
+    try {
+        $parsed = ($aiOutput -join "`n") | ConvertFrom-Json
+        if ($parsed.success -and $parsed.data.answer) {
+            $lines = ($parsed.data.answer -split "`r?`n") | ForEach-Object {
+                $_.Trim().Trim('`', '"', "'")
+            } | Where-Object { $_ -and $_ -notmatch '^```' }
+            $matched = $lines | Where-Object {
+                $_ -match '^(feat|fix|chore|refactor|perf|style|docs|test|ci|build)(\([^)]+\))?:\s+.+'
+            } | Select-Object -First 1
+            $commitMsg = if ($matched) { $matched } else { $lines | Select-Object -First 1 }
+        }
+    } catch {}
+    if (-not $commitMsg -or $commitMsg.Length -lt 5 -or $commitMsg.Length -gt 100) {
+        $commitMsg = "chore(release): bump version to $targetVersion"
+        Write-Host "AI tidak merespons valid, pakai pesan default." -ForegroundColor Yellow
+    } else {
+        Write-Host "Commit message: $commitMsg" -ForegroundColor DarkGray
+    }
+
+    git commit -m $commitMsg
     if ($LASTEXITCODE -ne 0) { throw "Gagal commit pubspec.yaml." }
 }
 

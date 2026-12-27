@@ -984,7 +984,7 @@ void main() {
   );
 
   testWidgets(
-    'hasActiveReaderSession validates isOpen, chapter data, and 2-hour expiry',
+    'hasActiveReaderSession validates isOpen, chapter data, and 10-minute expiry',
     (tester) async {
       await tester.runAsync(() async {
         expect(LocalStorage.hasActiveReaderSession(), isFalse);
@@ -999,6 +999,16 @@ void main() {
         });
         expect(LocalStorage.hasActiveReaderSession(), isTrue);
 
+        // Legacy session fields are still accepted.
+        await LocalStorage.saveActiveReaderSession({
+          'source': 'komiku',
+          'mangaSlug': 'solo-leveling',
+          'currentChapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          'updatedAt': now,
+          'isOpen': true,
+        });
+        expect(LocalStorage.hasActiveReaderSession(), isTrue);
+
         // Closed session is not active
         await LocalStorage.saveActiveReaderSession({
           'source': 'komiku',
@@ -1009,12 +1019,12 @@ void main() {
         });
         expect(LocalStorage.hasActiveReaderSession(), isFalse);
 
-        // Expired (> 2 hours) session is not active
+        // Expired (> 10 minutes) session is not active
         await LocalStorage.saveActiveReaderSession({
           'source': 'komiku',
           'mangaSlug': 'solo-leveling',
           'chapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
-          'timestamp': now - const Duration(hours: 2, minutes: 1).inMilliseconds,
+          'timestamp': now - const Duration(minutes: 10, seconds: 1).inMilliseconds,
           'isOpen': true,
         });
         expect(LocalStorage.hasActiveReaderSession(), isFalse);
@@ -1091,6 +1101,92 @@ void main() {
       // Flush SplashScreen 1400ms delay + navigation so no pending timers remain
       await tester.pump(const Duration(milliseconds: 1500));
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'Reopening from recents keeps reader within 10 minutes and returns to History after 10 minutes',
+    (tester) async {
+      await tester.runAsync(() async {
+        await LocalStorage.setFirstLaunchDone();
+        await LocalStorage.saveActiveReaderSession({
+          'source': 'komiku',
+          'mangaSlug': 'solo-leveling',
+          'mangaTitle': 'Solo Leveling',
+          'chapter': Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          'chapters': [
+            Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1').toJson(),
+          ],
+          'page': 1,
+          'origin': 'history',
+          'timestamp': DateTime.now().millisecondsSinceEpoch,
+          'isOpen': true,
+        });
+      });
+
+      final api = _FakeApiClient(
+        totalPages: 4,
+        allChapters: [Chapter(chapter: 'ch-1', title: 'Bab 1', slug: 'ch-1')],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [parserChannelProvider.overrideWithValue(api)],
+          child: const YomikaApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(MangaReaderScreen), findsOneWidget);
+
+      // Background the app; reader saves an active session.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await drainAsync(tester);
+      await tester.runAsync(() async {
+        final session = LocalStorage.getActiveReaderSession();
+        expect(session, isNotNull);
+        expect(session!['chapter'], isA<Map>());
+        expect(session['timestamp'], isA<int>());
+        session['timestamp'] = DateTime.now()
+            .subtract(const Duration(minutes: 5))
+            .millisecondsSinceEpoch;
+        session['updatedAt'] = session['timestamp'];
+        await LocalStorage.saveActiveReaderSession(session);
+      });
+
+      // 5 minutes later: still in reader.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(MangaReaderScreen), findsOneWidget);
+
+      // Background again and age the session past 10 minutes.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await drainAsync(tester);
+      await tester.runAsync(() async {
+        final session = LocalStorage.getActiveReaderSession()!;
+        session['timestamp'] = DateTime.now()
+            .subtract(const Duration(minutes: 11))
+            .millisecondsSinceEpoch;
+        session['updatedAt'] = session['timestamp'];
+        await LocalStorage.saveActiveReaderSession(session);
+      });
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await drainAsync(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(MangaReaderScreen), findsNothing);
+      expect(find.byType(MainScreen), findsOneWidget);
+      expect(find.byType(HistoryScreen), findsOneWidget);
+      await tester.runAsync(() async {
+        expect(LocalStorage.getActiveReaderSession(), isNull);
+      });
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));
     },

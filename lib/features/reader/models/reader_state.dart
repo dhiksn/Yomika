@@ -18,7 +18,6 @@ class ReaderState {
 
   final String activeCdn;
   final int activeShinigamiServer;
-  final String activeKomikuServer;
 
   final String? chapterToastText;
   final bool showChapterToast;
@@ -35,7 +34,6 @@ class ReaderState {
     this.showControls = false,
     this.activeCdn = 'cdn1',
     this.activeShinigamiServer = 1,
-    this.activeKomikuServer = 'origin',
     this.chapterToastText,
     this.showChapterToast = false,
   });
@@ -72,7 +70,6 @@ class ReaderState {
     bool? showControls,
     String? activeCdn,
     int? activeShinigamiServer,
-    String? activeKomikuServer,
     String? chapterToastText,
     bool? showChapterToast,
   }) {
@@ -88,7 +85,6 @@ class ReaderState {
       showControls: showControls ?? this.showControls,
       activeCdn: activeCdn ?? this.activeCdn,
       activeShinigamiServer: activeShinigamiServer ?? this.activeShinigamiServer,
-      activeKomikuServer: activeKomikuServer ?? this.activeKomikuServer,
       chapterToastText: chapterToastText ?? this.chapterToastText,
       showChapterToast: showChapterToast ?? this.showChapterToast,
     );

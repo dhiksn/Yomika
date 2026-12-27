@@ -12,13 +12,11 @@ class ReaderSettingsSheet extends ConsumerWidget {
   final String source;
   final String activeCdn;
   final int activeShinigamiServer;
-  final String activeKomikuServer;
   final ValueChanged<ReaderMode> onModeChanged;
   final ValueChanged<bool> onImmersiveChanged;
   final ValueChanged<bool> onKeepScreenOnChanged;
   final ValueChanged<String> onSoftkomikCdnChanged;
   final ValueChanged<int> onShinigamiServerChanged;
-  final ValueChanged<String> onKomikuServerChanged;
 
   const ReaderSettingsSheet({
     super.key,
@@ -26,13 +24,11 @@ class ReaderSettingsSheet extends ConsumerWidget {
     required this.source,
     required this.activeCdn,
     required this.activeShinigamiServer,
-    required this.activeKomikuServer,
     required this.onModeChanged,
     required this.onImmersiveChanged,
     required this.onKeepScreenOnChanged,
     required this.onSoftkomikCdnChanged,
     required this.onShinigamiServerChanged,
-    required this.onKomikuServerChanged,
   });
 
   static Future<void> show(
@@ -41,13 +37,11 @@ class ReaderSettingsSheet extends ConsumerWidget {
     required String source,
     required String activeCdn,
     required int activeShinigamiServer,
-    required String activeKomikuServer,
     required ValueChanged<ReaderMode> onModeChanged,
     required ValueChanged<bool> onImmersiveChanged,
     required ValueChanged<bool> onKeepScreenOnChanged,
     required ValueChanged<String> onSoftkomikCdnChanged,
     required ValueChanged<int> onShinigamiServerChanged,
-    required ValueChanged<String> onKomikuServerChanged,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -58,13 +52,11 @@ class ReaderSettingsSheet extends ConsumerWidget {
         source: source,
         activeCdn: activeCdn,
         activeShinigamiServer: activeShinigamiServer,
-        activeKomikuServer: activeKomikuServer,
         onModeChanged: onModeChanged,
         onImmersiveChanged: onImmersiveChanged,
         onKeepScreenOnChanged: onKeepScreenOnChanged,
         onSoftkomikCdnChanged: onSoftkomikCdnChanged,
         onShinigamiServerChanged: onShinigamiServerChanged,
-        onKomikuServerChanged: onKomikuServerChanged,
       ),
     );
   }
@@ -242,58 +234,6 @@ class ReaderSettingsSheet extends ConsumerWidget {
                       selected: {activeShinigamiServer},
                       onSelectionChanged: (v) {
                         onShinigamiServerChanged(v.first);
-                        Navigator.pop(context);
-                      },
-                    ),
-                  ),
-                ] else if (srcLower == 'komiku') ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    'Server Gambar Komiku',
-                    style: TextStyle(
-                      color: theme.colorScheme.primary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: 'origin',
-                          label: Text(
-                            'Utama',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: 's1',
-                          label: Text(
-                            'Cadangan 1',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: 's2',
-                          label: Text(
-                            'Super Kencang',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                      selected: {
-                        const {'origin', 's1', 's2'}.contains(activeKomikuServer)
-                            ? activeKomikuServer
-                            : 'origin',
-                      },
-                      onSelectionChanged: (v) {
-                        onKomikuServerChanged(v.first);
                         Navigator.pop(context);
                       },
                     ),

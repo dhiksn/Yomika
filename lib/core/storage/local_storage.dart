@@ -28,7 +28,6 @@ class LocalStorage {
   static const _keyReaderMode    = 'reader_mode';
   static const _keyReaderCdn     = 'reader_cdn';
   static const _keyShinigamiSrv  = 'shinigami_server';
-  static const _keyKomikuSrv     = 'komiku_server';
 
   static late Directory _cachedCoversDir;
   static Directory get cachedCoversDir => _cachedCoversDir;
@@ -964,14 +963,6 @@ class LocalStorage {
 
   static Future<void> setShinigamiServer(int server) async {
     await _settingsBox.put(_keyShinigamiSrv, server);
-  }
-
-  static String getKomikuServer() {
-    return _settingsBox.get(_keyKomikuSrv, defaultValue: 'origin') as String;
-  }
-
-  static Future<void> setKomikuServer(String server) async {
-    await _settingsBox.put(_keyKomikuSrv, server);
   }
 
   static const _keyTapNavigation = 'reader_tap_navigation';
@@ -2910,7 +2901,7 @@ class LocalStorage {
 
   // --- Active Reader Session (State Restoration persis seperti Kotatsu) ---
   static const _keyActiveReaderSession = 'active_reader_session';
-  static const Duration activeReaderSessionMaxAge = Duration(hours: 2);
+  static const Duration activeReaderSessionMaxAge = Duration(minutes: 10);
 
   static Map<String, dynamic>? getActiveReaderSession() {
     final raw = _settingsBox.get(_keyActiveReaderSession);
@@ -2920,17 +2911,53 @@ class LocalStorage {
     return null;
   }
 
-  /// Returns true when an unexpired, restorable reader session is active.
-  static bool hasActiveReaderSession() {
-    final session = getActiveReaderSession();
+  /// Timestamp sesi; kompatibel dengan format lama (`updatedAt`).
+  static int? activeReaderSessionTimestamp(Map<String, dynamic> session) {
+    final raw = session['timestamp'] ?? session['updatedAt'];
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw);
+    return null;
+  }
+
+  /// Data chapter sesi; kompatibel dengan format lama (`currentChapter`).
+  static Map<String, dynamic>? activeReaderSessionChapter(
+    Map<String, dynamic> session,
+  ) {
+    final raw = session['chapter'] ?? session['currentChapter'];
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return null;
+  }
+
+  static bool isActiveReaderSessionExpired(
+    Map<String, dynamic> session, {
+    int? nowMs,
+  }) {
+    final ts = activeReaderSessionTimestamp(session) ?? 0;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    return now - ts > activeReaderSessionMaxAge.inMilliseconds;
+  }
+
+  static bool isValidActiveReaderSession(
+    Map<String, dynamic>? session, {
+    int? nowMs,
+  }) {
     if (session == null || session['isOpen'] != true) return false;
-    final ts = session['timestamp'] as int? ?? 0;
-    final age = DateTime.now().millisecondsSinceEpoch - ts;
-    if (age > activeReaderSessionMaxAge.inMilliseconds) return false;
-    final source = session['source'] as String?;
-    final mangaSlug = session['mangaSlug'] as String?;
-    final chRaw = session['chapter'];
-    return source != null && mangaSlug != null && chRaw is Map;
+    if (isActiveReaderSessionExpired(session, nowMs: nowMs)) return false;
+    final source = session['source'];
+    final mangaSlug = session['mangaSlug'];
+    return source is String &&
+        source.isNotEmpty &&
+        mangaSlug is String &&
+        mangaSlug.isNotEmpty &&
+        activeReaderSessionChapter(session) != null;
+  }
+
+  /// Returns true when an unexpired, restorable reader session is active.
+  static bool hasActiveReaderSession({int? nowMs}) {
+    return isValidActiveReaderSession(
+      getActiveReaderSession(),
+      nowMs: nowMs,
+    );
   }
 
   static Future<void> saveActiveReaderSession(Map<String, dynamic> session) async {

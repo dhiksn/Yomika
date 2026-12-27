@@ -66,6 +66,7 @@ class _MainScreenState extends State<MainScreen>
 
   bool _hasCheckedRestoration = false;
   bool _isRestoringReaderSession = false;
+  DateTime? _backgroundedAt;
 
   Future<void> _checkPendingBackgroundUpdates() async {
     await FeedUpdateNotifier.importPendingUpdates();
@@ -115,16 +116,10 @@ class _MainScreenState extends State<MainScreen>
     _hasCheckedRestoration = true;
 
     final session = LocalStorage.getActiveReaderSession();
-    if (session == null || session['isOpen'] != true) {
-      _clearRestoringOverlay();
-      return;
-    }
-
-    // Cek batas kedaluwarsa sesi (maksimal 2 jam setelah background kill)
-    final ts = session['timestamp'] as int? ?? 0;
-    final age = DateTime.now().millisecondsSinceEpoch - ts;
-    if (age > LocalStorage.activeReaderSessionMaxAge.inMilliseconds) {
-      LocalStorage.clearActiveReaderSession();
+    if (!LocalStorage.isValidActiveReaderSession(session)) {
+      if (session != null) {
+        LocalStorage.clearActiveReaderSession();
+      }
       _clearRestoringOverlay();
       return;
     }
@@ -132,17 +127,17 @@ class _MainScreenState extends State<MainScreen>
     // Segera bersihkan sesi agar tidak terpicu berulang kali
     LocalStorage.clearActiveReaderSession();
 
-    final source = session['source'] as String?;
-    final mangaSlug = session['mangaSlug'] as String?;
+    final source = session!['source'] as String;
+    final mangaSlug = session['mangaSlug'] as String;
     final mangaTitle = session['mangaTitle'] as String? ?? '';
     final cover = session['cover'] as String?;
-    final chRaw = session['chapter'];
-    if (source == null || mangaSlug == null || chRaw == null || chRaw is! Map) {
+    final chRaw = LocalStorage.activeReaderSessionChapter(session);
+    if (chRaw == null) {
       _clearRestoringOverlay();
       return;
     }
 
-    final currentChapter = Chapter.fromJson(Map<String, dynamic>.from(chRaw));
+    final currentChapter = Chapter.fromJson(chRaw);
     final chaptersRaw = session['chapters'] as List?;
     final chapters = <Chapter>[];
     if (chaptersRaw != null) {
@@ -283,13 +278,54 @@ class _MainScreenState extends State<MainScreen>
       _restoreSystemUI();
       NetworkService.checkConnection();
       _checkPendingBackgroundUpdates();
-    } else if (state == AppLifecycleState.paused) {
-      if (LocalStorage.isAppLockEnabled() && LocalStorage.getAppLockPin() != null) {
+      _expireReaderSessionIfNeeded();
+    } else if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _backgroundedAt ??= DateTime.now();
+      if (state == AppLifecycleState.paused &&
+          LocalStorage.isAppLockEnabled() &&
+          LocalStorage.getAppLockPin() != null) {
         setState(() {
           _isLocked = true;
         });
       }
     }
+  }
+
+  void _expireReaderSessionIfNeeded() {
+    final backgroundedAt = _backgroundedAt;
+    _backgroundedAt = null;
+    // Hanya cek saat kembali dari background sungguhan; perubahan lifecycle
+    // singkat seperti membuka notification shade tidak memicu expiry.
+    if (backgroundedAt == null) return;
+
+    final session = LocalStorage.getActiveReaderSession();
+    if (session == null || session['isOpen'] != true) return;
+    final elapsed = DateTime.now().difference(backgroundedAt);
+    final expired =
+        elapsed > LocalStorage.activeReaderSessionMaxAge ||
+        LocalStorage.isActiveReaderSessionExpired(session);
+    if (!expired) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _returnToHistoryAfterReaderSessionExpiry();
+    });
+  }
+
+  void _returnToHistoryAfterReaderSessionExpiry() {
+    final navigator = Navigator.maybeOf(context);
+    navigator?.popUntil((route) => route.isFirst);
+    if (_currentIndex != 0) {
+      _onTabSelected(0);
+    } else if (mounted) {
+      setState(() {});
+    }
+    LocalStorage.clearActiveReaderSession();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await LocalStorage.clearActiveReaderSession();
+      if (mounted) _restoreSystemUI();
+    });
   }
 
   void _restoreSystemUI() {

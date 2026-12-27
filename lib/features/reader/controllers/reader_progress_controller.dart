@@ -202,13 +202,14 @@ class ReaderProgressController {
     required double scrollProgress,
   }) async {
     try {
+      final now = DateTime.now().millisecondsSinceEpoch;
       await LocalStorage.saveActiveReaderSession({
         'isOpen': true,
         'mangaSlug': mangaSlug,
         'mangaTitle': mangaTitle,
         'source': source,
         'cover': cover,
-        'currentChapter': currentChapter.toJson(),
+        'chapter': currentChapter.toJson(),
         'chapters': chapters.map((c) => c.toJson()).toList(),
         'page': currentPageIndex + 1,
         'pageOffset': 0.0,
@@ -217,7 +218,8 @@ class ReaderProgressController {
         'origin': origin,
         'detailsOrigin': detailsOrigin,
         'sourceName': sourceName,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        'timestamp': now,
+        'updatedAt': now,
       });
     } catch (_) {}
   }
