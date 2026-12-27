@@ -96,7 +96,33 @@ jobs:
           path: release-apks/*.apk
           if-no-files-found: error
 
-      - name: Create GitHub Release
+      - name: Extract release notes from tag
+        id: notes
+        shell: bash
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          TAG_MSG=$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')
+          if [ -n "$TAG_MSG" ] && [ "$TAG_MSG" != "Release $TAG" ]; then
+            printf '%s\n' "$TAG_MSG" > release-notes.md
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+            echo "Extracted custom release notes from tag $TAG."
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+            echo "No custom release notes in tag $TAG, falling back to auto-generated notes."
+          fi
+
+      - name: Create GitHub Release (with tag release notes)
+        if: steps.notes.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Yomika ${{ steps.version.outputs.tag }}
+          body_path: release-notes.md
+          generate_release_notes: false
+          files: release-apks/*.apk
+
+      - name: Create GitHub Release (auto-generated notes)
+        if: steps.notes.outputs.has_notes != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
