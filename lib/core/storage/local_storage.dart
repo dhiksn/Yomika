@@ -1104,24 +1104,6 @@ class LocalStorage {
     await _settingsBox.put(keyChapterSortAscending, ascending);
   }
 
-  // --- Chapter Date Format ---
-  static const String keyChapterDateFormat = 'chapter_date_format';
-
-  /// Format tanggal bab di Manga Details:
-  /// - 'relative_smart' (Default Kotatsu-Redo: waktu relatif untuk bab baru < 7 hari, tanggal untuk bab lama)
-  /// - 'relative' (Selalu waktu relatif: misal 2 jam lalu, 3 hari lalu, 2 bulan lalu)
-  /// - 'absolute' (Selalu tanggal kalender: misal 15 Oktober 2024)
-  /// - 'hidden' (Sembunyikan tanggal bab)
-  static String getChapterDateFormat() {
-    return _prefs.getString(keyChapterDateFormat) ??
-        (_settingsBox.get(keyChapterDateFormat, defaultValue: 'relative_smart') as String);
-  }
-
-  static Future<void> setChapterDateFormat(String format) async {
-    await _prefs.setString(keyChapterDateFormat, format);
-    await _settingsBox.put(keyChapterDateFormat, format);
-  }
-
   // --- Pinned Sources ---
 
   static List<String> getPinnedSources({String? modeId}) {

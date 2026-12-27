@@ -200,9 +200,11 @@ class ReaderProgressController {
     required List<Chapter> chapters,
     required int currentPageIndex,
     required double scrollProgress,
+    double? intraPageRatio,
   }) async {
     try {
       final now = DateTime.now().millisecondsSinceEpoch;
+      final resolvedRatio = (intraPageRatio ?? scrollProgress).clamp(0.0, 1.0);
       await LocalStorage.saveActiveReaderSession({
         'isOpen': true,
         'mangaSlug': mangaSlug,
@@ -214,7 +216,7 @@ class ReaderProgressController {
         'page': currentPageIndex + 1,
         'pageOffset': 0.0,
         'scrollOffset': 0.0,
-        'pageOffsetRatio': scrollProgress,
+        'pageOffsetRatio': resolvedRatio,
         'origin': origin,
         'detailsOrigin': detailsOrigin,
         'sourceName': sourceName,

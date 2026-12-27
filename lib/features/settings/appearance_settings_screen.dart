@@ -145,92 +145,6 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
     );
   }
 
-  void _showChapterDateFormatDialog() {
-    final currentFormat = LocalStorage.getChapterDateFormat();
-    final formatOptions = [
-      {
-        'label': 'Otomatis / Cerdas (Kotatsu)',
-        'value': 'relative_smart',
-        'desc': 'Relatif untuk bab baru (< 7 hari), tanggal kalender untuk bab lama',
-      },
-      {
-        'label': 'Selalu Waktu Relatif',
-        'value': 'relative',
-        'desc': 'Misal: 2 jam lalu, 3 hari lalu, 2 bulan lalu, 1 tahun lalu',
-      },
-      {
-        'label': 'Selalu Tanggal Kalender (Absolut)',
-        'value': 'absolute',
-        'desc': 'Misal: 15 Oktober 2024, 01 Januari 2023',
-      },
-      {
-        'label': 'Sembunyikan Tanggal',
-        'value': 'hidden',
-        'desc': 'Hanya tampilkan judul dan nomor bab tanpa tanggal rilis',
-      },
-    ];
-
-    showGlassCompactDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      title: 'Format Tanggal Bab',
-      content: Builder(
-        builder: (dialogCtx) {
-          final theme = Theme.of(dialogCtx);
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: formatOptions.map((opt) {
-              final isSelected = currentFormat == opt['value'];
-              return ListTile(
-                dense: true,
-                visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-                title: Text(
-                  opt['label']!,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                  ),
-                ),
-                subtitle: Text(
-                  opt['desc']!,
-                  style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
-                ),
-                trailing: isSelected ? Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary, size: 20) : null,
-                onTap: () async {
-                  await LocalStorage.setChapterDateFormat(opt['value']!);
-                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-                  if (mounted) setState(() {});
-                },
-              );
-            }).toList(),
-          );
-        },
-      ),
-      actions: [
-        GlassCompactDialogAction(
-          label: 'Tutup',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
-    );
-  }
-
-  String _getChapterDateFormatLabel(String format) {
-    switch (format) {
-      case 'relative':
-        return 'Selalu Waktu Relatif';
-      case 'absolute':
-        return 'Selalu Tanggal Kalender';
-      case 'hidden':
-        return 'Sembunyikan Tanggal';
-      case 'relative_smart':
-      default:
-        return 'Otomatis / Cerdas (Kotatsu)';
-    }
-  }
-
   void _showChapterSortDialog() {
     final currentSort = LocalStorage.getChapterSortAscending();
     final sortOptions = [
@@ -300,7 +214,6 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
     final isFloatingNav = LocalStorage.isFloatingNavEnabled();
     final isShowLabels = LocalStorage.isShowNavLabels();
     final isAppLock = LocalStorage.isAppLockEnabled();
-    final chapterDateFormat = LocalStorage.getChapterDateFormat();
     final isSortAscending = LocalStorage.getChapterSortAscending();
 
     return IosSettingsScaffold(
@@ -345,15 +258,6 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
         const IosSettingsSectionHeader('Detail Manga & Daftar Bab'),
         IosSettingsGroup(
           children: [
-            IosSettingsTile(
-              leading: const IosSettingsIconBadge(
-                icon: CupertinoIcons.calendar,
-                color: Color(0xFFFF3B30),
-              ),
-              title: 'Format Tanggal Bab',
-              subtitle: _getChapterDateFormatLabel(chapterDateFormat),
-              onTap: _showChapterDateFormatDialog,
-            ),
             IosSettingsTile(
               leading: const IosSettingsIconBadge(
                 icon: Icons.sort_rounded,

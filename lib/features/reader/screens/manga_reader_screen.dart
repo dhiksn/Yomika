@@ -206,6 +206,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     } else if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      _progressController.cancelPendingSave();
       _saveCurrentProgress();
     }
   }
@@ -527,15 +528,17 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
 
   Future<void> _saveCurrentProgress({bool markAsCompleted = false}) async {
     final state = _readerController.state;
+    if (state.chapterPages == null) return;
+    final intraPageRatio = state.readerMode.isWebtoon
+        ? _pageController.currentIntraPageRatio
+        : null;
     await _progressController.saveProgress(
       currentChapter: state.currentChapter,
       chapters: state.chapters,
       chapterPages: state.chapterPages,
       currentPageIndex: state.currentPageIndex,
       scrollProgress: state.scrollProgress,
-      intraPageRatio: state.readerMode.isWebtoon
-          ? _pageController.currentIntraPageRatio
-          : null,
+      intraPageRatio: intraPageRatio,
       markAsCompleted: markAsCompleted,
     );
     await _progressController.saveActiveSession(
@@ -543,6 +546,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       chapters: state.chapters,
       currentPageIndex: state.currentPageIndex,
       scrollProgress: state.scrollProgress,
+      intraPageRatio: intraPageRatio,
     );
   }
 
