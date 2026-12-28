@@ -164,24 +164,9 @@ const List<SupportedDomainItem> kSupportedDomains = [
     domains: ['mangasusuku.com'],
   ),
   SupportedDomainItem(
-    sourceId: 'izanamiscans',
-    sourceName: 'IzanamiScans',
-    domains: ['izanamiscans.my.id'],
-  ),
-  SupportedDomainItem(
     sourceId: 'cgbum',
     sourceName: 'CGBUM',
     domains: ['cgbum.com'],
-  ),
-  SupportedDomainItem(
-    sourceId: 'lepoytl',
-    sourceName: 'Lepoy TL',
-    domains: ['lepoytl.my.id', 'www.lepoytl.my.id'],
-  ),
-  SupportedDomainItem(
-    sourceId: 'yurilab',
-    sourceName: 'YuriLab',
-    domains: ['yurilab.top'],
   ),
   SupportedDomainItem(
     sourceId: 'maid',
@@ -202,11 +187,6 @@ const List<SupportedDomainItem> kSupportedDomains = [
     sourceId: 'shirodoujin',
     sourceName: 'ShiroDoujin',
     domains: ['shirodoujin.com'],
-  ),
-  SupportedDomainItem(
-    sourceId: 'komikapk',
-    sourceName: 'KomikAPK',
-    domains: ['komikapk.app'],
   ),
   SupportedDomainItem(
     sourceId: 'fanfox',

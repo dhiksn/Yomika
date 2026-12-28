@@ -76,7 +76,10 @@ class MangaSource {
       case 'komiku':
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
+          SourceSortOption(id: 'new', label: 'Diperbarui'),
           SourceSortOption(id: 'popular', label: 'Populer'),
+          SourceSortOption(id: 'trending', label: 'Trending'),
+          SourceSortOption(id: 'az', label: 'A-Z'),
         ];
       case 'hwago':
         return const [
@@ -88,6 +91,7 @@ class MangaSource {
       case 'doujindesu':
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
+          SourceSortOption(id: 'newest', label: 'Diperbarui'),
           SourceSortOption(id: 'oldest', label: 'Terlama'),
           SourceSortOption(id: 'popular', label: 'Populer'),
           SourceSortOption(id: 'az', label: 'A-Z'),
@@ -102,7 +106,6 @@ class MangaSource {
       case 'kiryuu':
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
-          SourceSortOption(id: 'oldest', label: 'Terlama'),
           SourceSortOption(id: 'popular', label: 'Populer'),
           SourceSortOption(id: 'rating', label: 'Rating'),
           SourceSortOption(id: 'az', label: 'A-Z'),
@@ -190,10 +193,10 @@ class MangaSource {
       case 'luvyaa':
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
-          SourceSortOption(id: 'newest', label: 'Diperbarui'),
-          SourceSortOption(id: 'popular', label: 'Populer'),
+          SourceSortOption(id: 'popular', label: 'Terpopuler'),
+          SourceSortOption(id: 'rating', label: 'Rating'),
+          SourceSortOption(id: 'chapters', label: 'Chapter Terbanyak'),
           SourceSortOption(id: 'az', label: 'A-Z'),
-          SourceSortOption(id: 'za', label: 'Z-A'),
         ];
       case 'crotpedia':
         return const [
@@ -261,7 +264,6 @@ class MangaSource {
           SourceSortOption(id: 'za', label: 'Z-A'),
         ];
       case 'mangasusuku':
-      case 'mangsusuku':
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
           SourceSortOption(id: 'popular', label: 'Populer'),
@@ -269,30 +271,12 @@ class MangaSource {
           SourceSortOption(id: 'az', label: 'A-Z'),
           SourceSortOption(id: 'za', label: 'Z-A'),
         ];
-      case 'izanamiscans':
-        return const [
-          SourceSortOption(id: 'latest', label: 'Terbaru'),
-          SourceSortOption(id: 'popular', label: 'Populer'),
-          SourceSortOption(id: 'newest', label: 'Diperbarui'),
-          SourceSortOption(id: 'az', label: 'A-Z'),
-        ];
       case 'cgbum':
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
           SourceSortOption(id: 'newest', label: 'Diperbarui'),
           SourceSortOption(id: 'oldest', label: 'Terlama'),
           SourceSortOption(id: 'popular', label: 'Populer'),
-        ];
-      case 'lepoytl':
-        return const [
-          SourceSortOption(id: 'latest', label: 'Terbaru'),
-        ];
-      case 'yurilab':
-        return const [
-          SourceSortOption(id: 'latest', label: 'Terbaru'),
-          SourceSortOption(id: 'newest', label: 'Diperbarui'),
-          SourceSortOption(id: 'popular', label: 'Populer'),
-          SourceSortOption(id: 'az', label: 'A-Z'),
         ];
       case 'maid':
         return const [
@@ -324,12 +308,6 @@ class MangaSource {
           SourceSortOption(id: 'popular', label: 'Populer'),
           SourceSortOption(id: 'newest', label: 'Diperbarui'),
           SourceSortOption(id: 'rating', label: 'Rating'),
-        ];
-      case 'komikapk':
-        return const [
-          SourceSortOption(id: 'latest', label: 'Terbaru'),
-          SourceSortOption(id: 'popular', label: 'Populer'),
-          SourceSortOption(id: 'popular18', label: 'Popular18'),
         ];
       case 'mangapill':
         return const [
@@ -381,6 +359,29 @@ class MangaSource {
           SourceSortOption(id: 'az', label: 'A-Z'),
           SourceSortOption(id: 'za', label: 'Z-A'),
         ];
+      case 'asmori':
+        return const [
+          SourceSortOption(id: 'latest', label: 'Terbaru'),
+          SourceSortOption(id: 'popular', label: 'Populer'),
+          SourceSortOption(id: 'az', label: 'A-Z'),
+          SourceSortOption(id: 'newest', label: 'Diperbarui'),
+        ];
+      case 'cosmicscans':
+        return const [
+          SourceSortOption(id: 'update', label: 'Terbaru'),
+          SourceSortOption(id: 'popular', label: 'Populer'),
+          SourceSortOption(id: 'added', label: 'Diperbarui'),
+          SourceSortOption(id: 'az', label: 'A-Z'),
+          SourceSortOption(id: 'za', label: 'Z-A'),
+        ];
+      case 'hatsu':
+        return const [
+          SourceSortOption(id: 'latest', label: 'Terbaru'),
+          SourceSortOption(id: 'popular', label: 'Populer'),
+          SourceSortOption(id: 'rating', label: 'Rating'),
+          SourceSortOption(id: 'az', label: 'A-Z'),
+          SourceSortOption(id: 'za', label: 'Z-A'),
+        ];
       default:
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
@@ -401,12 +402,8 @@ class MangaSource {
       case 'ainz':
       case 'soulscans':
       case 'komikindoch':
-      case 'yurilab':
-      case 'komikapk':
       case 'fanfox':
         return 1;
-      case 'lepoytl':
-        return 0;
       case 'komiku':
         return 2;
       case 'westmanga':
@@ -419,8 +416,6 @@ class MangaSource {
       case 'sasangeyou':
       case 'kanzenin':
       case 'mangasusuku':
-      case 'mangsusuku':
-      case 'izanamiscans':
       case 'cgbum':
       case 'maid':
       case 'natsu':
@@ -440,15 +435,8 @@ class MangaSource {
 
   static List<Map<String, String>> getTypesForSource(String sourceId) {
     switch (sourceId.toLowerCase()) {
-      case 'lepoytl':
       case 'fanfox':
         return const [];
-      case 'komikapk':
-        return const [
-          {'label': 'Manga', 'val': 'manga'},
-          {'label': 'Komik Korea (Manhwa)', 'val': 'manhwa'},
-          {'label': 'Komik Mandarin (Manhua)', 'val': 'manhua'},
-        ];
       case 'mangapill':
         return const [
           {'label': 'Manga', 'val': 'manga'},
@@ -538,13 +526,18 @@ class MangaSource {
           {'label': 'Komik Mandarin (Manhua)', 'val': 'manhua'},
           {'label': 'Mangatoon', 'val': 'mangatoon'},
         ];
-      case 'luvyaa':
       case 'cgbum':
         return const [
           {'label': 'Manga', 'val': 'manga'},
           {'label': 'Komik Korea (Manhwa)', 'val': 'manhwa'},
           {'label': 'Komik Mandarin (Manhua)', 'val': 'manhua'},
           {'label': 'Pornhwa', 'val': 'pornhwa'},
+        ];
+      case 'luvyaa':
+        return const [
+          {'label': 'Manga', 'val': 'manga'},
+          {'label': 'Komik Korea (Manhwa)', 'val': 'manhwa'},
+          {'label': 'Komik Mandarin (Manhua)', 'val': 'manhua'},
         ];
       case 'dojing':
         return const [
@@ -556,8 +549,8 @@ class MangaSource {
       case 'manhwaland':
         return const [
           {'label': 'Komik Korea (Manhwa)', 'val': 'manhwa'},
-          {'label': 'Pornhwa', 'val': 'pornhwa'},
           {'label': 'Manga', 'val': 'manga'},
+          {'label': 'Komik Mandarin (Manhua)', 'val': 'manhua'},
         ];
       case 'sxkomik':
         return const [
@@ -577,6 +570,7 @@ class MangaSource {
           {'label': 'Manga', 'val': 'manga'},
           {'label': 'Komik Korea (Manhwa)', 'val': 'manhwa'},
           {'label': 'Komik Mandarin (Manhua)', 'val': 'manhua'},
+          {'label': 'Doujinshi', 'val': 'doujinshi'},
         ];
       default:
         return const [
@@ -643,13 +637,13 @@ class MangaSource {
   static String getBaseUrlForSource(String sourceId) {
     switch (sourceId.toLowerCase()) {
       case 'shinigami':
-        return 'https://s1.shinigami.mx';
+        return 'https://s2.shinigami.mx';
       case 'softkomik':
         return 'https://softkomik.app';
       case 'kiryuu':
-        return 'https://v7.kiryuu.to';
+        return 'https://v8.kiryuu.to';
       case 'komiku':
-        return 'https://komiku.org';
+        return 'https://komiku.to';
       case 'hwago':
         return 'https://01.hwago.com';
       case 'doujindesu':
@@ -663,48 +657,41 @@ class MangaSource {
       case 'apkomik':
         return 'https://01.apkomik.com';
       case 'bacakomik':
-        return 'https://bacakomik.my';
+        return 'https://bacakomik.cx';
       case 'lumos':
-        return 'https://03.lumosgg.com';
+        return 'https://01.lumosgg.top';
       case 'holotoon':
         return 'https://holodek.run';
       case 'pixhentai':
         return 'https://pixhentai.com';
       case 'ikiru':
-        return 'https://v1.ikiru.wtf';
+        return 'https://v1.ikiru.ws';
       case 'hentaicrot':
         return 'https://hentaicrot.com';
       case 'voratoon':
-        return 'https://v10.voratoon.com';
+        return 'https://14.voratoon.com';
       case 'luvyaa':
-        return 'https://v5.luvyaa.co';
+        return 'https://v7.luvyaa.co';
       case 'crotpedia':
         return 'https://crotpedia.net';
       case 'mihentai':
         return 'https://mihentai.net';
       case 'ainz':
-        return 'https://v3.ainzscans01.com';
+        return 'https://v1.ainzscans.uk';
       case 'soulscans':
         return 'https://s2.soulscans.fit';
       case 'komikstation':
         return 'https://komikstation.org';
       case 'komikindoch':
-        return 'https://komikindo.ch';
+        return 'https://komikindo.lat';
       case 'sasangeyou':
         return 'https://sasangeyou.net';
       case 'kanzenin':
         return 'https://kanzenin.info';
       case 'mangasusuku':
-      case 'mangsusuku':
         return 'https://mangasusuku.com';
-      case 'izanamiscans':
-        return 'https://izanamiscans.my.id';
       case 'cgbum':
         return 'https://cgbum.com';
-      case 'lepoytl':
-        return 'https://www.lepoytl.my.id';
-      case 'yurilab':
-        return 'https://yurilab.top';
       case 'maid':
         return 'https://www.maid.my.id';
       case 'natsu':
@@ -713,12 +700,10 @@ class MangaSource {
         return 'https://komikremaja.art';
       case 'shirodoujin':
         return 'https://shirodoujin.com';
-      case 'komikapk':
-        return 'https://komikapk.app';
       case 'mangapill':
         return 'https://mangapill.com';
       case 'fanfox':
-        return 'https://newm.fanfox.net';
+        return 'https://www.fanfox.net';
       case 'dojing':
         return 'https://dojing.net';
       case 'manhwaland':
@@ -729,6 +714,12 @@ class MangaSource {
         return 'https://doujinku.org';
       case 'komikmu':
         return 'https://komikmu.top';
+      case 'asmori':
+        return 'https://asmori.my.id';
+      case 'cosmicscans':
+        return 'https://05.cosmicscans.to';
+      case 'hatsu':
+        return 'https://new.hatsu.to';
       default:
         return 'https://$sourceId.com';
     }

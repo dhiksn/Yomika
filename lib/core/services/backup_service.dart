@@ -299,7 +299,7 @@ class KotatsuBackupService {
 
     // 7. Entry 'sources'
     if (includeSources) {
-      final allSources = ['softkomik', 'komiku', 'shinigami', 'kiryuu', 'komikindo', 'westmanga', 'hwago', 'apkomik', 'doujindesu', 'komiktap', 'bacakomik', 'lumos', 'holotoon', 'pixhentai', 'ikiru', 'hentaicrot', 'voratoon', 'luvyaa', 'crotpedia', 'mihentai', 'ainz', 'soulscans', 'komikstation', 'komikindoch', 'sasangeyou', 'kanzenin', 'mangasusuku', 'izanamiscans', 'cgbum', 'lepoytl', 'yurilab', 'maid', 'natsu', 'komikremaja', 'shirodoujin', 'komikapk', 'mangapill', 'fanfox', 'dojing', 'manhwaland', 'sxkomik', 'doujinku', 'komikmu'];
+      final allSources = ['softkomik', 'komiku', 'shinigami', 'kiryuu', 'komikindo', 'westmanga', 'hwago', 'apkomik', 'doujindesu', 'komiktap', 'bacakomik', 'lumos', 'holotoon', 'pixhentai', 'ikiru', 'hentaicrot', 'voratoon', 'luvyaa', 'crotpedia', 'mihentai', 'ainz', 'soulscans', 'komikstation', 'komikindoch', 'sasangeyou', 'kanzenin', 'mangasusuku', 'cgbum', 'maid', 'natsu', 'komikremaja', 'shirodoujin', 'mangapill', 'fanfox', 'dojing', 'manhwaland', 'sxkomik', 'doujinku', 'komikmu', 'asmori', 'cosmicscans', 'hatsu'];
       final sourcesPayload = allSources.map((s) => {
         'source': s,
         'sort_key': 0,

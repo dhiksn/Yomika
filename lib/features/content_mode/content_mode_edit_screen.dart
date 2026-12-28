@@ -40,7 +40,7 @@ class _ContentModeEditScreenState extends ConsumerState<ContentModeEditScreen> {
       } else {
         // If enabledSources is empty, derive from all sources excluding disabledSources
         _enabledSources.addAll(
-          ['softkomik', 'komiku', 'shinigami', 'kiryuu', 'komikindo', 'westmanga', 'hwago', 'apkomik', 'doujindesu', 'komiktap', 'bacakomik', 'lumos', 'holotoon', 'pixhentai', 'ikiru', 'hentaicrot', 'voratoon', 'luvyaa', 'crotpedia', 'mihentai', 'ainz', 'soulscans', 'komikstation', 'komikindoch', 'sasangeyou', 'kanzenin', 'mangasusuku', 'izanamiscans', 'cgbum', 'lepoytl', 'yurilab', 'maid', 'natsu', 'komikremaja', 'shirodoujin', 'komikapk', 'mangapill', 'fanfox', 'dojing', 'manhwaland', 'sxkomik', 'doujinku', 'komikmu']
+          ['softkomik', 'komiku', 'shinigami', 'kiryuu', 'komikindo', 'westmanga', 'hwago', 'apkomik', 'doujindesu', 'komiktap', 'bacakomik', 'lumos', 'holotoon', 'pixhentai', 'ikiru', 'hentaicrot', 'voratoon', 'luvyaa', 'crotpedia', 'mihentai', 'ainz', 'soulscans', 'komikstation', 'komikindoch', 'sasangeyou', 'kanzenin', 'mangasusuku', 'cgbum', 'maid', 'natsu', 'komikremaja', 'shirodoujin', 'mangapill', 'fanfox', 'dojing', 'manhwaland', 'sxkomik', 'doujinku', 'komikmu', 'asmori', 'cosmicscans', 'hatsu']
               .where((s) => !mode.disabledSources.contains(s)),
         );
       }
@@ -65,7 +65,7 @@ class _ContentModeEditScreenState extends ConsumerState<ContentModeEditScreen> {
 
     final allSourcesAsync = ref.read(sourcesListProvider);
     final allSourceIds = allSourcesAsync.value?.map((s) => s.id).toList() ?? [
-      'softkomik', 'komiku', 'shinigami', 'kiryuu', 'komikindo', 'westmanga', 'hwago', 'apkomik', 'doujindesu', 'komiktap', 'bacakomik', 'lumos', 'holotoon', 'pixhentai', 'ikiru', 'hentaicrot', 'voratoon', 'luvyaa', 'crotpedia', 'mihentai', 'ainz', 'soulscans', 'komikstation', 'komikindoch', 'sasangeyou', 'kanzenin', 'mangasusuku', 'izanamiscans', 'cgbum', 'lepoytl', 'yurilab', 'maid', 'natsu', 'komikremaja', 'shirodoujin', 'komikapk', 'mangapill', 'fanfox', 'dojing', 'manhwaland', 'sxkomik', 'doujinku', 'komikmu'
+      'softkomik', 'komiku', 'shinigami', 'kiryuu', 'komikindo', 'westmanga', 'hwago', 'apkomik', 'doujindesu', 'komiktap', 'bacakomik', 'lumos', 'holotoon', 'pixhentai', 'ikiru', 'hentaicrot', 'voratoon', 'luvyaa', 'crotpedia', 'mihentai', 'ainz', 'soulscans', 'komikstation', 'komikindoch', 'sasangeyou', 'kanzenin', 'mangasusuku', 'cgbum', 'maid', 'natsu', 'komikremaja', 'shirodoujin', 'mangapill', 'fanfox', 'dojing', 'manhwaland', 'sxkomik', 'doujinku', 'komikmu', 'asmori', 'cosmicscans', 'hatsu'
     ];
 
     final disabled = allSourceIds.where((id) => !_enabledSources.contains(id)).toList();

@@ -421,8 +421,6 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
         return const Color(0xFF00897B);
       case 'shirodoujin':
         return const Color(0xFF5E35B1);
-      case 'komikapk':
-        return const Color(0xFF26A69A);
       case 'mangapill':
         return const Color(0xFFE91E63);
       case 'fanfox':

@@ -29,8 +29,6 @@ import '../favorites/category_edit_screen.dart';
 import '../../shared/widgets/in_app_browser_screen.dart';
 import 'alternatives_screen.dart';
 import '../../shared/models/manga_item.dart';
-import '../../shared/models/manga_source.dart';
-import '../webview/cloudflare_solver_screen.dart';
 import '../content_mode/transfer_manga_dialog.dart';
 import '../feed/feed_provider.dart';
 import '../../core/services/network_service.dart';
@@ -1236,16 +1234,9 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
       case 'kanzenin':
         return 'https://kanzenin.info/manga/$cleanSlug/';
       case 'mangasusuku':
-      case 'mangsusuku':
         return 'https://mangasusuku.com/komik/$cleanSlug/';
-      case 'izanamiscans':
-        return 'https://izanamiscans.my.id/manga/$cleanSlug/';
       case 'cgbum':
         return 'https://cgbum.com/komik/$cleanSlug';
-      case 'lepoytl':
-        return 'https://www.lepoytl.my.id/$cleanSlug';
-      case 'yurilab':
-        return 'https://yurilab.top/series/$cleanSlug/';
       case 'maid':
         return 'https://www.maid.my.id/manga/$cleanSlug/';
       case 'natsu':
@@ -1254,8 +1245,6 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         return 'https://komikremaja.art/komik/$cleanSlug/';
       case 'shirodoujin':
         return 'https://shirodoujin.com/series/$cleanSlug/';
-      case 'komikapk':
-        return 'https://komikapk.app/komik/$cleanSlug';
       case 'mangapill':
         return 'https://mangapill.com/manga/$cleanSlug';
       case 'fanfox':
@@ -2110,79 +2099,45 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
-                    Builder(
-                      builder: (context) {
-                        final isCf =
-                            _error != null &&
-                            (_error!.contains('CLOUDFLARE') ||
-                                _error!.contains('403') ||
-                                _error!.contains('cf-mitigated') ||
-                                _error!.contains('challenge'));
-                        final cfUrl = widget.slug.startsWith('http')
-                            ? widget.slug
-                            : '${MangaSource.getBaseUrlForSource(widget.source)}/${widget.slug.replaceFirst(RegExp(r"^/"), "")}';
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isCf
-                                  ? Icons.shield_rounded
-                                  : Icons.error_outline_rounded,
-                              size: 56,
-                              color: isCf
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.error,
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 56,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Terjadi Kesalahan',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          friendlyError(
+                            _error ?? 'Gagal memuat detail komik',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.7,
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              isCf
-                                  ? 'Verifikasi Cloudflare'
-                                  : 'Terjadi Kesalahan',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: theme.colorScheme.outlineVariant
+                                  .withValues(alpha: 0.4),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              friendlyError(
-                                _error ?? 'Gagal memuat detail komik',
-                              ),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.7,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            if (isCf) ...[
-                              FilledButton.icon(
-                                onPressed: () async {
-                                  final ok = await CloudflareSolverScreen.open(
-                                    context,
-                                    url: cfUrl,
-                                    sourceName: sourceTitle,
-                                  );
-                                  if (ok) {
-                                    _fetchDetails();
-                                  }
-                                },
-                                icon: const Icon(Icons.verified_user_rounded),
-                                label: const Text('Buka Verifikasi Web'),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHighest
-                                    .withValues(alpha: 0.5),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: theme.colorScheme.outlineVariant
-                                      .withValues(alpha: 0.4),
-                                ),
-                              ),
+                          ),
                               child: Row(
                                 children: [
                                   Icon(
@@ -2220,9 +2175,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                               ],
                             ),
                           ],
-                        );
-                      },
-                    ),
+                        ),
                   ],
                 ),
               ),

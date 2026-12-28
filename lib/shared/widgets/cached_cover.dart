@@ -102,20 +102,11 @@ Map<String, String> refererFor(String url, {String? source}) {
     } else if (s.contains('kanzenin')) {
       headers['Referer'] = 'https://kanzenin.info/';
       return headers;
-    } else if (s.contains('mangasusuku') || s.contains('mangsusuku')) {
+    } else if (s.contains('mangasusuku')) {
       headers['Referer'] = 'https://mangasusuku.com/';
-      return headers;
-    } else if (s.contains('izanamiscans')) {
-      headers['Referer'] = 'https://izanamiscans.my.id/';
       return headers;
     } else if (s.contains('cgbum')) {
       headers['Referer'] = 'https://cgbum.com/';
-      return headers;
-    } else if (s.contains('lepoytl')) {
-      headers['Referer'] = 'https://www.lepoytl.my.id/';
-      return headers;
-    } else if (s.contains('yurilab')) {
-      headers['Referer'] = 'https://yurilab.top/';
       return headers;
     } else if (s.contains('maid')) {
       headers['Referer'] = 'https://www.maid.my.id/';
@@ -134,9 +125,6 @@ Map<String, String> refererFor(String url, {String? source}) {
       return headers;
     } else if (s.contains('mangapill')) {
       headers['Referer'] = 'https://mangapill.com/';
-      return headers;
-    } else if (s.contains('komikapk')) {
-      headers['Referer'] = 'https://komikapk.app/';
       return headers;
     } else if (s.contains('dojing')) {
       headers['Referer'] = 'https://dojing.net/';
@@ -214,14 +202,8 @@ Map<String, String> refererFor(String url, {String? source}) {
     headers['Referer'] = 'https://kanzenin.info/';
   } else if (u.contains('mangasusuku')) {
     headers['Referer'] = 'https://mangasusuku.com/';
-  } else if (u.contains('izanamiscans')) {
-    headers['Referer'] = 'https://izanamiscans.my.id/';
   } else if (u.contains('cgbum')) {
     headers['Referer'] = 'https://cgbum.com/';
-  } else if (u.contains('lepoytl')) {
-    headers['Referer'] = 'https://www.lepoytl.my.id/';
-  } else if (u.contains('yurilab')) {
-    headers['Referer'] = 'https://yurilab.top/';
   } else if (u.contains('maid')) {
     headers['Referer'] = 'https://www.maid.my.id/';
   } else if (u.contains('natsu')) {
@@ -234,8 +216,6 @@ Map<String, String> refererFor(String url, {String? source}) {
     headers['Referer'] = 'https://fanfox.net/';
   } else if (u.contains('mangapill') || u.contains('readdetectiveconan') || u.contains('mpcdn')) {
     headers['Referer'] = 'https://mangapill.com/';
-  } else if (u.contains('komikapk') || u.contains('cdn-guard.com')) {
-    headers['Referer'] = 'https://komikapk.app/';
   } else if (u.contains('dojing')) {
     headers['Referer'] = 'https://dojing.net/';
   } else if (u.contains('manhwaland')) {

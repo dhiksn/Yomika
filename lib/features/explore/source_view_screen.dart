@@ -141,7 +141,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
   }
 
   int get _maxSelectableGenres => MangaSource.getMaxSelectableGenres(widget.sourceId);
-  bool get _hasGenreFilter => widget.sourceId.toLowerCase() != 'lepoytl';
+  bool get _hasGenreFilter => true;
 
   @override
   void initState() {
@@ -2467,7 +2467,6 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   child: ErrorView(
                     message: _searchError!,
                     onRetry: () => _performSearch(_searchQuery),
-                    cloudflareUrl: MangaSource.getBaseUrlForSource(widget.sourceId),
                     sourceName: widget.sourceName,
                   ),
                 )
@@ -2556,7 +2555,6 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
                   child: ErrorView(
                     message: _error!,
                     onRetry: () => _fetchManga(1),
-                    cloudflareUrl: MangaSource.getBaseUrlForSource(widget.sourceId),
                     sourceName: widget.sourceName,
                   ),
                 )
