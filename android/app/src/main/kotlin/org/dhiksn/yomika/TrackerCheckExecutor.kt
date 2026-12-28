@@ -1,12 +1,15 @@
 package org.dhiksn.yomika
 
 import android.content.Context
+import android.webkit.WebSettings
 import kotlinx.coroutines.*
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import org.dhiksn.yomika.parsers.core.ParserRegistry
+import org.dhiksn.yomika.parsers.util.HttpClientConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -149,38 +152,68 @@ object TrackerCheckExecutor {
                 if (source.isBlank() || slug.isBlank()) continue
 
                 val cleanSlug = slug.trim().trim('/').removePrefix("manga/").trim('/')
-                val encodedSlug = URLEncoder.encode(cleanSlug, "UTF-8")
-                val requestUrl = "$API_BASE_URL/sources/$source/manga/$encodedSlug"
+                val parser = ParserRegistry.get(source)
 
-                val request = Request.Builder()
-                    .url(requestUrl)
-                    .header("User-Agent", "MangaReader/1.3.5")
-                    .header("Accept", "application/json")
-                    .build()
+                val detailsCover: String?
+                val rawChapters: List<TrackerChapter>
 
-                val responseBodyStr = withTimeoutOrNull(ITEM_TIMEOUT_MS) {
-                    executeCancellable(request)
-                }
+                if (parser != null) {
+                    if (HttpClientConfig.defaultUserAgent.isNullOrBlank()) {
+                        runCatching {
+                            val ua = WebSettings.getDefaultUserAgent(context)
+                            if (!ua.isNullOrBlank()) {
+                                HttpClientConfig.defaultUserAgent = ua
+                            }
+                        }
+                    }
+                    val details = withTimeoutOrNull(ITEM_TIMEOUT_MS) {
+                        parser.getDetails(cleanSlug)
+                    }
+                    if (details == null) {
+                        android.util.Log.w("TrackerCheckExecutor", "Failed or timeout fetching $slug ($source) via parser")
+                        continue
+                    }
+                    detailsCover = details.cover?.takeIf { it.isNotBlank() }
+                    rawChapters = details.chapters.map { ch ->
+                        val parsedNum = ch.chapterNumber
+                            ?: Regex("""\d+(\.\d+)?""").find(ch.title)?.value?.toFloatOrNull()
+                        TrackerChapter(ch.title, ch.slug, parsedNum)
+                    }
+                } else {
+                    val encodedSlug = URLEncoder.encode(cleanSlug, "UTF-8")
+                    val requestUrl = "$API_BASE_URL/sources/$source/manga/$encodedSlug"
 
-                if (responseBodyStr.isNullOrBlank()) {
-                    android.util.Log.w("TrackerCheckExecutor", "Failed or timeout fetching $slug ($source)")
-                    continue
-                }
+                    val request = Request.Builder()
+                        .url(requestUrl)
+                        .header("User-Agent", "MangaReader/1.3.5")
+                        .header("Accept", "application/json")
+                        .build()
 
-                val resJson = JSONObject(responseBodyStr)
-                val dataObj = resJson.optJSONObject("data") ?: continue
-                val detailsCover = dataObj.optString("cover").takeIf { it.isNotBlank() }
-                val chaptersArr = dataObj.optJSONArray("chapters") ?: JSONArray()
+                    val responseBodyStr = withTimeoutOrNull(ITEM_TIMEOUT_MS) {
+                        executeCancellable(request)
+                    }
 
-                val rawChapters = mutableListOf<TrackerChapter>()
-                for (ci in 0 until chaptersArr.length()) {
-                    val chObj = chaptersArr.getJSONObject(ci)
-                    val chTitle = chObj.optString("title", "")
-                    val chSlug = chObj.optString("slug", chObj.optString("chapter", ""))
-                    val rawNumStr = chObj.optString("chapter", "")
-                    val parsedNum = rawNumStr.toFloatOrNull()
-                        ?: Regex("""\d+(\.\d+)?""").find(chTitle)?.value?.toFloatOrNull()
-                    rawChapters.add(TrackerChapter(chTitle, chSlug, parsedNum))
+                    if (responseBodyStr.isNullOrBlank()) {
+                        android.util.Log.w("TrackerCheckExecutor", "Failed or timeout fetching $slug ($source)")
+                        continue
+                    }
+
+                    val resJson = JSONObject(responseBodyStr)
+                    val dataObj = resJson.optJSONObject("data") ?: continue
+                    detailsCover = dataObj.optString("cover").takeIf { it.isNotBlank() }
+                    val chaptersArr = dataObj.optJSONArray("chapters") ?: JSONArray()
+
+                    val parsedList = mutableListOf<TrackerChapter>()
+                    for (ci in 0 until chaptersArr.length()) {
+                        val chObj = chaptersArr.getJSONObject(ci)
+                        val chTitle = chObj.optString("title", "")
+                        val chSlug = chObj.optString("slug", chObj.optString("chapter", ""))
+                        val rawNumStr = chObj.optString("chapter", "")
+                        val parsedNum = rawNumStr.toFloatOrNull()
+                            ?: Regex("""\d+(\.\d+)?""").find(chTitle)?.value?.toFloatOrNull()
+                        parsedList.add(TrackerChapter(chTitle, chSlug, parsedNum))
+                    }
+                    rawChapters = parsedList
                 }
 
                 if (rawChapters.isNotEmpty()) {

@@ -26,3 +26,7 @@ plugins {
 }
 
 include(":app")
+val localParsers = file("manga-parsers")
+val siblingParsers = file("../../MangaReader-parsers")
+include(":manga-parsers")
+project(":manga-parsers").projectDir = if (localParsers.exists()) localParsers else siblingParsers

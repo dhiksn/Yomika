@@ -17,11 +17,13 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.webkit.WebSettings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.dhiksn.yomika.parsers.util.HttpClientConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,7 +34,7 @@ class MainActivity : FlutterFragmentActivity() {
         var pendingNotificationPayload: Map<String, Any?>? = null
     }
 
-    private val mangaChannel = MangaChannel(cacheDirProvider = { cacheDir })
+    private val mangaChannel = MangaChannel()
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     private var connectivityChannel: MethodChannel? = null
     private var notificationChannel: MethodChannel? = null
@@ -40,15 +42,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleNotificationIntent(intent)
         runCatching {
-            val cm = android.webkit.CookieManager.getInstance()
-            cm.setAcceptCookie(true)
-            cm.setCookie("https://fanfox.net", "isAdult=1; Domain=.fanfox.net; Path=/")
-            cm.setCookie("https://newm.fanfox.net", "isAdult=1; Domain=.fanfox.net; Path=/")
-            cm.setCookie("https://fanfox.net", "readmode=1; Domain=.fanfox.net; Path=/")
-            cm.setCookie("https://newm.fanfox.net", "readmode=1; Domain=.fanfox.net; Path=/")
+            val ua = WebSettings.getDefaultUserAgent(this)
+            if (!ua.isNullOrBlank()) {
+                HttpClientConfig.defaultUserAgent = ua
+            }
         }
+        handleNotificationIntent(intent)
         if (!isInMultiWindowMode) {
             hideNavigationBar()
         }

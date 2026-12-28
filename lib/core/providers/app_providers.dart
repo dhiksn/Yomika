@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../network/api_client.dart';
 import '../network/parser_channel.dart';
 import '../storage/local_storage.dart';
 import '../../shared/models/manga_source.dart';
@@ -10,8 +9,11 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   return ApiClient();
 });
 
-/// Alias for backward compatibility.
-final parserChannelProvider = apiClientProvider;
+/// Multi-channel client: uses native Kotlin parsers for sources in
+/// `:manga-parsers` and falls back to REST API ([ApiClient]) for others.
+final parserChannelProvider = Provider<ParserChannel>((ref) {
+  return ParserChannel();
+});
 
 final activeContentModeProvider =
     NotifierProvider<ActiveContentModeNotifier, ContentMode>(ActiveContentModeNotifier.new);
