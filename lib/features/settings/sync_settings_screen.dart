@@ -1,4 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import '../../core/services/sync_service.dart';
 import '../../core/storage/local_storage.dart';
@@ -44,7 +44,7 @@ class _SyncSettingsScreenState extends State<SyncSettingsScreen> {
   Future<void> _openAuthScreen() async {
     final result = await Navigator.push<bool>(
       context,
-      CupertinoPageRoute(builder: (_) => SyncAuthScreen(modeId: _currentModeId)),
+      IosSettingsPageRoute(builder: (_) => SyncAuthScreen(modeId: _currentModeId)),
     );
     if (result == true && mounted) {
       setState(() {});

@@ -1,4 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +14,7 @@ import 'tracker_settings_screen.dart';
 import 'services_settings_screen.dart';
 import 'backup_settings_screen.dart';
 import 'about_settings_screen.dart';
+import 'widgets/ios_settings_widgets.dart' show IosSettingsPageRoute;
 import '../security/security_settings_screen.dart';
 import '../translator/widgets/glass_translation_settings_sheet.dart';
 
@@ -95,7 +96,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     const toolbarHeight = 48.0;
     final topInset = MediaQuery.paddingOf(context).top;
 
-    return GlassPageScaffold(
+    return RepaintBoundary(
+      child: GlassPageScaffold(
       backgroundColor: backgroundColor,
       extendBody: true,
       appBar: GlassAppBar.pinned(
@@ -309,6 +311,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
       ),
+      ),
     );
   }
 
@@ -377,7 +380,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         } else if (destination != null) {
           Navigator.push(
             context,
-            CupertinoPageRoute(builder: (_) => destination),
+            IosSettingsPageRoute(builder: (_) => destination),
           );
         }
       },

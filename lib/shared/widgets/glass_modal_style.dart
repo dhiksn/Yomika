@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/storage/glass_effects_preferences.dart';
 import 'glass_overlay_style.dart';
 
 const Duration kGlassModalOpenDuration = Duration(milliseconds: 240);
@@ -125,16 +126,8 @@ class GlassCompactDialogFrame extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final reduced = GlassEffectsPreferences.isReduced();
 
-    // Surface semi-transparan dengan gradient tipis memberi kesan kaca tanpa
-    // BackdropFilter. Blur latar di dalam transisi fade/scale sangat berat
-    // karena harus dihitung ulang setiap frame dan membuat dialog tersendat.
-    final surfaceTop = isDark
-        ? const Color(0xFF2A2A2E).withValues(alpha: 0.96)
-        : const Color(0xFFFFFFFF).withValues(alpha: 0.98);
-    final surfaceBottom = isDark
-        ? const Color(0xFF1F1F23).withValues(alpha: 0.95)
-        : const Color(0xFFF4F4F8).withValues(alpha: 0.95);
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.14)
         : Colors.black.withValues(alpha: 0.08);
@@ -195,40 +188,61 @@ class GlassCompactDialogFrame extends StatelessWidget {
 
     final radius = BorderRadius.circular(kGlassCompactDialogRadius);
 
-    final panel = Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [surfaceTop, surfaceBottom],
-        ),
+    final Widget surface;
+    if (reduced) {
+      // Mode "Kurangi efek kaca": pakai permukaan solid datar tanpa gradient,
+      // transparansi, maupun BoxShadow blur besar agar animasi buka/tutup ringan.
+      surface = Material(
+        color: scheme.surfaceContainerHigh,
         borderRadius: radius,
-        border: Border.all(color: borderColor, width: 0.9),
-      ),
-      child: innerContent,
-    );
+        elevation: 6,
+        shadowColor: Colors.black.withValues(alpha: isDark ? 0.35 : 0.14),
+        clipBehavior: Clip.antiAlias,
+        child: innerContent,
+      );
+    } else {
+      final surfaceTop = isDark
+          ? const Color(0xFF2A2A2E).withValues(alpha: 0.96)
+          : const Color(0xFFFFFFFF).withValues(alpha: 0.98);
+      final surfaceBottom = isDark
+          ? const Color(0xFF1F1F23).withValues(alpha: 0.95)
+          : const Color(0xFFF4F4F8).withValues(alpha: 0.95);
+      final panel = Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [surfaceTop, surfaceBottom],
+          ),
+          borderRadius: radius,
+          border: Border.all(color: borderColor, width: 0.9),
+        ),
+        child: innerContent,
+      );
+      surface = DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.38 : 0.14),
+              blurRadius: 22,
+              spreadRadius: -5,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: panel,
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.38 : 0.14),
-                blurRadius: 22,
-                spreadRadius: -5,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: panel,
-          ),
-        ),
+        child: surface,
       ),
     );
   }
@@ -370,12 +384,14 @@ Future<T?> showGlassCompactDialogFrame<T>({
 }) {
   final barrierLabel =
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
+  final reduced = GlassEffectsPreferences.isReduced();
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: barrierLabel,
     barrierColor: glassOverlayBarrierColor(context),
-    transitionDuration: kGlassModalOpenDuration,
+    transitionDuration:
+        reduced ? const Duration(milliseconds: 160) : kGlassModalOpenDuration,
     pageBuilder: (dialogContext, animation, secondaryAnimation) {
       return AnimatedPadding(
         padding: MediaQuery.viewInsetsOf(dialogContext),
@@ -394,6 +410,17 @@ Future<T?> showGlassCompactDialogFrame<T>({
       );
     },
     transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final boundary = RepaintBoundary(child: child);
+      if (reduced) {
+        return FadeTransition(
+          opacity: CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOut,
+            reverseCurve: Curves.easeIn,
+          ),
+          child: boundary,
+        );
+      }
       final curved = CurvedAnimation(
         parent: animation,
         curve: Curves.easeOutCubic,
@@ -402,8 +429,8 @@ Future<T?> showGlassCompactDialogFrame<T>({
       return FadeTransition(
         opacity: curved,
         child: ScaleTransition(
-          scale: Tween<double>(begin: 1.08, end: 1.0).animate(curved),
-          child: RepaintBoundary(child: child),
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          child: boundary,
         ),
       );
     },

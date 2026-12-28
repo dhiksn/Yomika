@@ -1,4 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute, CupertinoSwitch;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoSwitch;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers/app_providers.dart';
@@ -102,7 +102,7 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
                       Navigator.pop(dialogCtx);
                       Navigator.push(
                         context,
-                        CupertinoPageRoute(builder: (_) => const SupportedDomainsScreen()),
+                        IosSettingsPageRoute(builder: (_) => const SupportedDomainsScreen()),
                       );
                     },
                     child: Padding(
@@ -138,7 +138,7 @@ class _SourcesSettingsScreenState extends ConsumerState<SourcesSettingsScreen> {
             if (ctx != null && ctx.mounted) Navigator.pop(ctx);
             Navigator.push(
               context,
-              CupertinoPageRoute(builder: (_) => const SupportedDomainsScreen()),
+              IosSettingsPageRoute(builder: (_) => const SupportedDomainsScreen()),
             );
           },
         ),

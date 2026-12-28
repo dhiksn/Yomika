@@ -1,4 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute, CupertinoSwitch;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -76,7 +76,8 @@ class _IosSettingsScaffoldState extends State<IosSettingsScaffold> {
     const toolbarHeight = 48.0;
     final topInset = MediaQuery.paddingOf(context).top;
 
-    return GlassPageScaffold(
+    return RepaintBoundary(
+      child: GlassPageScaffold(
       backgroundColor: palette.backgroundColor,
       extendBody: true,
       appBar: GlassAppBar.pinned(
@@ -134,6 +135,7 @@ class _IosSettingsScaffoldState extends State<IosSettingsScaffold> {
               ],
             ),
           ),
+      ),
     );
   }
 }
@@ -356,5 +358,42 @@ class IosSettingsSwitchTile extends StatelessWidget {
       return Opacity(opacity: 0.65, child: tile);
     }
     return tile;
+  }
+}
+
+/// Route bergaya iOS yang lebih mulus untuk navigasi antar halaman pengaturan.
+/// Menggunakan durasi yang lebih responsif dan `RepaintBoundary` agar seluruh
+/// layar (termasuk `GlassAppBar`) dirasterisasi sebagai satu layer GPU saat
+/// animasi push/pop atau swipe-back.
+class IosSettingsPageRoute<T> extends CupertinoPageRoute<T> {
+  IosSettingsPageRoute({
+    required super.builder,
+    super.title,
+    super.settings,
+    super.maintainState = true,
+    super.fullscreenDialog = false,
+    super.allowSnapshotting = true,
+    super.barrierDismissible = false,
+  });
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 320);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      RepaintBoundary(child: child),
+    );
   }
 }

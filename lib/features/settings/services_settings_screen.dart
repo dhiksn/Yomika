@@ -1,4 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoPageRoute, CupertinoSwitch;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons, CupertinoSwitch;
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/models/content_mode.dart';
@@ -55,7 +55,7 @@ class _ServicesSettingsScreenState extends State<ServicesSettingsScreen> {
               onTap: () async {
                 await Navigator.push(
                   context,
-                  CupertinoPageRoute(
+                  IosSettingsPageRoute(
                     builder: (_) => const SyncSettingsScreen(),
                   ),
                 );
@@ -116,7 +116,7 @@ class _ServicesSettingsScreenState extends State<ServicesSettingsScreen> {
               onTap: () async {
                 await Navigator.push(
                   context,
-                  CupertinoPageRoute(
+                  IosSettingsPageRoute(
                     builder: (_) => const ReadingStatsScreen(),
                   ),
                 );
