@@ -98,8 +98,8 @@ class ReaderPageView extends StatelessWidget {
         initialPageSize: isWebtoon
             ? Size(webtoonWidth, fallbackPlaceholderHeight)
             : screenSize,
-        precacheAhead: 3,
-        precacheBehind: 2,
+        precacheAhead: isWebtoon ? 3 : 6,
+        precacheBehind: isWebtoon ? 2 : 5,
         mainAxisOverscroll: isWebtoon || enablePrevDrag || enableNextDrag,
         crossAxisOverscroll: false,
         spacing: 0.0,

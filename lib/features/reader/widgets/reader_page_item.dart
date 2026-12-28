@@ -58,11 +58,66 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
   int _descrambledRetryKey = -1;
 
   void _handleRetry() {
+    final primaryUrl = widget.page.url.trim().isNotEmpty
+        ? widget.page.url
+        : (widget.page.directUrl ?? '');
+    if (primaryUrl.isNotEmpty) {
+      ParserChannel.invalidateDescrambledPath(primaryUrl);
+    }
     setState(() {
       _localRetry++;
       _descrambledFuture = null;
     });
     widget.onRetry();
+  }
+
+  Widget _buildDescrambledContent({
+    required String filePath,
+    required int memCacheWidth,
+    required bool isWebtoon,
+    required double placeholderHeight,
+    required ValueListenable<bool>? isScrolling,
+    required VoidCallback? onLoaded,
+    required String pageCacheKey,
+  }) {
+    final imageProvider = ResizeImage.resizeIfNeeded(
+      memCacheWidth > 0 ? memCacheWidth : null,
+      null,
+      FileImage(File(filePath)),
+    );
+    if (isWebtoon) {
+      return WebtoonSafeImage(
+        key: _webtoonImageKey,
+        imageProvider: imageProvider,
+        fit: BoxFit.fitWidth,
+        width: double.infinity,
+        placeholderHeight: placeholderHeight,
+        isScrolling: isScrolling,
+        onReady: onLoaded,
+        onImageSize: (size) {
+          if (size.width <= 0 || size.height <= 0) return;
+          if (LocalStorage.getPagePixelSize(pageCacheKey) != null) return;
+          unawaited(
+            LocalStorage.savePagePixelSize(
+              pageCacheKey,
+              size.width,
+              size.height,
+            ),
+          );
+        },
+      );
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      onLoaded?.call();
+    });
+    return Image(
+      image: imageProvider,
+      fit: BoxFit.contain,
+      width: double.infinity,
+      height: double.infinity,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.low,
+    );
   }
 
   Future<String?> _ensureDescrambledFuture(
@@ -116,73 +171,57 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
 
     final Widget imageWidget;
     if (ParserChannel.hasScrambleParam(primaryUrl)) {
-      final future = _ensureDescrambledFuture(
-        primaryUrl,
-        chapterReferer,
-        retryCount,
-      );
-      imageWidget = FutureBuilder<String?>(
-        future: future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return _PageLoadingPlaceholder(
-              pageNumber: page.page,
-              percent: null,
-              height: isWebtoon ? placeholderHeight : null,
-              isScrolling: isScrolling,
-            );
-          }
-          final filePath = snapshot.data;
-          if (filePath == null || filePath.isEmpty || !File(filePath).existsSync()) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              onFailed?.call();
-            });
-            return ReaderPageError(
-              pageNumber: page.page,
-              height: isWebtoon ? 280.0 : null,
-              onRetry: onRetry,
-            );
-          }
-          final imageProvider = ResizeImage.resizeIfNeeded(
-            memCacheWidth > 0 ? memCacheWidth : null,
-            null,
-            FileImage(File(filePath)),
-          );
-          if (isWebtoon) {
-            return WebtoonSafeImage(
-              key: _webtoonImageKey,
-              imageProvider: imageProvider,
-              fit: BoxFit.fitWidth,
-              width: double.infinity,
+      final cachedPath = ParserChannel.getCachedDescrambledPath(primaryUrl);
+      if (cachedPath != null && cachedPath.isNotEmpty) {
+        imageWidget = _buildDescrambledContent(
+          filePath: cachedPath,
+          memCacheWidth: memCacheWidth,
+          isWebtoon: isWebtoon,
+          placeholderHeight: placeholderHeight,
+          isScrolling: isScrolling,
+          onLoaded: onLoaded,
+          pageCacheKey: pageCacheKey,
+        );
+      } else {
+        final future = _ensureDescrambledFuture(
+          primaryUrl,
+          chapterReferer,
+          retryCount,
+        );
+        imageWidget = FutureBuilder<String?>(
+          future: future,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return _PageLoadingPlaceholder(
+                pageNumber: page.page,
+                percent: null,
+                height: isWebtoon ? placeholderHeight : null,
+                isScrolling: isScrolling,
+              );
+            }
+            final filePath = snapshot.data;
+            if (filePath == null || filePath.isEmpty) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                onFailed?.call();
+              });
+              return ReaderPageError(
+                pageNumber: page.page,
+                height: isWebtoon ? 280.0 : null,
+                onRetry: onRetry,
+              );
+            }
+            return _buildDescrambledContent(
+              filePath: filePath,
+              memCacheWidth: memCacheWidth,
+              isWebtoon: isWebtoon,
               placeholderHeight: placeholderHeight,
               isScrolling: isScrolling,
-              onReady: onLoaded,
-              onImageSize: (size) {
-                if (!isWebtoon || size.width <= 0 || size.height <= 0) return;
-                if (LocalStorage.getPagePixelSize(pageCacheKey) != null) return;
-                unawaited(
-                  LocalStorage.savePagePixelSize(
-                    pageCacheKey,
-                    size.width,
-                    size.height,
-                  ),
-                );
-              },
+              onLoaded: onLoaded,
+              pageCacheKey: pageCacheKey,
             );
-          }
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            onLoaded?.call();
-          });
-          return Image(
-            image: imageProvider,
-            fit: BoxFit.contain,
-            width: double.infinity,
-            height: double.infinity,
-            gaplessPlayback: true,
-            filterQuality: FilterQuality.low,
-          );
-        },
-      );
+          },
+        );
+      }
     } else {
       imageWidget = CachedCover(
       key: ValueKey('reader_page_${chapterSlug}_${pageIndex}_$retryCount'),

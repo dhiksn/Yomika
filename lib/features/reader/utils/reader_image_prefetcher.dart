@@ -61,6 +61,7 @@ class ReaderImagePrefetcher {
   int _currentIndex = 0;
   int _memCacheWidth = 0;
   String? _chapterReferer;
+  bool _isWebtoon = true;
   bool _disposed = false;
   int _epoch = 0;
 
@@ -71,6 +72,8 @@ class ReaderImagePrefetcher {
 
   static const int diskLookahead = 8;
   static const int ramLookahead = 4;
+  static const int pagedRamLookahead = 6;
+  static const int pagedRamLookbehind = 4;
   static const int maxConcurrentDownloads = 2;
 
   @visibleForTesting
@@ -87,6 +90,25 @@ class ReaderImagePrefetcher {
     final start = (currentIndex + 1).clamp(0, pageCount);
     final end = (currentIndex + 1 + ramLookahead).clamp(0, pageCount);
     return [for (int i = start; i < end; i++) i];
+  }
+
+  bool _isInRamWindow(int index) {
+    final behind = _isWebtoon ? 0 : pagedRamLookbehind;
+    final ahead = _isWebtoon ? ramLookahead : pagedRamLookahead;
+    final minIndex = _isWebtoon ? _currentIndex + 1 : _currentIndex - behind;
+    final maxIndex = _currentIndex + ahead;
+    return index >= minIndex && index <= maxIndex;
+  }
+
+  List<int> _computeRamWindowIndices(int currentIndex, int pageCount) {
+    if (pageCount <= 0) return const [];
+    final behind = _isWebtoon ? 0 : pagedRamLookbehind;
+    final ahead = _isWebtoon ? ramLookahead : pagedRamLookahead;
+    final start = _isWebtoon
+        ? (currentIndex + 1).clamp(0, pageCount)
+        : (currentIndex - behind).clamp(0, pageCount);
+    final end = (currentIndex + 1 + ahead).clamp(0, pageCount);
+    return [for (int i = start; i < end; i++) if (i != currentIndex) i];
   }
 
   int get _currentDownloads => _activeDownloads;
@@ -147,6 +169,7 @@ class ReaderImagePrefetcher {
     _precacheContext = context;
     _memCacheWidth = memCacheWidth;
     _chapterReferer = chapterPages.referer;
+    _isWebtoon = isWebtoon;
 
     final diskIndices = computeDiskAheadIndices(clampedCurrent, pages.length);
     final desiredDiskUrls = <String>{};
@@ -180,13 +203,13 @@ class ReaderImagePrefetcher {
       ..clear()
       ..addAll(desiredDiskQueue);
 
-    final ramIndices = computeRamAheadIndices(clampedCurrent, pages.length);
+    final ramIndices = _computeRamWindowIndices(clampedCurrent, pages.length);
     final desiredRamUrls = <String>{};
     for (final i in ramIndices) {
       final url = resolvePrimaryUrl(pages[i]);
       if (url != null && url.isNotEmpty) desiredRamUrls.add(url);
     }
-    // Remove queued RAM tasks outside the current forward window.
+    // Remove queued RAM tasks outside the current window.
     _precacheQueue.removeWhere((task) {
       if (task.epoch == _epoch && desiredRamUrls.contains(task.url)) {
         return false;
@@ -197,11 +220,13 @@ class ReaderImagePrefetcher {
 
     _pumpDiskQueue();
 
-    // Pages already on disk can go straight to RAM precache.
+    // Pages already on disk (or descrambled in cache) can go straight to RAM precache.
     for (final i in ramIndices) {
       final url = resolvePrimaryUrl(pages[i]);
       if (url == null || url.isEmpty) continue;
-      if (_diskDone.contains(url)) {
+      final hasCachedDescrambled = ParserChannel.hasScrambleParam(url) &&
+          ParserChannel.getCachedDescrambledPath(url) != null;
+      if (_diskDone.contains(url) || hasCachedDescrambled) {
         _enqueuePrecache(i, url, _epoch);
       }
     }
@@ -231,8 +256,7 @@ class ReaderImagePrefetcher {
       if (_activeDownloads > 0) _activeDownloads--;
       if (ok && !_disposed && taskEpoch == _epoch) {
         _diskDone.add(task.url);
-        if (task.index > _currentIndex &&
-            task.index <= _currentIndex + ramLookahead) {
+        if (_isInRamWindow(task.index)) {
           _enqueuePrecache(task.index, task.url, taskEpoch);
         }
       }
@@ -343,10 +367,14 @@ class ReaderImagePrefetcher {
 
   void _enqueuePrecache(int index, String url, int epoch) {
     if (_disposed || epoch != _epoch) return;
-    if (index <= _currentIndex || index > _currentIndex + ramLookahead) return;
+    if (!_isInRamWindow(index)) return;
     if (!_precachedUrls.add(url)) return;
     _precacheQueue.add(_RamPrefetchTask(index: index, url: url, epoch: epoch));
-    _precacheQueue.sort((a, b) => a.index.compareTo(b.index));
+    _precacheQueue.sort((a, b) {
+      final distA = (a.index - _currentIndex).abs();
+      final distB = (b.index - _currentIndex).abs();
+      return distA.compareTo(distB);
+    });
     _pumpPrecache();
   }
 
@@ -377,8 +405,7 @@ class ReaderImagePrefetcher {
             _precacheQueue.removeAt(0);
             continue;
           }
-          if (next.index <= _currentIndex ||
-              next.index > _currentIndex + ramLookahead) {
+          if (!_isInRamWindow(next.index)) {
             _precacheQueue.removeAt(0);
             _precachedUrls.remove(next.url);
             continue;
@@ -388,15 +415,33 @@ class ReaderImagePrefetcher {
         if (_precacheQueue.isEmpty) break;
         final task = _precacheQueue.removeAt(0);
         final url = task.url;
-        final provider = CachedNetworkImageProvider(
-          url,
-          cacheManager: _cacheManager,
-          headers: buildHeaders(
+        final ImageProvider<Object> provider;
+        if (ParserChannel.hasScrambleParam(url)) {
+          final cachedPath = ParserChannel.getCachedDescrambledPath(url) ??
+              await ParserChannel.fetchDescrambledImage(
+                url,
+                referer: _chapterReferer,
+              );
+          if (cachedPath == null || cachedPath.isEmpty) {
+            _precachedUrls.remove(url);
+            continue;
+          }
+          provider = FileImage(File(cachedPath));
+        } else {
+          provider = CachedNetworkImageProvider(
             url,
-            source: source,
-            chapterReferer: _chapterReferer,
-          ),
-        );
+            cacheManager: _cacheManager,
+            headers: buildHeaders(
+              url,
+              source: source,
+              chapterReferer: _chapterReferer,
+            ),
+          );
+        }
+        if (!context.mounted || _disposed || epoch != _epoch) {
+          _precachedUrls.remove(url);
+          break;
+        }
         final sizedProvider = ResizeImage.resizeIfNeeded(
           _memCacheWidth > 0 ? _memCacheWidth : null,
           null,

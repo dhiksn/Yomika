@@ -50,8 +50,8 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('[RiveNative] Inisialisasi gagal: $e');
   }
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 120 << 20; // 120 MB
-  PaintingBinding.instance.imageCache.maximumSize = 60;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 150 << 20; // 150 MB
+  PaintingBinding.instance.imageCache.maximumSize = 120;
   await LocalStorage.init();
   // Saat proses aplikasi baru dimulai (termasuk setelah di-swipe/hapus dari
   // recent apps), reset sesi reader aktif agar kembali ke History meski < 10 menit.

@@ -384,27 +384,61 @@ class ParserChannel extends ApiClient {
   // ── Network Helpers ───────────────────────────────────────────────────────
 
   static final RegExp _scrambleParamRegex = RegExp(r'[?&]sc=');
+  static const int _maxDescrambledCacheEntries = 150;
+  static final Map<String, String> _descrambledPathCache = {};
+  static final Map<String, Future<String?>> _descrambledInFlight = {};
 
   /// Returns `true` when [url] contains a scramble parameter (e.g. Luvyaa `?sc=v2_...`).
   static bool hasScrambleParam(String url) => _scrambleParamRegex.hasMatch(url);
 
+  /// Synchronously returns the cached local file path for a descrambled image,
+  /// avoiding placeholder flashes and MethodChannel round-trips while scrolling.
+  static String? getCachedDescrambledPath(String url) =>
+      _descrambledPathCache[url];
+
+  /// Clears a cached descrambled image path (e.g. when retrying after a failure).
+  static void invalidateDescrambledPath(String url) {
+    _descrambledPathCache.remove(url);
+  }
+
   /// Downloads and descrambles a scrambled chapter image natively (via `LuvyaaDescramble`),
-  /// caching the result on disk and returning the local file path.
+  /// caching the result on disk and in memory, and deduplicating concurrent requests.
   static Future<String?> fetchDescrambledImage(
     String url, {
     String? referer,
-  }) async {
-    try {
-      return await _channel.invokeMethod<String>(
-        'getDescrambledImage',
-        {
-          'url': url,
-          if (referer != null && referer.isNotEmpty) 'referer': referer,
-        },
-      );
-    } catch (_) {
-      return null;
+  }) {
+    final cached = _descrambledPathCache[url];
+    if (cached != null && cached.isNotEmpty) {
+      return Future<String?>.value(cached);
     }
+    final existing = _descrambledInFlight[url];
+    if (existing != null) return existing;
+
+    final future = () async {
+      try {
+        final path = await _channel.invokeMethod<String>(
+          'getDescrambledImage',
+          {
+            'url': url,
+            if (referer != null && referer.isNotEmpty) 'referer': referer,
+          },
+        );
+        if (path != null && path.isNotEmpty) {
+          if (_descrambledPathCache.length >= _maxDescrambledCacheEntries) {
+            _descrambledPathCache.remove(_descrambledPathCache.keys.first);
+          }
+          _descrambledPathCache[url] = path;
+        }
+        return path;
+      } catch (_) {
+        return null;
+      } finally {
+        _descrambledInFlight.remove(url);
+      }
+    }();
+
+    _descrambledInFlight[url] = future;
+    return future;
   }
 
   static Future<void> setDohConfig(String provider, {String? customUrl}) async {
