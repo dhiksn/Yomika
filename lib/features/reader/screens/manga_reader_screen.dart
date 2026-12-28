@@ -12,7 +12,6 @@ import '../../../core/services/network_service.dart';
 import '../../../core/storage/cover_cache_manager.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter.dart';
-import '../../../shared/models/manga_source.dart';
 import '../../../shared/widgets/cached_cover.dart';
 import '../../../shared/widgets/error_view.dart';
 import '../controllers/reader_controller.dart';
@@ -1006,14 +1005,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     }
 
     if (state.error != null || state.chapterPages == null) {
-      final chSlug = state.currentChapter.slug;
-      final cfUrl = chSlug.startsWith('http')
-          ? chSlug
-          : '${MangaSource.getBaseUrlForSource(widget.source)}/${chSlug.replaceFirst(RegExp(r"^/"), "")}';
       return ErrorView(
         message: state.error ?? 'Gagal memuat halaman bab',
         onRetry: () => _loadChapter(state.currentChapter),
-        cloudflareUrl: cfUrl,
         sourceName: widget.sourceName ?? widget.source,
       );
     }

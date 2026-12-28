@@ -88,8 +88,7 @@ class NetworkService {
         msg.contains('status=503') ||
         msg.contains('status=401') ||
         msg.contains('403 forbidden') ||
-        msg.contains('akses ditolak') ||
-        msg.contains('cloudflare')) {
+        msg.contains('akses ditolak')) {
       return false;
     }
 

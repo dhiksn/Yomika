@@ -4,7 +4,6 @@ import '../../shared/models/manga_item.dart';
 import '../../shared/models/manga_details.dart';
 import '../../shared/models/chapter_pages.dart';
 import '../../shared/models/genre.dart';
-import '../../shared/models/page_slices.dart';
 import '../../shared/models/pagination.dart';
 import '../storage/local_storage.dart';
 import 'doh_resolver.dart';
@@ -452,18 +451,7 @@ class ApiClient {
     throw Exception('Gagal memuat halaman chapter $chapter dari sumber $source');
   }
 
-  // ── Images & Cache Helpers (drop-in compatibility) ──────────────────────
-
-  Future<PageSlices?> getPageSlices(
-    String url, {
-    String? referer,
-    int? sliceHeight,
-  }) async {
-    // REST API serves standard webtoon images; slicing fallback to Flutter rendering
-    return null;
-  }
-
-  Future<void> clearPageSliceCache() async {}
+  // ── Network Helpers ──────────────────────────────────────────────────────
 
   static Future<void> setDohConfig(String provider, {String? customUrl}) async {
     DohResolver.configure(provider, customUrl: customUrl);

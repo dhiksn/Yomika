@@ -5,7 +5,6 @@ import '../../core/storage/local_storage.dart';
 import '../../core/network/parser_channel.dart';
 import '../../core/network/app_http_overrides.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../../shared/widgets/sliced_page_image.dart';
 import 'widgets/ios_settings_widgets.dart';
 
 class NetworkStorageSettingsScreen extends StatefulWidget {
@@ -305,7 +304,6 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
                   'Bersihkan memori disk cache cover manga dan thumbnail',
               onTap: () async {
                 await DefaultCacheManager().emptyCache();
-                await PageSliceCache.instance.clear();
                 PaintingBinding.instance.imageCache.clear();
                 PaintingBinding.instance.imageCache.clearLiveImages();
                 if (!context.mounted) return;
