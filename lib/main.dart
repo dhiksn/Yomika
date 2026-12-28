@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import 'package:rive/rive.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/storage/local_storage.dart';
@@ -42,29 +41,21 @@ void callbackDispatcher() {
   });
 }
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await LiquidGlassWidgets.initialize();
+Future<void> _initDeferredServices() async {
   try {
-    await RiveNative.init();
+    await ParserChannel.setDohConfig(
+      LocalStorage.getDohProvider(),
+      customUrl: LocalStorage.getCustomDohUrl(),
+    );
   } catch (e) {
-    debugPrint('[RiveNative] Inisialisasi gagal: $e');
+    debugPrint('[ParserChannel] setDohConfig gagal: $e');
   }
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 150 << 20; // 150 MB
-  PaintingBinding.instance.imageCache.maximumSize = 120;
-  await LocalStorage.init();
-  // Saat proses aplikasi baru dimulai (termasuk setelah di-swipe/hapus dari
-  // recent apps), reset sesi reader aktif agar kembali ke History meski < 10 menit.
-  await LocalStorage.clearActiveReaderSession();
-  await ParserChannel.setDohConfig(
-    LocalStorage.getDohProvider(),
-    customUrl: LocalStorage.getCustomDohUrl(),
-  );
-  AppHttpOverrides.install();
-  await TrackerNotificationService.initLocalNotifications();
-  TrackerNotificationService.initNavigation(rootNavigatorKey);
-
-  // Initialize Flutter Workmanager
+  try {
+    await TrackerNotificationService.initLocalNotifications();
+    TrackerNotificationService.initNavigation(rootNavigatorKey);
+  } catch (e) {
+    debugPrint('[Notifications] Inisialisasi gagal: $e');
+  }
   try {
     await Workmanager().initialize(
       callbackDispatcher,
@@ -72,6 +63,18 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('[Workmanager] Inisialisasi gagal: $e');
   }
+}
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await LiquidGlassWidgets.initialize();
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 150 << 20; // 150 MB
+  PaintingBinding.instance.imageCache.maximumSize = 120;
+  await LocalStorage.init();
+  // Saat proses aplikasi baru dimulai (termasuk setelah di-swipe/hapus dari
+  // recent apps), reset sesi reader aktif agar kembali ke History meski < 10 menit.
+  await LocalStorage.clearActiveReaderSession();
+  AppHttpOverrides.install();
 
   // Hide Android system gesture navigation bar while preserving the top status bar
   SystemChrome.setEnabledSystemUIMode(
@@ -97,6 +100,9 @@ Future<void> main() async {
       ),
     ),
   );
+
+  // Jalankan inisialisasi non-kritis di belakang layar supaya splash langsung tampil.
+  unawaited(_initDeferredServices());
 }
 
 class YomikaApp extends ConsumerStatefulWidget {
