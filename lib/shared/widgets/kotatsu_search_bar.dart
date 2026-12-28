@@ -346,6 +346,12 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
                       controller: _controller,
                       focusNode: _focusNode,
                       placeholder: 'Cari manga...',
+                      magnifierConfiguration: TextMagnifierConfiguration.disabled,
+                      contextMenuBuilder: (context, editableTextState) {
+                        return AdaptiveTextSelectionToolbar.editableText(
+                          editableTextState: editableTextState,
+                        );
+                      },
                       onChanged: (_) => setState(() {}),
                       onSubmitted: _submitSearch,
                       height: 44,
