@@ -47,6 +47,7 @@ android {
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appName"] = "Yomika"
     }
 
     signingConfigs {
@@ -61,6 +62,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "Yomika Dev"
+        }
+        getByName("profile") {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appName"] = "Yomika Dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

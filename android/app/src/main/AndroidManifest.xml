@@ -26,7 +26,7 @@
     <uses-permission android:name="com.majeur.launcher.permission.UPDATE_BADGE"/>
     <uses-permission android:name="com.vivo.notification.permission.BADGE_ICON"/>
     <application
-        android:label="Yomika"
+        android:label="${appName}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
