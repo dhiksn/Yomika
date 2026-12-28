@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/network/parser_channel.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter_pages.dart';
 import '../../../shared/widgets/cached_cover.dart';
@@ -51,12 +53,34 @@ class ReaderPageItem extends StatefulWidget {
 class _ReaderPageItemState extends State<ReaderPageItem> {
   final GlobalKey _webtoonImageKey = GlobalKey();
   int _localRetry = 0;
+  Future<String?>? _descrambledFuture;
+  String? _descrambledUrl;
+  int _descrambledRetryKey = -1;
 
   void _handleRetry() {
     setState(() {
       _localRetry++;
+      _descrambledFuture = null;
     });
     widget.onRetry();
+  }
+
+  Future<String?> _ensureDescrambledFuture(
+    String url,
+    String? referer,
+    int retryKey,
+  ) {
+    if (_descrambledFuture == null ||
+        _descrambledUrl != url ||
+        _descrambledRetryKey != retryKey) {
+      _descrambledUrl = url;
+      _descrambledRetryKey = retryKey;
+      _descrambledFuture = ParserChannel.fetchDescrambledImage(
+        url,
+        referer: referer,
+      );
+    }
+    return _descrambledFuture!;
   }
 
   @override
@@ -90,7 +114,77 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
 
     final fit = isWebtoon ? BoxFit.fitWidth : BoxFit.contain;
 
-    final imageWidget = CachedCover(
+    final Widget imageWidget;
+    if (ParserChannel.hasScrambleParam(primaryUrl)) {
+      final future = _ensureDescrambledFuture(
+        primaryUrl,
+        chapterReferer,
+        retryCount,
+      );
+      imageWidget = FutureBuilder<String?>(
+        future: future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return _PageLoadingPlaceholder(
+              pageNumber: page.page,
+              percent: null,
+              height: isWebtoon ? placeholderHeight : null,
+              isScrolling: isScrolling,
+            );
+          }
+          final filePath = snapshot.data;
+          if (filePath == null || filePath.isEmpty || !File(filePath).existsSync()) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              onFailed?.call();
+            });
+            return ReaderPageError(
+              pageNumber: page.page,
+              height: isWebtoon ? 280.0 : null,
+              onRetry: onRetry,
+            );
+          }
+          final imageProvider = ResizeImage.resizeIfNeeded(
+            memCacheWidth > 0 ? memCacheWidth : null,
+            null,
+            FileImage(File(filePath)),
+          );
+          if (isWebtoon) {
+            return WebtoonSafeImage(
+              key: _webtoonImageKey,
+              imageProvider: imageProvider,
+              fit: BoxFit.fitWidth,
+              width: double.infinity,
+              placeholderHeight: placeholderHeight,
+              isScrolling: isScrolling,
+              onReady: onLoaded,
+              onImageSize: (size) {
+                if (!isWebtoon || size.width <= 0 || size.height <= 0) return;
+                if (LocalStorage.getPagePixelSize(pageCacheKey) != null) return;
+                unawaited(
+                  LocalStorage.savePagePixelSize(
+                    pageCacheKey,
+                    size.width,
+                    size.height,
+                  ),
+                );
+              },
+            );
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            onLoaded?.call();
+          });
+          return Image(
+            image: imageProvider,
+            fit: BoxFit.contain,
+            width: double.infinity,
+            height: double.infinity,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.low,
+          );
+        },
+      );
+    } else {
+      imageWidget = CachedCover(
       key: ValueKey('reader_page_${chapterSlug}_${pageIndex}_$retryCount'),
       imageUrl: primaryUrl,
       fallbackImageUrl: fallbackUrl,
@@ -160,6 +254,7 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
         );
       },
     );
+    }
 
     final wrapped = ReaderPageTranslatorWrapper(
       pageUrl: primaryUrl,

@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
+import '../../../core/network/parser_channel.dart';
 import '../../../core/storage/cover_cache_manager.dart';
 import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter_pages.dart';
@@ -243,6 +244,22 @@ class ReaderImagePrefetcher {
     if (_disposed || task.epoch != _epoch) return false;
     final page = task.page;
     final url = task.url;
+
+    // Scrambled pages (e.g. Luvyaa ?sc=...) are downloaded and descrambled natively.
+    if (ParserChannel.hasScrambleParam(url)) {
+      final path = await ParserChannel.fetchDescrambledImage(
+        url,
+        referer: task.chapterReferer,
+      );
+      if (path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (file.existsSync()) {
+          await _savePageDimensions(url, file);
+          return true;
+        }
+      }
+      return false;
+    }
 
     try {
       final existing = await _cacheManager.getFileFromCache(url);

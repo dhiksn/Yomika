@@ -383,6 +383,30 @@ class ParserChannel extends ApiClient {
 
   // ── Network Helpers ───────────────────────────────────────────────────────
 
+  static final RegExp _scrambleParamRegex = RegExp(r'[?&]sc=');
+
+  /// Returns `true` when [url] contains a scramble parameter (e.g. Luvyaa `?sc=v2_...`).
+  static bool hasScrambleParam(String url) => _scrambleParamRegex.hasMatch(url);
+
+  /// Downloads and descrambles a scrambled chapter image natively (via `LuvyaaDescramble`),
+  /// caching the result on disk and returning the local file path.
+  static Future<String?> fetchDescrambledImage(
+    String url, {
+    String? referer,
+  }) async {
+    try {
+      return await _channel.invokeMethod<String>(
+        'getDescrambledImage',
+        {
+          'url': url,
+          if (referer != null && referer.isNotEmpty) 'referer': referer,
+        },
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> setDohConfig(String provider, {String? customUrl}) async {
     await ApiClient.setDohConfig(provider, customUrl: customUrl);
     try {

@@ -21,20 +21,28 @@ import org.dhiksn.yomika.parsers.core.SourceInfo
 import org.dhiksn.yomika.parsers.util.HttpBlockedException
 import org.dhiksn.yomika.parsers.util.HttpClientConfig
 import org.dhiksn.yomika.parsers.util.HttpVerificationRequiredException
+import org.dhiksn.yomika.parsers.util.LuvyaaDescramble
 import org.dhiksn.yomika.parsers.util.NotFoundException
+import org.dhiksn.yomika.parsers.util.downloadBytes
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * MethodChannel bridge connecting Flutter to the native Kotlin parsers module
  * (`:manga-parsers`). Sources registered in [ParserRegistry] are served natively
  * through this channel; other sources continue using the REST API in Dart.
  */
-class MangaChannel {
+class MangaChannel(
+    private val cacheDirProvider: () -> File? = { null },
+) {
     companion object {
         const val CHANNEL = "org.dhiksn.yomika/manga"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val descrambleLocks = ConcurrentHashMap<String, Any>()
 
     private fun replySuccess(result: MethodChannel.Result, value: Any?) {
         mainHandler.post { result.success(value) }
@@ -269,10 +277,53 @@ class MangaChannel {
                 replySuccess(result, true)
             }
 
+            "getDescrambledImage" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                val referer = call.argument<String>("referer")?.trim()
+                val cacheRoot = cacheDirProvider()?.let { File(it, "descrambled_pages") }
+                if (url.isEmpty() || cacheRoot == null) {
+                    replyError(result, "INVALID_ARGUMENT", "Missing 'url' or cache directory")
+                    return
+                }
+                scope.launch {
+                    try {
+                        val key = sha1(url)
+                        val lock = descrambleLocks.getOrPut(key) { Any() }
+                        val path = synchronized(lock) {
+                            val outFile = File(cacheRoot, "$key.webp")
+                            if (outFile.exists() && outFile.length() > 100L) {
+                                return@synchronized outFile.absolutePath
+                            }
+                            if (!cacheRoot.exists()) cacheRoot.mkdirs()
+                            val headers = mutableMapOf<String, String>()
+                            if (!referer.isNullOrEmpty()) headers["Referer"] = referer
+                            val rawBytes = downloadBytes(url, headers)
+                            val finalBytes = LuvyaaDescramble.descrambleIfNeeded(url, rawBytes)
+                            val tmpFile = File(cacheRoot, "$key.tmp")
+                            tmpFile.writeBytes(finalBytes)
+                            if (!tmpFile.renameTo(outFile)) {
+                                outFile.writeBytes(finalBytes)
+                                tmpFile.delete()
+                            }
+                            outFile.absolutePath
+                        }
+                        descrambleLocks.remove(key)
+                        replySuccess(result, path)
+                    } catch (e: Exception) {
+                        replyError(result, "DESCRAMBLE_ERROR", e.message ?: e.javaClass.simpleName)
+                    }
+                }
+            }
+
             else -> {
                 result.notImplemented()
             }
         }
+    }
+
+    private fun sha1(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-1").digest(value.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     // ── Model Serialization Helpers ──────────────────────────────────────────

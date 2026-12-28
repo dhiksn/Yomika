@@ -35,7 +35,7 @@ class MainActivity : FlutterFragmentActivity() {
         var pendingNotificationPayload: Map<String, Any?>? = null
     }
 
-    private val mangaChannel = MangaChannel()
+    private val mangaChannel = MangaChannel(cacheDirProvider = { cacheDir })
     private var connectivityCallback: ConnectivityManager.NetworkCallback? = null
     private var connectivityChannel: MethodChannel? = null
     private var notificationChannel: MethodChannel? = null
