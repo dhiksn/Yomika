@@ -53,12 +53,11 @@ class MangaCard extends StatelessWidget {
         );
     final unreadUpdates = unreadCount ?? LocalStorage.getMangaUnreadNewChaptersCount(item.slug, source: effectiveSource);
 
-    return RepaintBoundary(
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-        child: LayoutBuilder(
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+      child: LayoutBuilder(
           builder: (context, constraints) {
             final hasBoundedHeight = constraints.hasBoundedHeight;
             final coverHeight = constraints.maxWidth * (18 / 13);
@@ -80,7 +79,9 @@ class MangaCard extends StatelessWidget {
                                 ? constraints.maxWidth
                                 : null,
                             fit: BoxFit.cover,
-                            fadeInDuration: const Duration(milliseconds: 150),
+                            fadeInDuration: Duration.zero,
+                            fadeOutDuration: Duration.zero,
+                            filterQuality: FilterQuality.low,
                             placeholder: (context, url) => const MangaCardCoverShimmer(),
                             errorWidget: (context, url, error) => Container(
                               color: theme.colorScheme.surfaceContainerHigh,
@@ -235,7 +236,6 @@ class MangaCard extends StatelessWidget {
             );
           },
         ),
-      ),
     );
   }
 }

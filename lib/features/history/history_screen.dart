@@ -1173,6 +1173,8 @@ class HistoryScreenState extends State<HistoryScreen> {
     if (!canGroup) {
       return GridView.builder(
         controller: _scrollController,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+        addAutomaticKeepAlives: false,
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 3,
@@ -1186,24 +1188,22 @@ class HistoryScreenState extends State<HistoryScreen> {
           final key = _itemKey(item);
           final isSelected = _selectedSlugs.contains(key);
           final meta = _metaFor(item);
-          return RepaintBoundary(
-            child: _HistoryCard(
-              item: item,
-              isSelected: isSelected,
-              isFavorite: meta.isFavorite,
-              unreadCount: meta.unread,
-              precomputedProgress: meta.progress,
-              onTap: () {
-                if (_selectedSlugs.isNotEmpty) {
-                  _toggleSelection(key);
-                } else {
-                  _openDetail(item);
-                }
-              },
-              onLongPress: () {
+          return _HistoryCard(
+            item: item,
+            isSelected: isSelected,
+            isFavorite: meta.isFavorite,
+            unreadCount: meta.unread,
+            precomputedProgress: meta.progress,
+            onTap: () {
+              if (_selectedSlugs.isNotEmpty) {
                 _toggleSelection(key);
-              },
-            ),
+              } else {
+                _openDetail(item);
+              }
+            },
+            onLongPress: () {
+              _toggleSelection(key);
+            },
           );
         },
       );
@@ -1214,6 +1214,7 @@ class HistoryScreenState extends State<HistoryScreen> {
 
     return CustomScrollView(
       controller: _scrollController,
+      scrollCacheExtent: const ScrollCacheExtent.pixels(400),
       slivers: [
         for (final label in groupKeys) ...[
           SliverToBoxAdapter(
@@ -1244,27 +1245,26 @@ class HistoryScreenState extends State<HistoryScreen> {
                   final key = _itemKey(item);
                   final isSelected = _selectedSlugs.contains(key);
                   final meta = _metaFor(item);
-                  return RepaintBoundary(
-                    child: _HistoryCard(
-                      item: item,
-                      isSelected: isSelected,
-                      isFavorite: meta.isFavorite,
-                      unreadCount: meta.unread,
-                      precomputedProgress: meta.progress,
-                      onTap: () {
-                        if (_selectedSlugs.isNotEmpty) {
-                          _toggleSelection(key);
-                        } else {
-                          _openDetail(item);
-                        }
-                      },
-                      onLongPress: () {
+                  return _HistoryCard(
+                    item: item,
+                    isSelected: isSelected,
+                    isFavorite: meta.isFavorite,
+                    unreadCount: meta.unread,
+                    precomputedProgress: meta.progress,
+                    onTap: () {
+                      if (_selectedSlugs.isNotEmpty) {
                         _toggleSelection(key);
-                      },
-                    ),
+                      } else {
+                        _openDetail(item);
+                      }
+                    },
+                    onLongPress: () {
+                      _toggleSelection(key);
+                    },
                   );
                 },
                 childCount: groups[label]!.length,
+                addAutomaticKeepAlives: false,
               ),
             ),
           ),
@@ -1330,6 +1330,9 @@ class _HistoryCard extends StatelessWidget {
                             source: item['source'] as String?,
                             slug: slug,
                             fit: BoxFit.cover,
+                            fadeInDuration: Duration.zero,
+                            fadeOutDuration: Duration.zero,
+                            filterQuality: FilterQuality.low,
                             placeholder: (ctx, url) =>
                                 const MangaCardCoverShimmer())
                         : Container(

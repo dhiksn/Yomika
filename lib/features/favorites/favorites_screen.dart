@@ -900,18 +900,17 @@ class FavoritesScreenState extends State<FavoritesScreen>
         ? '${item.source}::${item.slug}'
         : item.slug;
 
-    return RepaintBoundary(
-      child: InkWell(
-        onTap: () {
-          if (_selectedSlugs.isNotEmpty) {
-            _toggleSelection(selectKey);
-          } else {
-            _openDetails(item);
-          }
-        },
-        onLongPress: () => _toggleSelection(selectKey),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
+    return InkWell(
+      onTap: () {
+        if (_selectedSlugs.isNotEmpty) {
+          _toggleSelection(selectKey);
+        } else {
+          _openDetails(item);
+        }
+      },
+      onLongPress: () => _toggleSelection(selectKey),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
         decoration: BoxDecoration(
           color: isSelected
               ? theme.colorScheme.primary.withValues(alpha: 0.12)
@@ -934,8 +933,12 @@ class FavoritesScreenState extends State<FavoritesScreen>
                             imageUrl: item.cover!,
                             source: item.source,
                             slug: item.slug,
+                            width: 44,
+                            height: 44,
                             fit: BoxFit.cover,
-                            fadeInDuration: const Duration(milliseconds: 150),
+                            fadeInDuration: Duration.zero,
+                            fadeOutDuration: Duration.zero,
+                            filterQuality: FilterQuality.low,
                             errorWidget: (context, url, error) =>
                                 const Icon(Icons.broken_image, size: 20),
                           )
@@ -1026,8 +1029,7 @@ class FavoritesScreenState extends State<FavoritesScreen>
           ],
         ),
       ),
-    ),
-  );
+    );
   }
 
   Widget _buildDetailedItem(
@@ -1045,18 +1047,17 @@ class FavoritesScreenState extends State<FavoritesScreen>
         ? '${item.source}::${item.slug}'
         : item.slug;
 
-    return RepaintBoundary(
-      child: InkWell(
-        onTap: () {
-          if (_selectedSlugs.isNotEmpty) {
-            _toggleSelection(selectKey);
-          } else {
-            _openDetails(item);
-          }
-        },
-        onLongPress: () => _toggleSelection(selectKey),
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
+    return InkWell(
+      onTap: () {
+        if (_selectedSlugs.isNotEmpty) {
+          _toggleSelection(selectKey);
+        } else {
+          _openDetails(item);
+        }
+      },
+      onLongPress: () => _toggleSelection(selectKey),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
         decoration: BoxDecoration(
           color: isSelected
               ? theme.colorScheme.primary.withValues(alpha: 0.12)
@@ -1080,8 +1081,12 @@ class FavoritesScreenState extends State<FavoritesScreen>
                             imageUrl: item.cover!,
                             source: item.source,
                             slug: item.slug,
+                            width: 78,
+                            height: 114,
                             fit: BoxFit.cover,
-                            fadeInDuration: const Duration(milliseconds: 150),
+                            fadeInDuration: Duration.zero,
+                            fadeOutDuration: Duration.zero,
+                            filterQuality: FilterQuality.low,
                             errorWidget: (context, url, error) =>
                                 const Icon(Icons.broken_image, size: 24),
                           )
@@ -1229,8 +1234,7 @@ class FavoritesScreenState extends State<FavoritesScreen>
           ],
         ),
       ),
-    ),
-  );
+    );
   }
 
   Widget _buildEmptyState() {
@@ -1857,6 +1861,8 @@ class FavoritesScreenState extends State<FavoritesScreen>
                                             controller: _scrollControllerFor(
                                               tabIndex,
                                             ),
+                                            scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+                                            addAutomaticKeepAlives: false,
                                             padding: const EdgeInsets.only(
                                               left: 14,
                                               right: 14,
@@ -1905,23 +1911,21 @@ class FavoritesScreenState extends State<FavoritesScreen>
                                                   ) ||
                                                   _selectedSlugs.contains(slug);
                                               final meta = _metaFor(data);
-                                              return RepaintBoundary(
-                                                child: MangaCard(
-                                                  item: mangaItem,
-                                                  isSelected: isSelected,
-                                                  isFavorite: true,
-                                                  readProgress: meta.progress,
-                                                  unreadCount: meta.unread,
-                                                  onTap: () {
-                                                    if (_selectedSlugs.isNotEmpty) {
-                                                      _toggleSelection(selectKey);
-                                                    } else {
-                                                      _openDetails(mangaItem);
-                                                    }
-                                                  },
-                                                  onLongPress: () =>
-                                                      _toggleSelection(selectKey),
-                                                ),
+                                              return MangaCard(
+                                                item: mangaItem,
+                                                isSelected: isSelected,
+                                                isFavorite: true,
+                                                readProgress: meta.progress,
+                                                unreadCount: meta.unread,
+                                                onTap: () {
+                                                  if (_selectedSlugs.isNotEmpty) {
+                                                    _toggleSelection(selectKey);
+                                                  } else {
+                                                    _openDetails(mangaItem);
+                                                  }
+                                                },
+                                                onLongPress: () =>
+                                                    _toggleSelection(selectKey),
                                               );
                                             },
                                           )
@@ -1930,21 +1934,15 @@ class FavoritesScreenState extends State<FavoritesScreen>
                                             controller: _scrollControllerFor(
                                               tabIndex,
                                             ),
+                                            scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+                                            addAutomaticKeepAlives: false,
                                             padding: const EdgeInsets.only(
                                               left: 14,
                                               right: 14,
                                               top: 4,
                                               bottom: 96,
                                             ),
-                                            prototypeItem: _buildCompactItem(
-                                              MangaItem(
-                                                title: 'Prototype',
-                                                slug: '__proto__',
-                                                source: 'src',
-                                              ),
-                                              <String, dynamic>{},
-                                              false,
-                                            ),
+                                            itemExtent: 56,
                                             itemCount: items.length,
                                             itemBuilder: (context, index) {
                                               final data = items[index];
@@ -1974,12 +1972,10 @@ class FavoritesScreenState extends State<FavoritesScreen>
                                                     selectKey,
                                                   ) ||
                                                   _selectedSlugs.contains(slug);
-                                              return RepaintBoundary(
-                                                child: _buildCompactItem(
-                                                  mangaItem,
-                                                  data,
-                                                  isSelected,
-                                                ),
+                                              return _buildCompactItem(
+                                                mangaItem,
+                                                data,
+                                                isSelected,
                                               );
                                             },
                                           )
@@ -1987,6 +1983,9 @@ class FavoritesScreenState extends State<FavoritesScreen>
                                             controller: _scrollControllerFor(
                                               tabIndex,
                                             ),
+                                            scrollCacheExtent: const ScrollCacheExtent.pixels(400),
+                                            addAutomaticKeepAlives: false,
+                                            itemExtent: 130,
                                             padding: const EdgeInsets.only(
                                               left: 14,
                                               right: 14,
@@ -2022,12 +2021,10 @@ class FavoritesScreenState extends State<FavoritesScreen>
                                                     selectKey,
                                                   ) ||
                                                   _selectedSlugs.contains(slug);
-                                              return RepaintBoundary(
-                                                child: _buildDetailedItem(
-                                                  mangaItem,
-                                                  data,
-                                                  isSelected,
-                                                ),
+                                              return _buildDetailedItem(
+                                                mangaItem,
+                                                data,
+                                                isSelected,
                                               );
                                             },
                                           ),
