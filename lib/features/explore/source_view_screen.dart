@@ -629,7 +629,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
 
                 return PredictiveBackBottomSheet(
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerHigh,
+                    color: theme.colorScheme.surfaceContainer,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
@@ -1153,7 +1153,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               builder: (context, scrollController) {
                 return PredictiveBackBottomSheet(
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerHigh,
+                    color: theme.colorScheme.surfaceContainer,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
@@ -1348,7 +1348,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
               builder: (context, scrollController) {
                 return PredictiveBackBottomSheet(
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerHigh,
+                    color: theme.colorScheme.surfaceContainer,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                     clipBehavior: Clip.antiAlias,
                     child: Column(
@@ -1533,7 +1533,7 @@ class _SourceViewScreenState extends ConsumerState<SourceViewScreen> {
         final theme = Theme.of(context);
         return PredictiveBackBottomSheet(
           child: Material(
-            color: theme.colorScheme.surfaceContainerHigh,
+            color: theme.colorScheme.surfaceContainer,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             clipBehavior: Clip.antiAlias,
             child: StatefulBuilder(
