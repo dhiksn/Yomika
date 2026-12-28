@@ -2,7 +2,7 @@
 
 Aplikasi pembaca komik/manga Android berbasis **Flutter** dan **Material 3**, dirancang bebas iklan dengan pengalaman baca yang halus, sinkronisasi lintas perangkat, dan pembaruan langsung dari GitHub Releases. Terinspirasi oleh **Kotatsu Redo**.
 
-> Versi saat ini: **1.4.21** (`org.dhiksn.yomika`)
+> Versi saat ini: **1.4.23** (`org.dhiksn.yomika`)
 
 ---
 
@@ -51,7 +51,7 @@ Aplikasi pembaca komik/manga Android berbasis **Flutter** dan **Material 3**, di
 | --- | --- |
 | Framework | Flutter (`material_ui`, `cupertino_ui`) |
 | State Management | `flutter_riverpod` |
-| Reader Engine | `manga_page_view` (lokal di `packages/manga_page_view`) |
+| Reader Engine | [`manga_page_view`](https://github.com/amuhaimin02/manga_page_view) (lokal di `packages/manga_page_view`) |
 | Networking | `dio` |
 | Penyimpanan Lokal | `hive`, `hive_flutter`, `shared_preferences` |
 | Image Caching | `cached_network_image`, `flutter_cache_manager`, `extended_image` |
@@ -148,6 +148,8 @@ Agar pembaruan terdeteksi dengan benar:
 
 ---
 
-## Lisensi
+## Kredit
 
-Proyek ini dirilis dengan lisensi **GNU General Public License v3.0 (GPL-3.0)**.
+- [manga_page_view](https://github.com/amuhaimin02/manga_page_view) oleh Akmal Muhaimin (MIT)
+
+---
