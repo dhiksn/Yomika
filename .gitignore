@@ -43,6 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/manga-parsers/
 
 # Release signing credentials (never commit)
 android/key.properties

@@ -26,6 +26,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Checkout MangaReader-Parsers
+        uses: actions/checkout@v4
+        with:
+          repository: dhiksn/MangaReader-Parsers
+          path: android/manga-parsers
+
       - name: Resolve version & tag
         id: version
         shell: bash
