@@ -158,6 +158,9 @@ object TrackerCheckExecutor {
                 val rawChapters: List<TrackerChapter>
 
                 if (parser != null) {
+                    runCatching {
+                        HttpClientConfig.init(context)
+                    }
                     if (HttpClientConfig.defaultUserAgent.isNullOrBlank()) {
                         runCatching {
                             val ua = WebSettings.getDefaultUserAgent(context)

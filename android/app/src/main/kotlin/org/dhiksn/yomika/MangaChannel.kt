@@ -2,6 +2,7 @@ package org.dhiksn.yomika
 
 import android.os.Handler
 import android.os.Looper
+import android.webkit.CookieManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +18,9 @@ import org.dhiksn.yomika.parsers.core.MangaParser
 import org.dhiksn.yomika.parsers.core.PagedResult
 import org.dhiksn.yomika.parsers.core.ParserRegistry
 import org.dhiksn.yomika.parsers.core.SourceInfo
+import org.dhiksn.yomika.parsers.util.HttpBlockedException
 import org.dhiksn.yomika.parsers.util.HttpClientConfig
+import org.dhiksn.yomika.parsers.util.HttpVerificationRequiredException
 import org.dhiksn.yomika.parsers.util.NotFoundException
 
 /**
@@ -70,6 +73,44 @@ class MangaChannel {
                 replySuccess(result, block())
             } catch (e: NotFoundException) {
                 replyError(result, "NOT_FOUND", e.message)
+            } catch (e: HttpVerificationRequiredException) {
+                val ua = e.requestHeaders.entries
+                    .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+                    ?.value
+                    ?.takeIf { it.isNotBlank() }
+                    ?: HttpClientConfig.effectiveDefaultUserAgent()
+                val referer = e.requestHeaders.entries
+                    .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                    ?.value
+                val details: Map<String, Any?> = mapOf(
+                    "url" to e.url,
+                    "statusCode" to e.statusCode,
+                    "reason" to e.reason,
+                    "source" to sourceId,
+                    "sourceName" to (ParserRegistry.get(sourceId)?.name ?: sourceId),
+                    "userAgent" to ua,
+                    "referer" to referer,
+                    "requestHeaders" to e.requestHeaders,
+                )
+                replyError(
+                    result,
+                    "HTTP_VERIFICATION_REQUIRED",
+                    "HTTP ${e.statusCode} verification required for ${e.url}",
+                    details,
+                )
+            } catch (e: HttpBlockedException) {
+                val details: Map<String, Any?> = mapOf(
+                    "url" to e.url,
+                    "statusCode" to e.statusCode,
+                    "source" to sourceId,
+                    "sourceName" to (ParserRegistry.get(sourceId)?.name ?: sourceId),
+                )
+                replyError(
+                    result,
+                    "HTTP_BLOCKED",
+                    "HTTP ${e.statusCode} blocked for ${e.url}",
+                    details,
+                )
             } catch (e: Exception) {
                 replyError(result, "PARSER_ERROR", e.message ?: e.javaClass.simpleName)
             }
@@ -195,6 +236,36 @@ class MangaChannel {
                 HttpClientConfig.dohProvider = if (provider.isEmpty()) "none" else provider
                 HttpClientConfig.customDohUrl = if (customUrl.isNullOrEmpty()) null else customUrl
                 HttpClientConfig.clearDnsCache()
+                replySuccess(result, true)
+            }
+
+            "getDefaultUserAgent" -> {
+                replySuccess(result, HttpClientConfig.effectiveDefaultUserAgent())
+            }
+
+            "setVerifiedUserAgent" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                val userAgent = call.argument<String>("userAgent")?.trim().orEmpty()
+                if (url.isEmpty() || userAgent.isEmpty()) {
+                    replyError(result, "INVALID_ARGUMENT", "Missing 'url' or 'userAgent'")
+                } else {
+                    HttpClientConfig.setVerifiedUserAgent(url, userAgent)
+                    replySuccess(result, true)
+                }
+            }
+
+            "clearVerifiedUserAgent" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                if (url.isEmpty()) {
+                    replyError(result, "INVALID_ARGUMENT", "Missing 'url'")
+                } else {
+                    HttpClientConfig.clearVerifiedUserAgent(url)
+                    replySuccess(result, true)
+                }
+            }
+
+            "flushCookies" -> {
+                runCatching { CookieManager.getInstance().flush() }
                 replySuccess(result, true)
             }
 

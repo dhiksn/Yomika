@@ -17,6 +17,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.webkit.CookieManager
 import android.webkit.WebSettings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -43,6 +44,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         runCatching {
+            HttpClientConfig.init(applicationContext)
+            CookieManager.getInstance().setAcceptCookie(true)
             val ua = WebSettings.getDefaultUserAgent(this)
             if (!ua.isNullOrBlank()) {
                 HttpClientConfig.defaultUserAgent = ua

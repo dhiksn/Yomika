@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/storage/local_storage.dart';
 import 'core/services/tracker_notification_service.dart';
+import 'core/navigation/root_navigator.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/glass_theme_bridge.dart';
 import 'core/providers/app_providers.dart';
@@ -18,8 +19,9 @@ import 'features/security/app_lock_screen.dart';
 import 'features/main/main_screen.dart';
 import 'features/splash/splash_screen.dart';
 
+export 'core/navigation/root_navigator.dart' show rootNavigatorKey;
+
 const String trackerPeriodicTaskKey = "org.dhiksn.yomika.tracker_periodic_task";
-final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
