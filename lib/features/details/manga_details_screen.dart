@@ -2231,21 +2231,21 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
             if (coverUrl != null && coverUrl.trim().isNotEmpty)
               AnimatedBuilder(
                 animation: _scrollController,
-                child: SizedBox(
-                  height: 450,
-                  width: double.infinity,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Soft blurred poster cover image (stops at 375px, blending cleanly at card bottom)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 375,
-                        child: Opacity(
-                          opacity: 0.38,
-                          child: RepaintBoundary(
+                child: RepaintBoundary(
+                  child: SizedBox(
+                    height: 450,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Soft blurred poster cover image (stops at 375px, blending cleanly at card bottom)
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 375,
+                          child: Opacity(
+                            opacity: 0.38,
                             child: ImageFiltered(
                               imageFilter: ImageFilter.blur(
                                 sigmaX: 8,
@@ -2257,7 +2257,10 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                   imageUrl: coverUrl,
                                   source: widget.source,
                                   slug: widget.slug,
-                                  memCacheWidth: 240,
+                                  memCacheWidth: 160,
+                                  fadeInDuration: Duration.zero,
+                                  fadeOutDuration: Duration.zero,
+                                  filterQuality: FilterQuality.low,
                                   fit: BoxFit.cover,
                                   errorWidget: (context, url, error) =>
                                       const SizedBox.shrink(),
@@ -2265,39 +2268,39 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                               ),
                             ),
                           ),
-                        ),
-                      ), // Multi-stop gradient overlay: reaches solid background at 0.84, then fades to 0 alpha
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              theme.scaffoldBackgroundColor,
-                              theme.scaffoldBackgroundColor.withValues(
-                                alpha: 0.3,
-                              ),
-                              Colors.transparent,
-                              theme.scaffoldBackgroundColor.withValues(
-                                alpha: 0.65,
-                              ),
-                              theme.scaffoldBackgroundColor,
-                              theme.scaffoldBackgroundColor.withValues(
-                                alpha: 0.0,
-                              ),
-                            ],
-                            stops: const [
-                              0.0,
-                              0.10,
-                              0.38,
-                              0.70,
-                              0.84,
-                              1.0,
-                            ],
+                        ), // Multi-stop gradient overlay: reaches solid background at 0.84, then fades to 0 alpha
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                theme.scaffoldBackgroundColor,
+                                theme.scaffoldBackgroundColor.withValues(
+                                  alpha: 0.3,
+                                ),
+                                Colors.transparent,
+                                theme.scaffoldBackgroundColor.withValues(
+                                  alpha: 0.65,
+                                ),
+                                theme.scaffoldBackgroundColor,
+                                theme.scaffoldBackgroundColor.withValues(
+                                  alpha: 0.0,
+                                ),
+                              ],
+                              stops: const [
+                                0.0,
+                                0.10,
+                                0.38,
+                                0.70,
+                                0.84,
+                                1.0,
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 builder: (context, heroChild) {
@@ -2305,13 +2308,11 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                       ? _scrollController.offset
                       : 0.0;
                   if (scrollY > 470) return const SizedBox.shrink();
-                  final fade = (1.0 - (scrollY / 400.0)).clamp(0.0, 1.0);
-                  return Opacity(
-                    opacity: fade,
-                    child: Transform.translate(
-                      offset: Offset(0, -scrollY),
-                      child: heroChild,
-                    ),
+                  // Translate a pre-rasterized RepaintBoundary without wrapping
+                  // it in Opacity (avoids an expensive saveLayer every frame).
+                  return Transform.translate(
+                    offset: Offset(0, -scrollY),
+                    child: heroChild,
                   );
                 },
               ), // 2. Foreground Structure: Fixed TopBar + ScrollView strictly clipped below TopBar (Kotatsu layout)
@@ -2486,6 +2487,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                         onRefresh: _fetchDetails,
                         child: CustomScrollView(
                           controller: _scrollController,
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(400),
                           physics: const AlwaysScrollableScrollPhysics(),
                           slivers: [
                             // Header Content
@@ -2893,6 +2895,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                           builder: (context, _) {
                                             return ListView.separated(
                                               scrollDirection: Axis.horizontal,
+                                              addAutomaticKeepAlives: false,
                                               itemCount: details.similar.length,
                                               separatorBuilder: (_, _) =>
                                                   const SizedBox(width: 12),
@@ -3134,7 +3137,10 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                     ),
                                     onTap: () => _openChapterWithHistory(ch),
                                   );
-                                }, childCount: displayChapters.length),
+                                },
+                                  childCount: displayChapters.length,
+                                  addAutomaticKeepAlives: false,
+                                ),
                               ),
                             ),
                           ],
@@ -3149,17 +3155,19 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
               right: 20,
               bottom: 20,
               child: SafeArea(
-                child: FloatingActionButton.extended(
-                  onPressed: _resumeOrStartReading,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(
-                    historyItem != null ? 'Lanjutkan' : 'Mulai Membaca',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
+                child: RepaintBoundary(
+                  child: FloatingActionButton.extended(
+                    onPressed: _resumeOrStartReading,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(
+                      historyItem != null ? 'Lanjutkan' : 'Mulai Membaca',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
+                    elevation: 6,
                   ),
-                  elevation: 6,
                 ),
               ),
             ),
