@@ -25,3 +25,30 @@ class GlassEffectsNotifier extends Notifier<bool> {
     await GlassEffectsPreferences.setReduced(value);
   }
 }
+
+/// Preferensi efek blur kaca (BackdropFilter) pada navbar bawah.
+/// `false` = transparan ringan tanpa blur (default, lebih smooth),
+/// `true` = GlassTabBar dengan BackdropFilter blur seperti sebelumnya.
+final navbarGlassBlurProvider =
+    NotifierProvider<NavbarGlassBlurNotifier, bool>(NavbarGlassBlurNotifier.new);
+
+class NavbarGlassBlurNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    final listenable = GlassEffectsPreferences.navbarBlurListenable();
+    if (listenable != null) {
+      void onChange() {
+        state = GlassEffectsPreferences.isNavbarBlurEnabled();
+      }
+
+      listenable.addListener(onChange);
+      ref.onDispose(() => listenable.removeListener(onChange));
+    }
+    return GlassEffectsPreferences.isNavbarBlurEnabled();
+  }
+
+  Future<void> setEnabled(bool value) async {
+    state = value;
+    await GlassEffectsPreferences.setNavbarBlurEnabled(value);
+  }
+}

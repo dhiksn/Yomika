@@ -32,6 +32,9 @@ class HistoryScreenState extends State<HistoryScreen> {
   late String _sortOrder;
   late bool _isGroupingEnabled;
   final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<bool> _isFabExtended = ValueNotifier<bool>(true);
+  double _lastScrollOffset = 0.0;
+  static const double _fabDirectionDelta = 4.0;
   bool _filterUnread = false;
   bool _filterNotFavorited = false;
 
@@ -103,6 +106,29 @@ class HistoryScreenState extends State<HistoryScreen> {
     if (_scrollController.hasClients && _scrollController.offset > 0) {
       _scrollController.jumpTo(0);
     }
+    _lastScrollOffset = 0.0;
+    if (!_isFabExtended.value) {
+      _isFabExtended.value = true;
+    }
+  }
+
+  void _onScrollChanged() {
+    if (!_scrollController.hasClients) return;
+    final offset = _scrollController.offset;
+    if (offset <= 16.0) {
+      _lastScrollOffset = offset;
+      if (!_isFabExtended.value) {
+        _isFabExtended.value = true;
+      }
+      return;
+    }
+    final delta = offset - _lastScrollOffset;
+    if (delta.abs() < _fabDirectionDelta) return;
+    _lastScrollOffset = offset;
+    final shouldExtend = delta < 0; // scroll ke atas -> extend, ke bawah -> collapse
+    if (_isFabExtended.value != shouldExtend) {
+      _isFabExtended.value = shouldExtend;
+    }
   }
 
   String _itemKey(Map<String, dynamic> item) {
@@ -168,11 +194,14 @@ class HistoryScreenState extends State<HistoryScreen> {
     super.initState();
     _sortOrder = LocalStorage.getHistorySort();
     _isGroupingEnabled = LocalStorage.isHistoryGroupingEnabled();
+    _scrollController.addListener(_onScrollChanged);
   }
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScrollChanged);
     _scrollController.dispose();
+    _isFabExtended.dispose();
     super.dispose();
   }
 
@@ -1066,6 +1095,7 @@ class HistoryScreenState extends State<HistoryScreen> {
           LocalStorage.listenHistory(),
           LocalStorage.listenFavorites(),
           LocalStorage.listenContentMode(),
+          LocalStorage.listenSettings(keys: const ['floating_nav_enabled']),
         ]),
         builder: (context, child) {
           // Underlying data changed — invalidate pre-computed badge metadata
@@ -1081,10 +1111,19 @@ class HistoryScreenState extends State<HistoryScreen> {
                 ? null
                 : (lastRead != null
                     ? Padding(
-                        // nudge up by navbar height (64) + its bottom padding (12) + gap (8)
-                        padding: const EdgeInsets.only(bottom: 84),
-                        child: _ContinueFab(
-                          onPressed: () => _openReader(lastRead),
+                        // Floating navbar overlays the body (height 64 + bottom 12 + gap 8).
+                        // Docked navbar sits in Scaffold.bottomNavigationBar so no extra offset is needed.
+                        padding: EdgeInsets.only(
+                          bottom: LocalStorage.isFloatingNavEnabled() ? 84 : 0,
+                        ),
+                        child: ValueListenableBuilder<bool>(
+                          valueListenable: _isFabExtended,
+                          builder: (context, isExtended, _) {
+                            return _ContinueFab(
+                              isExtended: isExtended,
+                              onPressed: () => _openReader(lastRead),
+                            );
+                          },
                         ),
                       )
                     : null),
@@ -1432,43 +1471,143 @@ class _HistoryMeta {
   });
 }
 
-/// FAB-style "Lanjut" button — floats above navbar bottom-right
-class _ContinueFab extends StatelessWidget {
+/// FAB-style "Lanjut" button — floats above navbar bottom-right.
+/// Menyusut mulus dari kiri ke kanan saat daftar di-scroll dari posisi paling atas,
+/// dan melebar kembali hanya ketika daftar kembali ke paling atas.
+class _ContinueFab extends StatefulWidget {
   final VoidCallback onPressed;
+  final bool isExtended;
 
-  const _ContinueFab({required this.onPressed});
+  const _ContinueFab({
+    required this.onPressed,
+    this.isExtended = true,
+  });
+
+  @override
+  State<_ContinueFab> createState() => _ContinueFabState();
+}
+
+class _ContinueFabState extends State<_ContinueFab>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+  late final Animation<Offset> _textSlide;
+  late final Animation<double> _textOpacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 260),
+      value: widget.isExtended ? 1.0 : 0.0,
+    );
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInOutCubic,
+    );
+    _textSlide = Tween<Offset>(
+      begin: const Offset(0.28, 0.0),
+      end: Offset.zero,
+    ).animate(_curved);
+    _textOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.18, 1.0, curve: Curves.easeOut),
+        reverseCurve: const Interval(0.0, 0.72, curve: Curves.easeIn),
+      ),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _ContinueFab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isExtended != widget.isExtended) {
+      if (widget.isExtended) {
+        _controller.forward();
+      } else {
+        _controller.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fgColor = theme.colorScheme.onPrimaryContainer;
 
-    return Material(
-      color: theme.colorScheme.primaryContainer,
-      borderRadius: BorderRadius.circular(28),
-      elevation: 4,
-      child: InkWell(
-        onTap: onPressed,
+    final iconWidget = Icon(
+      Icons.auto_stories_rounded,
+      size: 26,
+      color: fgColor,
+    );
+
+    final labelWidget = Padding(
+      padding: const EdgeInsets.only(left: 10),
+      child: Text(
+        'Lanjut',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.clip,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: fgColor,
+          fontWeight: FontWeight.w700,
+          fontSize: 15,
+        ),
+      ),
+    );
+
+    return RepaintBoundary(
+      child: Material(
+        color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(28),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.auto_stories_rounded,
-                size: 26,
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Lanjut',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
+        elevation: 4,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: widget.onPressed,
+          borderRadius: BorderRadius.circular(28),
+          child: AnimatedBuilder(
+            animation: _curved,
+            builder: (context, child) {
+              final t = _curved.value;
+              final padLeft = 15.0 + 5.0 * t; // 15 (circle 56px) -> 20 (extended)
+              final padRight = 15.0 + 7.0 * t; // 15 -> 22
+              return SizedBox(
+                height: 56,
+                child: Padding(
+                  padding: EdgeInsets.only(left: padLeft, right: padRight),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      iconWidget,
+                      ClipRect(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: t,
+                          child: FadeTransition(
+                            opacity: _textOpacity,
+                            child: SlideTransition(
+                              position: _textSlide,
+                              child: child,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              );
+            },
+            child: labelWidget,
           ),
         ),
       ),

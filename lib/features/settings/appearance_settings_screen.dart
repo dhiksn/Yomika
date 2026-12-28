@@ -211,6 +211,7 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
   Widget build(BuildContext context) {
     final currentTheme = ref.watch(appThemeModeProvider);
     final reduceGlass = ref.watch(glassEffectsProvider);
+    final navbarBlur = ref.watch(navbarGlassBlurProvider);
     final isFloatingNav = LocalStorage.isFloatingNavEnabled();
     final isShowLabels = LocalStorage.isShowNavLabels();
     final isAppLock = LocalStorage.isAppLockEnabled();
@@ -289,6 +290,20 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
               onChanged: (val) async {
                 await LocalStorage.setFloatingNavEnabled(val);
                 setState(() {});
+              },
+            ),
+            IosSettingsSwitchTile(
+              leading: const IosSettingsIconBadge(
+                icon: CupertinoIcons.drop_fill,
+                color: Color(0xFF5AC8FA),
+              ),
+              title: 'Efek Blur Kaca di Navbar',
+              subtitle: navbarBlur
+                  ? 'Aktif (Liquid Glass dengan blur, bisa lebih berat saat scroll)'
+                  : 'Nonaktif (Transparan ringan tanpa blur, lebih smooth)',
+              value: navbarBlur,
+              onChanged: (val) async {
+                await ref.read(navbarGlassBlurProvider.notifier).setEnabled(val);
               },
             ),
             IosSettingsSwitchTile(

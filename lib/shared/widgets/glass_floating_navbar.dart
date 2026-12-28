@@ -1,8 +1,10 @@
 import 'dart:math' as math;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/providers/glass_effects_provider.dart';
 import 'floating_navbar.dart' show FloatingNavbarItem;
 
 enum _NavItemAnimation { history, favorites, explore, feed }
@@ -226,7 +228,82 @@ class _GlassFloatingNavbarState extends State<GlassFloatingNavbar>
     }
   }
 
-  Widget _buildTabIcon(int index, {required bool selected}) {
+  Widget _buildTabItem(
+    int index, {
+    required bool selected,
+    required Color selectedColor,
+    required Color unselectedColor,
+  }) {
+    final item = widget.items[index];
+    final color = selected ? selectedColor : unselectedColor;
+    final iconData = selected ? item.activeIcon : item.icon;
+    Widget iconWidget;
+    if (item.svgAsset != null) {
+      iconWidget = SvgPicture.asset(
+        item.svgAsset!,
+        width: 20,
+        height: 20,
+        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      );
+    } else {
+      iconWidget = Badge(
+        isLabelVisible: item.badgeCount > 0,
+        label: Text(
+          item.badgeCount > 99 ? '+99' : '+${item.badgeCount}',
+          style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold),
+        ),
+        child: Icon(iconData, size: 22, color: color),
+      );
+    }
+    final animatedIcon = _wrapWithAnim(
+      index,
+      iconWidget,
+      color,
+      iconData,
+      item.badgeCount,
+    );
+
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: item.label,
+      child: InkWell(
+        onTap: () => _handleTabSelected(index),
+        borderRadius: BorderRadius.circular(widget.isFloating ? 28 : 16),
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: Center(child: animatedIcon),
+              ),
+              if (widget.showLabels) ...[
+                const SizedBox(height: 2),
+                Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: color,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGlassTabIcon(int index, {required bool selected}) {
     final item = widget.items[index];
     return Builder(
       builder: (context) {
@@ -262,82 +339,182 @@ class _GlassFloatingNavbarState extends State<GlassFloatingNavbar>
     );
   }
 
-  List<GlassTab> _buildTabs() {
-    return List.generate(widget.items.length, (index) {
+  Widget _buildBlurGlassNavbar(ColorScheme colorScheme) {
+    final tabs = List.generate(widget.items.length, (index) {
       final item = widget.items[index];
       return GlassTab(
-        icon: _buildTabIcon(index, selected: false),
-        activeIcon: _buildTabIcon(index, selected: true),
+        icon: _buildGlassTabIcon(index, selected: false),
+        activeIcon: _buildGlassTabIcon(index, selected: true),
         label: widget.showLabels ? item.label : null,
         semanticLabel: item.label,
       );
     });
+    final selectedColor = colorScheme.onSecondaryContainer;
+    final unselectedColor = colorScheme.onSurface.withValues(alpha: 0.65);
+    final indicatorColor = colorScheme.secondaryContainer;
+    const selectedLabelStyle = TextStyle(fontWeight: FontWeight.w700);
+    const unselectedLabelStyle = TextStyle(fontWeight: FontWeight.w500);
+
+    final bar = GlassTabBar.bottom(
+      tabs: tabs,
+      selectedIndex: widget.currentIndex,
+      onTabSelected: _handleTabSelected,
+      indicatorColor: indicatorColor,
+      selectedIconColor: selectedColor,
+      unselectedIconColor: unselectedColor,
+      selectedLabelColor: selectedColor,
+      unselectedLabelColor: unselectedColor,
+      selectedLabelStyle: selectedLabelStyle,
+      unselectedLabelStyle: unselectedLabelStyle,
+      horizontalPadding: 0,
+      verticalPadding: 0,
+      barHeight: widget.isFloating ? 64 : 72,
+      barBorderRadius: widget.isFloating ? 32 : 0,
+      iconLabelSpacing: 2,
+      labelFontSize: 10.5,
+      iconSize: 22,
+    );
+
+    if (widget.isFloating) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+        child: bar,
+      );
+    }
+    return bar;
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabs = _buildTabs();
-    final colorScheme = Theme.of(context).colorScheme;
-    // Samakan dengan warna navbar lama: pill secondaryContainer, ikon/label
-    // terpilih onSecondaryContainer, nonaktif onSurface 65%.
-    final selectedColor = colorScheme.onSecondaryContainer;
-    final unselectedColor = colorScheme.onSurface.withValues(alpha: 0.65);
-    final indicatorColor = colorScheme.secondaryContainer;
-    final selectedLabelStyle = const TextStyle(fontWeight: FontWeight.w700);
-    final unselectedLabelStyle = const TextStyle(fontWeight: FontWeight.w500);
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
-    final Widget bar;
-    if (widget.isFloating) {
-      bar = Padding(
-        padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
-        child: GlassTabBar.bottom(
-          tabs: tabs,
-          selectedIndex: widget.currentIndex,
-          onTabSelected: _handleTabSelected,
-          indicatorColor: indicatorColor,
-          selectedIconColor: selectedColor,
-          unselectedIconColor: unselectedColor,
-          selectedLabelColor: selectedColor,
-          unselectedLabelColor: unselectedColor,
-          selectedLabelStyle: selectedLabelStyle,
-          unselectedLabelStyle: unselectedLabelStyle,
-          horizontalPadding: 0,
-          verticalPadding: 0,
-          barHeight: 64,
-          barBorderRadius: 32,
-          iconLabelSpacing: 2,
-          labelFontSize: 10.5,
-          iconSize: 22,
-        ),
-      );
-    } else {
-      bar = GlassTabBar.bottom(
-        tabs: tabs,
-        selectedIndex: widget.currentIndex,
-        onTabSelected: _handleTabSelected,
-        indicatorColor: indicatorColor,
-        selectedIconColor: selectedColor,
-        unselectedIconColor: unselectedColor,
-        selectedLabelColor: selectedColor,
-        unselectedLabelColor: unselectedColor,
-        selectedLabelStyle: selectedLabelStyle,
-        unselectedLabelStyle: unselectedLabelStyle,
-        horizontalPadding: 0,
-        verticalPadding: 0,
-        barHeight: 72,
-        barBorderRadius: 0,
-        iconLabelSpacing: 2,
-        labelFontSize: 10.5,
-        iconSize: 22,
-      );
-    }
+    return Consumer(
+      builder: (context, ref, _) {
+        final useBlur = ref.watch(navbarGlassBlurProvider);
+        if (useBlur) {
+          return SlideTransition(
+            position: _slideAnimation,
+            child: SafeArea(
+              top: false,
+              child: _buildBlurGlassNavbar(colorScheme),
+            ),
+          );
+        }
 
-    return SlideTransition(
-      position: _slideAnimation,
-      child: SafeArea(
-        top: false,
-        child: bar,
-      ),
+        final selectedColor = colorScheme.onSecondaryContainer;
+        final unselectedColor = colorScheme.onSurface.withValues(alpha: 0.65);
+        final indicatorColor = colorScheme.secondaryContainer.withValues(
+          alpha: isDark ? 0.85 : 0.90,
+        );
+
+        final count = widget.items.length;
+        final barHeight = widget.isFloating ? 64.0 : 72.0;
+        final borderRadius =
+            BorderRadius.circular(widget.isFloating ? 32.0 : 0.0);
+
+        // Transparan glass tanpa BackdropFilter/shader agar scroll di bawah
+        // navbar tetap ringan dan 60/120fps.
+        final glassTop = isDark
+            ? colorScheme.surfaceContainerHigh.withValues(alpha: 0.78)
+            : Colors.white.withValues(alpha: 0.82);
+        final glassBottom = isDark
+            ? colorScheme.surfaceContainer.withValues(alpha: 0.72)
+            : colorScheme.surfaceContainerHigh.withValues(alpha: 0.76);
+        final borderColor = isDark
+            ? Colors.white.withValues(alpha: 0.14)
+            : Colors.black.withValues(alpha: 0.08);
+
+        final barContent = Container(
+          height: barHeight,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [glassTop, glassBottom],
+            ),
+            borderRadius: borderRadius,
+            border: widget.isFloating
+                ? Border.all(color: borderColor, width: 0.8)
+                : Border(top: BorderSide(color: borderColor, width: 0.6)),
+            boxShadow: widget.isFloating
+                ? [
+                    BoxShadow(
+                      color:
+                          Colors.black.withValues(alpha: isDark ? 0.28 : 0.10),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth =
+                    count > 0 ? constraints.maxWidth / count : 0.0;
+                final activeIndex =
+                    count > 0 ? widget.currentIndex.clamp(0, count - 1) : 0;
+                final pillWidth = widget.isFloating
+                    ? itemWidth
+                    : (itemWidth - 28).clamp(48.0, 74.0);
+                final pillLeft =
+                    activeIndex * itemWidth + (itemWidth - pillWidth) / 2;
+                final pillVInset = widget.isFloating ? 0.0 : 8.0;
+                final pillRadius = widget.isFloating ? 28.0 : 18.0;
+                return Stack(
+                  children: [
+                    if (count > 0)
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        left: pillLeft,
+                        top: pillVInset,
+                        bottom: pillVInset,
+                        width: pillWidth,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: indicatorColor,
+                            borderRadius: BorderRadius.circular(pillRadius),
+                          ),
+                        ),
+                      ),
+                    Row(
+                      children: List.generate(count, (index) {
+                        return Expanded(
+                          child: _buildTabItem(
+                            index,
+                            selected: index == widget.currentIndex,
+                            selectedColor: selectedColor,
+                            unselectedColor: unselectedColor,
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+
+        final Widget bar = widget.isFloating
+            ? Padding(
+                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+                child: barContent,
+              )
+            : barContent;
+
+        return SlideTransition(
+          position: _slideAnimation,
+          child: SafeArea(
+            top: false,
+            child: RepaintBoundary(child: bar),
+          ),
+        );
+      },
     );
   }
 }
