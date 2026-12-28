@@ -7,7 +7,7 @@ import '../../shared/models/content_mode.dart';
 import '../../shared/widgets/glass_modal_style.dart';
 import 'manage_content_modes_screen.dart';
 
-/// Menampilkan panel kaca floating di tengah untuk pemilihan Mode Konten.
+/// Menampilkan dialog ringkas di tengah untuk pemilihan Mode Konten.
 Future<void> showContentModeDialog(
   BuildContext context, [
   WidgetRef? ref,
@@ -15,7 +15,8 @@ Future<void> showContentModeDialog(
   await showGlassCompactDialog<void>(
     context: context,
     barrierDismissible: true,
-    content: _ContentModeBottomSheet(parentRef: ref),
+    maxWidth: 340,
+    content: _ContentModeDialogBody(parentRef: ref),
     actions: [
       GlassCompactDialogAction(
         label: 'Kelola',
@@ -30,24 +31,25 @@ Future<void> showContentModeDialog(
       ),
       GlassCompactDialogAction(
         label: 'Tutup',
+        isPrimary: true,
         onPressed: () => Navigator.of(context).pop(),
       ),
     ],
   );
 }
 
-class _ContentModeBottomSheet extends ConsumerStatefulWidget {
+class _ContentModeDialogBody extends ConsumerStatefulWidget {
   final WidgetRef? parentRef;
 
-  const _ContentModeBottomSheet({this.parentRef});
+  const _ContentModeDialogBody({this.parentRef});
 
   @override
-  ConsumerState<_ContentModeBottomSheet> createState() =>
-      _ContentModeBottomSheetState();
+  ConsumerState<_ContentModeDialogBody> createState() =>
+      _ContentModeDialogBodyState();
 }
 
-class _ContentModeBottomSheetState
-    extends ConsumerState<_ContentModeBottomSheet> {
+class _ContentModeDialogBodyState
+    extends ConsumerState<_ContentModeDialogBody> {
   late String _activeModeId;
   late List<ContentMode> _modes;
 
@@ -70,7 +72,6 @@ class _ContentModeBottomSheetState
       return;
     }
 
-    // Update state via riverpod if available, and local storage
     if (widget.parentRef != null) {
       widget.parentRef!
           .read(activeContentModeProvider.notifier)
@@ -106,7 +107,7 @@ class _ContentModeBottomSheetState
       case ContentMode.defaultNormalId:
         return Icons.auto_stories_rounded;
       case ContentMode.defaultRestrictedId:
-        return Icons.explicit_rounded;
+        return Icons.lock_rounded;
       default:
         return Icons.style_rounded;
     }
@@ -115,26 +116,92 @@ class _ContentModeBottomSheetState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header Row
-          Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Clean centered header
+        Text(
+          'Mode Konten',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+            letterSpacing: -0.35,
+            color: isDark ? const Color(0xFFF5F5F7) : const Color(0xFF000000),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Pilih library konten yang ingin ditampilkan',
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 12.5,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Mode options
+        for (var i = 0; i < _modes.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _buildModeCard(_modes[i], scheme, isDark),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildModeCard(
+    ContentMode mode,
+    ColorScheme scheme,
+    bool isDark,
+  ) {
+    final isSelected = mode.id == _activeModeId;
+    final favCount = LocalStorage.getFavorites(modeId: mode.id).length;
+    final histCount = LocalStorage.getHistory(modeId: mode.id).length;
+
+    final cardBg = isSelected
+        ? scheme.primary.withValues(alpha: isDark ? 0.14 : 0.08)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.04)
+            : Colors.black.withValues(alpha: 0.03));
+    final borderColor = isSelected
+        ? scheme.primary.withValues(alpha: isDark ? 0.65 : 0.55)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.black.withValues(alpha: 0.06));
+    final iconBg = isSelected
+        ? scheme.primary.withValues(alpha: isDark ? 0.22 : 0.14)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.black.withValues(alpha: 0.06));
+    final iconColor = isSelected ? scheme.primary : scheme.onSurfaceVariant;
+
+    return Material(
+      color: cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: borderColor, width: isSelected ? 1.2 : 0.8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _selectMode(mode),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer,
+                  color: iconBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.dashboard_customize_rounded,
-                  size: 22,
-                  color: theme.colorScheme.onPrimaryContainer,
+                  _getModeIcon(mode.id),
+                  size: 20,
+                  color: iconColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -142,188 +209,91 @@ class _ContentModeBottomSheetState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Mode Konten',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            mode.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
+                              color: isSelected
+                                  ? scheme.primary
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        if (mode.isDefault) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.10)
+                                  : Colors.black.withValues(alpha: 0.06),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Bawaan',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
+                    const SizedBox(height: 3),
                     Text(
-                      'Pilih library konten komik',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      '$favCount favorit · $histCount riwayat',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.tune_rounded, size: 20),
-                tooltip: 'Kelola Mode',
-                onPressed: () async {
-                  Navigator.pop(context);
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const ManageContentModesScreen(),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          // Modes List
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _modes.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final mode = _modes[index];
-              final isSelected = mode.id == _activeModeId;
-              final favCount = LocalStorage.getFavorites(modeId: mode.id)
-                  .length;
-              final histCount = LocalStorage.getHistory(modeId: mode.id).length;
-
-              return Material(
-                color: isSelected
-                    ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
-                    : theme.colorScheme.surfaceContainerHigh.withValues(
-                        alpha: 0.5,
-                      ),
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => _selectMode(mode),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            _getModeIcon(mode.id),
-                            size: 20,
-                            color: isSelected
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      mode.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ),
-                                  if (mode.isDefault) ...[
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: theme
-                                            .colorScheme
-                                            .secondaryContainer,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        'Bawaan',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600,
-                                          color: theme
-                                              .colorScheme
-                                              .onSecondaryContainer,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                mode.description.isNotEmpty
-                                    ? mode.description
-                                    : '$favCount favorit • $histCount riwayat',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              Text(
-                                '$favCount favorit • $histCount riwayat baca',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isSelected
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.onSurfaceVariant
-                                            .withValues(alpha: 0.7),
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isSelected)
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: theme.colorScheme.primary,
-                            ),
-                            child: const Icon(
-                              Icons.check_rounded,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                          )
-                        else
-                          Icon(
-                            Icons.radio_button_unchecked_rounded,
-                            size: 20,
-                            color: theme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.5),
-                          ),
-                      ],
+              const SizedBox(width: 8),
+              if (isSelected)
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: scheme.primary,
+                  ),
+                  child: Icon(
+                    Icons.check_rounded,
+                    size: 14,
+                    color: scheme.onPrimary,
+                  ),
+                )
+              else
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                      width: 1.5,
                     ),
                   ),
                 ),
-              );
-            },
+            ],
           ),
-
-        ],
+        ),
       ),
     );
   }
