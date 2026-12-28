@@ -18,9 +18,7 @@ import org.dhiksn.yomika.parsers.core.MangaParser
 import org.dhiksn.yomika.parsers.core.PagedResult
 import org.dhiksn.yomika.parsers.core.ParserRegistry
 import org.dhiksn.yomika.parsers.core.SourceInfo
-import org.dhiksn.yomika.parsers.util.HttpBlockedException
 import org.dhiksn.yomika.parsers.util.HttpClientConfig
-import org.dhiksn.yomika.parsers.util.HttpVerificationRequiredException
 import org.dhiksn.yomika.parsers.util.LuvyaaDescramble
 import org.dhiksn.yomika.parsers.util.NotFoundException
 import org.dhiksn.yomika.parsers.util.downloadBytes
@@ -81,44 +79,6 @@ class MangaChannel(
                 replySuccess(result, block())
             } catch (e: NotFoundException) {
                 replyError(result, "NOT_FOUND", e.message)
-            } catch (e: HttpVerificationRequiredException) {
-                val ua = e.requestHeaders.entries
-                    .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
-                    ?.value
-                    ?.takeIf { it.isNotBlank() }
-                    ?: HttpClientConfig.effectiveDefaultUserAgent()
-                val referer = e.requestHeaders.entries
-                    .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
-                    ?.value
-                val details: Map<String, Any?> = mapOf(
-                    "url" to e.url,
-                    "statusCode" to e.statusCode,
-                    "reason" to e.reason,
-                    "source" to sourceId,
-                    "sourceName" to (ParserRegistry.get(sourceId)?.name ?: sourceId),
-                    "userAgent" to ua,
-                    "referer" to referer,
-                    "requestHeaders" to e.requestHeaders,
-                )
-                replyError(
-                    result,
-                    "HTTP_VERIFICATION_REQUIRED",
-                    "HTTP ${e.statusCode} verification required for ${e.url}",
-                    details,
-                )
-            } catch (e: HttpBlockedException) {
-                val details: Map<String, Any?> = mapOf(
-                    "url" to e.url,
-                    "statusCode" to e.statusCode,
-                    "source" to sourceId,
-                    "sourceName" to (ParserRegistry.get(sourceId)?.name ?: sourceId),
-                )
-                replyError(
-                    result,
-                    "HTTP_BLOCKED",
-                    "HTTP ${e.statusCode} blocked for ${e.url}",
-                    details,
-                )
             } catch (e: Exception) {
                 replyError(result, "PARSER_ERROR", e.message ?: e.javaClass.simpleName)
             }

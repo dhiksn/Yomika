@@ -6,7 +6,6 @@ import '../../shared/models/manga_item.dart';
 import '../../shared/models/manga_source.dart';
 import '../../shared/models/pagination.dart';
 import 'api_client.dart';
-import 'webview_verification_service.dart';
 export 'api_client.dart';
 
 /// Multi-channel manga client that routes requests to:
@@ -271,7 +270,7 @@ class ParserChannel extends ApiClient {
         return _parserGenresCache[key]!;
       }
       try {
-        final raw = await _invokeWithVerification<List<dynamic>>(
+        final raw = await _channel.invokeMethod<List<dynamic>>(
           'getGenres',
           {'source': source},
         );
@@ -304,7 +303,7 @@ class ParserChannel extends ApiClient {
   Future<List<String>> getTypes(String source) async {
     if (await isParserSource(source)) {
       try {
-        final raw = await _invokeWithVerification<List<dynamic>>(
+        final raw = await _channel.invokeMethod<List<dynamic>>(
           'getTypes',
           {'source': source},
         );
@@ -334,7 +333,7 @@ class ParserChannel extends ApiClient {
   @override
   Future<MangaDetails> getDetails(String source, String slug) async {
     if (await isParserSource(source)) {
-      final raw = await _invokeWithVerification<Map<dynamic, dynamic>>(
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'getDetails',
         {'source': source, 'slug': slug},
       );
@@ -364,7 +363,7 @@ class ParserChannel extends ApiClient {
         String s => int.tryParse(s),
         _ => null,
       };
-      final raw = await _invokeWithVerification<Map<dynamic, dynamic>>(
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         'getPages',
         {
           'source': source,
@@ -453,52 +452,13 @@ class ParserChannel extends ApiClient {
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  static const int _maxVerificationRetries = 2;
-
-  /// Invokes a native parser method and transparently handles HTTP 403/503
-  /// verification: show the automatic WebView page, wait for it to pass, then
-  /// retry the same parser call with the shared CookieManager + verified UA.
-  Future<T?> _invokeWithVerification<T>(
-    String method,
-    Map<String, dynamic>? args,
-  ) async {
-    var retries = 0;
-    var didVerify = false;
-    while (true) {
-      try {
-        return await _channel.invokeMethod<T>(method, args);
-      } on PlatformException catch (error) {
-        if (error.code != 'HTTP_VERIFICATION_REQUIRED') rethrow;
-        final request = WebViewVerificationRequest.tryParse(error);
-        if (request == null) rethrow;
-
-        if (didVerify) {
-          // Verification reported success but the parser is still blocked.
-          // Another identical WebView session cannot fix a fingerprint/cookie
-          // mismatch, so mirror Kotatsu's ineffective-verification cooldown.
-          await WebViewVerificationService.notifyVerificationIneffective(
-            request.url,
-          );
-          rethrow;
-        }
-        if (retries >= _maxVerificationRetries) rethrow;
-
-        final verified = await WebViewVerificationService.verify(request);
-        if (!verified) rethrow;
-
-        didVerify = true;
-        retries++;
-      }
-    }
-  }
-
   Future<({List<MangaItem> data, Pagination? pagination})> _invokePagedList(
     String method,
     String source,
     Map<String, dynamic> args,
   ) async {
     try {
-      final raw = await _invokeWithVerification<Map<dynamic, dynamic>>(
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
         method,
         args,
       );
