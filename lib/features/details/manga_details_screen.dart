@@ -1488,81 +1488,330 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   void _showCoverActionsSheet() {
-    final hasCustom = LocalStorage.hasCustomCover(
+    final details = _details;
+    final originalTitle = details?.title ?? widget.title ?? '';
+    final initialCustomTitle = LocalStorage.getCustomTitle(
       widget.slug,
       source: widget.source,
     );
+    final titleController = TextEditingController(
+      text: initialCustomTitle ?? '',
+    );
+    final initialCoverUrl = details?.cover ?? widget.cover;
+    String? pendingCustomCoverPath;
+    bool resetCoverRequested = false;
+
     showSolidBottomSheet<void>(
       context: context,
       showDragHandle: false,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final theme = Theme.of(context);
+          final scheme = theme.colorScheme;
+          final currentCustomPath = LocalStorage.getCustomCover(
+            widget.slug,
+            source: widget.source,
+          );
+          final hasCustom = !resetCoverRequested &&
+              (pendingCustomCoverPath != null || currentCustomPath != null);
+
+          Widget buildPreviewImage() {
+            if (!resetCoverRequested && pendingCustomCoverPath != null) {
+              return Image.file(
+                File(pendingCustomCoverPath!),
+                fit: BoxFit.cover,
+              );
+            }
+            if (!resetCoverRequested && currentCustomPath != null) {
+              return Image.file(
+                File(currentCustomPath),
+                fit: BoxFit.cover,
+              );
+            }
+            final fallbackUrl =
+                details?.cover ?? widget.cover ?? initialCoverUrl;
+            if (fallbackUrl != null && fallbackUrl.trim().isNotEmpty) {
+              return CachedCover(
+                imageUrl: fallbackUrl,
+                source: widget.source,
+                slug: widget.slug,
+                fit: BoxFit.cover,
+                placeholder: (_, _) => const MangaCardCoverShimmer(),
+                errorWidget: (_, _, _) => Container(
+                  color: scheme.surfaceContainerHigh,
+                  child: const Icon(Icons.broken_image_rounded, size: 32),
+                ),
+              );
+            }
+            return Container(
+              color: scheme.surfaceContainerHigh,
+              child: const Icon(Icons.menu_book_rounded, size: 32),
+            );
+          }
+
+          Widget buildActionRow({
+            required IconData icon,
+            required String label,
+            required bool enabled,
+            required VoidCallback onTap,
+            Color? color,
+          }) {
+            final fg = enabled
+                ? (color ?? scheme.onSurface)
+                : scheme.onSurface.withValues(alpha: 0.38);
+            return InkWell(
+              onTap: enabled ? onTap : null,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 20, color: fg),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Text(
-                  'Pengaturan Sampul Komik',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
+            );
+          }
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                MediaQuery.viewInsetsOf(context).bottom + 16,
               ),
-              const SizedBox(height: 8),
-              ListTile(
-                leading: const Icon(Icons.photo_library_rounded),
-                title: const Text('Ganti Sampul dari Galeri'),
-                subtitle: const Text(
-                  'Pilih gambar kustom dari penyimpanan HP Anda',
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _pickCustomCover();
-                },
-              ),
-              if (hasCustom)
-                ListTile(
-                  leading: const Icon(
-                    Icons.restore_rounded,
-                    color: Colors.orange,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 14),
+                      decoration: BoxDecoration(
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
-                  title: const Text(
-                    'Kembalikan ke Sampul Asli',
-                    style: TextStyle(color: Colors.orange),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Ubah Sampul & Judul',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Batal'),
+                      ),
+                      const SizedBox(width: 4),
+                      FilledButton(
+                        onPressed: () async {
+                          final trimmedTitle = titleController.text.trim();
+                          if (resetCoverRequested) {
+                            await LocalStorage.removeCustomCover(
+                              widget.slug,
+                              source: widget.source,
+                            );
+                            PaintingBinding.instance.imageCache.clear();
+                            PaintingBinding.instance.imageCache
+                                .clearLiveImages();
+                          } else if (pendingCustomCoverPath != null) {
+                            await LocalStorage.setCustomCover(
+                              widget.slug,
+                              pendingCustomCoverPath!,
+                              source: widget.source,
+                            );
+                            PaintingBinding.instance.imageCache.clear();
+                            PaintingBinding.instance.imageCache
+                                .clearLiveImages();
+                          }
+                          if (trimmedTitle.isEmpty ||
+                              trimmedTitle == originalTitle.trim()) {
+                            await LocalStorage.removeCustomTitle(
+                              widget.slug,
+                              source: widget.source,
+                            );
+                          } else {
+                            await LocalStorage.setCustomTitle(
+                              widget.slug,
+                              trimmedTitle,
+                              source: widget.source,
+                            );
+                          }
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            setState(() {});
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Perubahan komik disimpan'),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                        child: const Text('Simpan'),
+                      ),
+                    ],
                   ),
-                  subtitle: const Text(
-                    'Hapus sampul kustom dan gunakan gambar dari sumber',
+                  const SizedBox(height: 16),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _viewFullCover();
+                        },
+                        child: ClipRRect(
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.cardRadius),
+                          child: SizedBox(
+                            width: 96,
+                            height: 133,
+                            child: buildPreviewImage(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                'Ubah sampul',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            buildActionRow(
+                              icon: Icons.photo_library_outlined,
+                              label: 'Pilih dari galeri',
+                              enabled: true,
+                              onTap: () async {
+                                try {
+                                  final file = await FilePicker.pickFile(
+                                    type: FileType.image,
+                                    dialogTitle:
+                                        'Pilih Sampul Manga dari Galeri',
+                                  );
+                                  if (file == null) return;
+                                  final bytes =
+                                      await file.xFile.readAsBytes();
+                                  if (bytes.isEmpty) return;
+                                  final appDir =
+                                      await getApplicationDocumentsDirectory();
+                                  final coversDir = Directory(
+                                    '${appDir.path}/custom_covers',
+                                  );
+                                  if (!coversDir.existsSync()) {
+                                    coversDir.createSync(recursive: true);
+                                  }
+                                  final ext = file.extension ?? 'jpg';
+                                  final cleanSlug = widget.slug.replaceAll(
+                                    RegExp(r'[^a-zA-Z0-9_\-]'),
+                                    '_',
+                                  );
+                                  final targetPath =
+                                      '${coversDir.path}/${widget.source}_${cleanSlug}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+                                  await File(targetPath).writeAsBytes(bytes);
+                                  if (!ctx.mounted) return;
+                                  setSheetState(() {
+                                    pendingCustomCoverPath = targetPath;
+                                    resetCoverRequested = false;
+                                  });
+                                } catch (_) {}
+                              },
+                            ),
+                            buildActionRow(
+                              icon: Icons.fullscreen_rounded,
+                              label: 'Lihat sampul penuh',
+                              enabled: true,
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                _viewFullCover();
+                              },
+                            ),
+                            buildActionRow(
+                              icon: Icons.restart_alt_rounded,
+                              label: 'Gunakan sampul bawaan',
+                              enabled: hasCustom,
+                              color: scheme.primary,
+                              onTap: () {
+                                setSheetState(() {
+                                  pendingCustomCoverPath = null;
+                                  resetCoverRequested = true;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _resetCustomCover();
-                  },
-                ),
-              ListTile(
-                leading: const Icon(Icons.fullscreen_rounded),
-                title: const Text('Lihat Sampul Penuh'),
-                subtitle: const Text(
-                  'Tampilkan resolusi penuh dan perbesar gambar',
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _viewFullCover();
-                },
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: titleController,
+                    maxLength: 120,
+                    textCapitalization: TextCapitalization.sentences,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      labelText: 'Nama',
+                      hintText: originalTitle,
+                      filled: true,
+                      fillColor: scheme.surfaceContainerHigh,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      suffixIcon: IconButton(
+                        tooltip: 'Kembalikan judul asli',
+                        icon: const Icon(Icons.restart_alt_rounded),
+                        onPressed: () {
+                          titleController.clear();
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Perubahan judul dan sampul hanya berlaku secara lokal di perangkat ini.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
-    );
+    ).whenComplete(titleController.dispose);
   }
 
   void _openReader(
@@ -1798,7 +2047,12 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
           targetIdx >= 0 && targetIdx == chronoChapters.length - 1;
       final isChapterFinished = (totalPages > 0 && savedPage >= totalPages) ||
           (isLastChapter && savedPercent >= 0.999);
-      final isCompleted = isChapterFinished && isLastChapter;
+      if (isChapterFinished) {
+        // Bab sudah dibaca sampai halaman terakhir: jika diklik dari daftar bab,
+        // mulai ulang dari halaman 1 (pakai 1 agar fallback resume reader tidak override).
+        _openReader(ch, initialPage: 1, startAtEnd: false);
+        return;
+      }
       _openReader(
         ch,
         initialPage: savedPage,
@@ -1806,7 +2060,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         initialScrollOffset: savedScroll,
         initialPageHeights: savedHeights,
         initialPageOffsetRatio: savedRatio,
-        startAtEnd: isCompleted,
+        startAtEnd: false,
       );
     } else {
       _openReader(ch);
@@ -2340,7 +2594,11 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                       return Opacity(opacity: opacity, child: child);
                     },
                     child: Text(
-                      details.title,
+                      LocalStorage.getCustomTitle(
+                            widget.slug,
+                            source: widget.source,
+                          ) ??
+                          details.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -2595,7 +2853,11 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                details.title,
+                                                LocalStorage.getCustomTitle(
+                                                      widget.slug,
+                                                      source: widget.source,
+                                                    ) ??
+                                                    details.title,
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: theme
