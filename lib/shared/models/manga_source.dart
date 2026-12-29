@@ -382,6 +382,15 @@ class MangaSource {
           SourceSortOption(id: 'az', label: 'A-Z'),
           SourceSortOption(id: 'za', label: 'Z-A'),
         ];
+      case 'mgkomik':
+        return const [
+          SourceSortOption(id: 'latest', label: 'Terbaru'),
+          SourceSortOption(id: 'newest', label: 'Diperbarui'),    
+          SourceSortOption(id: 'popular', label: 'Populer'),
+          SourceSortOption(id: 'trending', label: 'Trending'),
+          SourceSortOption(id: 'az', label: 'A-Z'),
+          SourceSortOption(id: 'za', label: 'Z-A'),
+        ];
       default:
         return const [
           SourceSortOption(id: 'latest', label: 'Terbaru'),
@@ -403,6 +412,7 @@ class MangaSource {
       case 'soulscans':
       case 'komikindoch':
       case 'fanfox':
+      case 'kumapoi':
         return 1;
       case 'komiku':
         return 2;
@@ -427,6 +437,7 @@ class MangaSource {
       case 'sxkomik':
       case 'doujinku':
       case 'komikmu':
+      case 'mgkomik':
         return 10;
       default:
         return 5;

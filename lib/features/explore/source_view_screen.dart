@@ -2675,14 +2675,17 @@ class _SourceFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final background = selected
-        ? scheme.secondaryContainer
+        ? scheme.primaryContainer
         : scheme.surfaceContainerHigh;
     final foreground = selected
-        ? scheme.onSecondaryContainer
+        ? scheme.onPrimaryContainer
         : scheme.onSurface;
     final iconColor = selected
-        ? scheme.onSecondaryContainer
-        : scheme.onSurfaceVariant;
+        ? scheme.onPrimaryContainer
+        : scheme.onSurface.withValues(alpha: 0.8);
+    final borderColor = selected
+        ? scheme.primary
+        : scheme.outline.withValues(alpha: 0.25);
 
     return ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -2692,35 +2695,37 @@ class _SourceFilterChip extends StatelessWidget {
         child: Center(
           child: Material(
             color: background,
-            shape: const StadiumBorder(),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+              side: BorderSide(color: borderColor, width: 1),
+            ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onTap,
-              customBorder: const StadiumBorder(),
+              borderRadius: BorderRadius.circular(8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (leadingIcon != null) ...[
-                      Icon(leadingIcon, size: 15, color: iconColor),
-                      const SizedBox(width: 4),
+                      Icon(leadingIcon, size: 16, color: iconColor),
+                      const SizedBox(width: 6),
                     ],
                     Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.15,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.w500,
+                        fontSize: 13,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
                         color: foreground,
                       ),
                     ),
                     if (trailingIcon != null) ...[
-                      const SizedBox(width: 4),
-                      Icon(trailingIcon, size: 15, color: iconColor),
+                      const SizedBox(width: 6),
+                      Icon(trailingIcon, size: 16, color: iconColor),
                     ],
                   ],
                 ),
