@@ -69,11 +69,16 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _configureSystemBars() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.manual,
+      overlays: [SystemUiOverlay.top],
+    );
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         systemNavigationBarColor: Color(0xFF000000),
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
         statusBarIconBrightness: Brightness.light,
         systemNavigationBarIconBrightness: Brightness.light,
       ),
@@ -162,20 +167,22 @@ class _SplashScreenState extends State<SplashScreen>
               final offset = 127.5 * (1.0 - contrast);
               return ColoredBox(
                 color: const Color(0xFF000000),
-                child: ColorFiltered(
-                  colorFilter: ColorFilter.matrix(<double>[
-                    contrast, 0, 0, 0, offset, //
-                    0, contrast, 0, 0, offset, //
-                    0, 0, contrast, 0, offset, //
-                    0, 0, 0, 1, 0, //
-                  ]),
-                  child: ImageFiltered(
-                    imageFilter: ui.ImageFilter.blur(
-                      sigmaX: 7.0 * melt,
-                      sigmaY: 7.0 * melt,
-                      tileMode: TileMode.decal,
+                child: ClipRect(
+                  child: ColorFiltered(
+                    colorFilter: ColorFilter.matrix(<double>[
+                      contrast, 0, 0, 0, offset, //
+                      0, contrast, 0, 0, offset, //
+                      0, 0, contrast, 0, offset, //
+                      0, 0, 0, 1, 0, //
+                    ]),
+                    child: ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(
+                        sigmaX: 7.0 * melt,
+                        sigmaY: 7.0 * melt,
+                        tileMode: TileMode.decal,
+                      ),
+                      child: canvas,
                     ),
-                    child: canvas,
                   ),
                 ),
               );
