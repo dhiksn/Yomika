@@ -1,4 +1,3 @@
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../core/storage/local_storage.dart';
@@ -19,7 +18,7 @@ class KotatsuSearchBar extends StatelessWidget {
   });
 
   void _openSearchView(BuildContext context) {
-    final notifier = SearchOverlayNotifier.of(context);
+    final notifier = SearchOverlayNotifier.read(context);
     notifier?.value = true;
 
     final suppressKeyboard = ValueNotifier<bool>(false);
@@ -28,7 +27,9 @@ class KotatsuSearchBar extends StatelessWidget {
       _SearchOverlayRoute(
         builder: (context) => _SearchOverlayWrapper(
           suppressKeyboard: suppressKeyboard,
-          child: KotatsuSearchView(suppressKeyboard: suppressKeyboard),
+          child: RepaintBoundary(
+            child: KotatsuSearchView(suppressKeyboard: suppressKeyboard),
+          ),
         ),
       ),
     ).whenComplete(() {
@@ -225,6 +226,7 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
   late final TextEditingController _controller;
   final FocusNode _focusNode = FocusNode();
   List<String> _recentSearches = [];
+  List<Map<String, dynamic>> _localMatches = [];
 
   final List<String> _popularTags = const [
     'Action', 'Romance', 'Fantasy', 'Manhwa', 'Isekai',
@@ -236,10 +238,13 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
     super.initState();
     _controller = TextEditingController(text: widget.initialQuery ?? '');
     _loadRecentSearches();
+    if (_controller.text.trim().isNotEmpty) {
+      _localMatches = _getLocalSuggestions(_controller.text);
+    }
     widget.suppressKeyboard?.addListener(_onSuppressChanged);
 
     // Minta keyboard setelah transisi masuk selesai
-    Future.delayed(const Duration(milliseconds: 280), () {
+    Future.delayed(const Duration(milliseconds: 300), () {
       if (mounted && widget.suppressKeyboard?.value != true) {
         _focusNode.requestFocus();
       }
@@ -311,7 +316,7 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final currentText = _controller.text;
-    final localMatches = _getLocalSuggestions(currentText);
+    final localMatches = _localMatches;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surfaceContainerHigh,
@@ -342,30 +347,63 @@ class _KotatsuSearchViewState extends State<KotatsuSearchView> {
                   ),
                   const SizedBox(width: 4),
                   Expanded(
-                    child: GlassSearchBar(
-                      controller: _controller,
-                      focusNode: _focusNode,
-                      placeholder: 'Cari manga...',
-                      magnifierConfiguration: TextMagnifierConfiguration.disabled,
-                      contextMenuBuilder: (context, editableTextState) {
-                        return AdaptiveTextSelectionToolbar.editableText(
-                          editableTextState: editableTextState,
-                        );
-                      },
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: _submitSearch,
+                    child: Container(
                       height: 44,
-                      searchIconColor: theme.colorScheme.onSurfaceVariant,
-                      clearIconColor: theme.colorScheme.onSurfaceVariant,
-                      textStyle: TextStyle(
-                        fontSize: 16,
-                        color: theme.colorScheme.onSurface,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(22),
                       ),
-                      placeholderStyle: TextStyle(
-                        fontSize: 15,
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.7,
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        textInputAction: TextInputAction.search,
+                        magnifierConfiguration:
+                            TextMagnifierConfiguration.disabled,
+                        contextMenuBuilder: (context, editableTextState) {
+                          return AdaptiveTextSelectionToolbar.editableText(
+                            editableTextState: editableTextState,
+                          );
+                        },
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: theme.colorScheme.onSurface,
                         ),
+                        decoration: InputDecoration(
+                          hintText: 'Cari manga...',
+                          hintStyle: TextStyle(
+                            fontSize: 15,
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.7),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          suffixIcon: currentText.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  tooltip: 'Hapus',
+                                  onPressed: () {
+                                    _controller.clear();
+                                    setState(() => _localMatches = []);
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                        ),
+                        onChanged: (value) {
+                          setState(() {
+                            _localMatches = _getLocalSuggestions(value);
+                          });
+                        },
+                        onSubmitted: _submitSearch,
                       ),
                     ),
                   ),

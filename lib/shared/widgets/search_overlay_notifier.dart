@@ -17,8 +17,15 @@ class SearchOverlayNotifier extends InheritedNotifier<ValueNotifier<bool>> {
         ?.notifier;
   }
 
+  /// Ambil notifier tanpa mendaftarkan dependency rebuild (aman di callback).
+  static ValueNotifier<bool>? read(BuildContext context) {
+    return context
+        .getInheritedWidgetOfExactType<SearchOverlayNotifier>()
+        ?.notifier;
+  }
+
   /// Set status search overlay secara langsung tanpa context dependency.
   static void setOpen(BuildContext context, bool isOpen) {
-    of(context)?.value = isOpen;
+    read(context)?.value = isOpen;
   }
 }

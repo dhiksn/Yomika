@@ -1106,6 +1106,7 @@ class HistoryScreenState extends State<HistoryScreen> {
           final lastRead = _mostRecentRead(all);
 
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             // FAB sits above the floating navbar automatically
             floatingActionButton: _selectedSlugs.isNotEmpty
                 ? null

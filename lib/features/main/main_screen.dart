@@ -396,6 +396,7 @@ class _MainScreenState extends State<MainScreen>
             }
           },
           child: Scaffold(
+            resizeToAvoidBottomInset: false,
             body: Stack(
               children: [
                 // IndexedStack preserves state of each tab when switching
