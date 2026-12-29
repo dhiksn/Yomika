@@ -110,6 +110,12 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   bool _showTranslatorBar = false;
   Offset? _translatorBarOffset;
 
+  // Memoized ReaderPageView so page-index / controls / toast updates don't
+  // recreate the entire MangaPageView subtree while scrolling.
+  Widget? _cachedReaderPageView;
+  Object? _cachedReaderPageViewKey;
+  int _pageRetryVersion = 0;
+
   Future<void> _loadTranslatorBarOffset() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -609,6 +615,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     setState(() {
       _failedPageIndices.remove(index);
       _pageRetryCounters[index] = (_pageRetryCounters[index] ?? 0) + 1;
+      _pageRetryVersion++;
     });
   }
 
@@ -1143,10 +1150,32 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
           );
         },
         onLongPress: _openSettingsSheet,
+        child: _buildMemoizedReaderPageView(state, settings),
+      ),
+    );
+  }
+
+  Widget _buildMemoizedReaderPageView(
+    ReaderState state,
+    ReaderSettingsState settings,
+  ) {
+    final chapterPages = state.chapterPages!;
+    final viewKey = (
+      state.currentChapter.slug,
+      chapterPages,
+      state.readerMode,
+      settings.pullGestureEnabled,
+      state.hasPreviousChapter,
+      state.hasNextChapter,
+      _pageRetryVersion,
+    );
+    if (_cachedReaderPageView == null || _cachedReaderPageViewKey != viewKey) {
+      _cachedReaderPageViewKey = viewKey;
+      _cachedReaderPageView = RepaintBoundary(
         child: ReaderPageView(
           chapterSlug: state.currentChapter.slug,
           source: widget.source,
-          chapterPages: state.chapterPages!,
+          chapterPages: chapterPages,
           readerMode: state.readerMode,
           controller: _pageController.engineController,
           pullGestureEnabled: settings.pullGestureEnabled,
@@ -1168,7 +1197,8 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
           },
           onPageFailed: (idx) => _failedPageIndices.add(idx),
         ),
-      ),
-    );
+      );
+    }
+    return _cachedReaderPageView!;
   }
 }

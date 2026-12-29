@@ -70,6 +70,10 @@ class PageStripState extends State<PageStrip> {
   void _onPageSizeChanged(BuildContext context, int index) {
     final oldBounds = _pageBounds[index];
     final pageSize = (context.findRenderObject() as RenderBox).size;
+    if ((pageSize.width - oldBounds.width).abs() < 1.0 &&
+        (pageSize.height - oldBounds.height).abs() < 1.0) {
+      return;
+    }
     _pageBounds[index] = Offset.zero & pageSize;
     _updatePageBounds();
     widget.onPageSizeChanged?.call(index, oldBounds, _pageBounds[index]);
@@ -156,12 +160,12 @@ class PageStripState extends State<PageStrip> {
 
       // Evict far off-screen pages to free GPU textures while preserving
       // their exact measured bounds in _pageBounds so layout never jumps.
-      final int evictBehind = max(widget.precacheBehind + 3, 5);
-      final int evictAhead = max(widget.precacheAhead + 3, 6);
+      final int evictBehind = max(widget.precacheBehind + 6, 8);
+      final int evictAhead = max(widget.precacheAhead + 6, 10);
       final int minKeep = (firstPageVisible - evictBehind).clamp(0, widget.pageCount - 1);
       final int maxKeep = (lastPageVisible + evictAhead).clamp(0, widget.pageCount - 1);
       final pagesToEvict = <int>[];
-      if (_loadedWidgets.length > 12) {
+      if (_loadedWidgets.length > 20) {
         for (final loadedIdx in _loadedWidgets.keys) {
           if (loadedIdx < minKeep || loadedIdx > maxKeep) {
             pagesToEvict.add(loadedIdx);

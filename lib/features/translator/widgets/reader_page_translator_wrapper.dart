@@ -123,9 +123,12 @@ class _ReaderPageTranslatorWrapperState
   @override
   Widget build(BuildContext context) {
     final isAutoEnabled = ref.watch(autoTranslateEnabledProvider);
-    final isSelected = ref.watch(
-      selectedTranslatePagesProvider.select((s) => s.contains(widget.pageKey)),
-    );
+    final isSelected = isAutoEnabled
+        ? false
+        : ref.watch(
+            selectedTranslatePagesProvider
+                .select((s) => s.isNotEmpty && s.contains(widget.pageKey)),
+          );
     final isEnabled = isAutoEnabled || isSelected;
 
     if (!isEnabled) {
