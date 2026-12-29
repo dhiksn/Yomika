@@ -98,6 +98,12 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.dhiksn.yomika/device")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "getAppLabel" -> {
+                        val label = runCatching {
+                            applicationInfo.loadLabel(packageManager).toString()
+                        }.getOrDefault("Yomika")
+                        result.success(label)
+                    }
                     "getBatteryLevel" -> {
                         val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
                         val level = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1

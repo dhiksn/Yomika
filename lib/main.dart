@@ -114,6 +114,7 @@ class YomikaApp extends ConsumerStatefulWidget {
 
 class _YomikaAppState extends ConsumerState<YomikaApp> with WidgetsBindingObserver {
   late final Widget _initialHome;
+  String _appTitle = 'Yomika';
 
   @override
   void initState() {
@@ -124,6 +125,17 @@ class _YomikaAppState extends ConsumerState<YomikaApp> with WidgetsBindingObserv
             LocalStorage.hasActiveReaderSession())
         ? const MainScreen()
         : const SplashScreen();
+    unawaited(_syncAppLabel());
+  }
+
+  Future<void> _syncAppLabel() async {
+    try {
+      const deviceChannel = MethodChannel('org.dhiksn.yomika/device');
+      final label = await deviceChannel.invokeMethod<String>('getAppLabel');
+      if (mounted && label != null && label.isNotEmpty && label != _appTitle) {
+        setState(() => _appTitle = label);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -168,7 +180,7 @@ class _YomikaAppState extends ConsumerState<YomikaApp> with WidgetsBindingObserv
 
     return MaterialApp(
       navigatorKey: rootNavigatorKey,
-      title: 'Yomika',
+      title: _appTitle,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: darkTheme ?? AppTheme.darkTheme,
