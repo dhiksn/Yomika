@@ -58,15 +58,35 @@ class LocalStorage {
   }
 
   static Future<Box> _openBoxSafe(String name) async {
-    try {
-      return await Hive.openBox(name);
-    } catch (e) {
-      debugPrint('[LocalStorage] Box "$name" corrupt ($e), recreating box...');
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        await Hive.deleteBoxFromDisk(name);
-      } catch (_) {}
-      return await Hive.openBox(name);
+        return await Hive.openBox(name);
+      } catch (e) {
+        lastError = e;
+        debugPrint(
+          '[LocalStorage] Gagal membuka box "$name" (percobaan ${attempt + 1}/3): $e',
+        );
+        if (attempt < 2) {
+          await Future<void>.delayed(Duration(milliseconds: 120 * (attempt + 1)));
+        }
+      }
     }
+    debugPrint(
+      '[LocalStorage] Box "$name" tidak bisa dibuka ($lastError), mencoba pulihkan dengan backup...',
+    );
+    try {
+      final docDir = await getApplicationDocumentsDirectory();
+      final boxFile = File('${docDir.path}/$name.hive');
+      if (boxFile.existsSync()) {
+        final bakFile = File('${docDir.path}/$name.hive.bak');
+        await boxFile.copy(bakFile.path);
+      }
+    } catch (_) {}
+    try {
+      await Hive.deleteBoxFromDisk(name);
+    } catch (_) {}
+    return await Hive.openBox(name);
   }
 
   static Future<void> init([String? customPath]) async {
@@ -105,6 +125,15 @@ class LocalStorage {
     final trackerEnabled =
         _settingsBox.get('tracker_enabled', defaultValue: true) as bool;
     await _prefs.setBool('tracker_enabled', trackerEnabled);
+    final trackerFreq = _settingsBox.get('tracker_frequency_hours');
+    if (trackerFreq is int && trackerFreq > 0) {
+      await _prefs.setInt('tracker_frequency_hours', trackerFreq);
+    } else {
+      final savedFreq = _prefs.getInt('tracker_frequency_hours');
+      if (savedFreq != null && savedFreq > 0) {
+        await _settingsBox.put('tracker_frequency_hours', savedFreq);
+      }
+    }
     if (_settingsBox.get('first_launch_done', defaultValue: false) == true) {
       await _prefs.setBool('first_launch_done', true);
     }
@@ -1645,9 +1674,13 @@ class LocalStorage {
     return <String>[];
   }
 
+  static final ValueNotifier<int> favoriteCategoriesNotifier = ValueNotifier<int>(0);
+  static ValueListenable<int> listenFavoriteCategories() => favoriteCategoriesNotifier;
+
   static Future<void> saveFavoriteCategories(List<String> categories, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
     await _settingsBox.put(_modeKey('favorite_categories', m), categories);
+    favoriteCategoriesNotifier.value++;
   }
 
   static Future<void> addFavoriteCategory(String name, {String? modeId}) async {
@@ -1800,6 +1833,7 @@ class LocalStorage {
     if (checkNewChapters != null) current['checkNewChapters'] = checkNewChapters;
     if (showOnShelf != null) current['showOnShelf'] = showOnShelf;
     await _settingsBox.put(_modeKey('cat_meta_$name', m), current);
+    favoriteCategoriesNotifier.value++;
   }
 
   static bool isAllFavoritesVisible({String? modeId}) {
@@ -1810,6 +1844,7 @@ class LocalStorage {
   static Future<void> setAllFavoritesVisible(bool visible, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
     await _settingsBox.put(_modeKey('all_favorites_visible', m), visible);
+    favoriteCategoriesNotifier.value++;
   }
 
   static Future<void> updateFavoriteCategory(
@@ -4219,6 +4254,41 @@ class LocalStorage {
   static bool hasCustomCover(String slug, {String? source}) =>
       getCustomCover(slug, source: source) != null;
 
+  static String _titleKey(String slug, {String? source}) {
+    final clean = _cleanSlug(slug).toLowerCase();
+    final src = source?.trim().toLowerCase() ?? '';
+    return 'custom_title:${src.isNotEmpty ? "$src:" : ""}$clean';
+  }
+
+  static String? getCustomTitle(String slug, {String? source}) {
+    if (slug.isEmpty) return null;
+    final key = _titleKey(slug, source: source);
+    final value = (_settingsBox.get(key) as String?)?.trim();
+    if (value != null && value.isNotEmpty) return value;
+    if (source != null && source.isNotEmpty) {
+      final fallback = (_settingsBox.get(_titleKey(slug)) as String?)?.trim();
+      if (fallback != null && fallback.isNotEmpty) return fallback;
+    }
+    return null;
+  }
+
+  static Future<void> setCustomTitle(String slug, String title, {String? source}) async {
+    final clean = title.trim();
+    final key = _titleKey(slug, source: source);
+    if (clean.isEmpty) {
+      await removeCustomTitle(slug, source: source);
+      return;
+    }
+    await _settingsBox.put(key, clean);
+  }
+
+  static Future<void> removeCustomTitle(String slug, {String? source}) async {
+    await _settingsBox.delete(_titleKey(slug, source: source));
+    if (source != null && source.isNotEmpty) {
+      await _settingsBox.delete(_titleKey(slug));
+    }
+  }
+
   // --- Persistent Downloaded Covers Cache ---
   static String _cleanCoverFileName(String slug, {String? source}) {
     final cleanSlug = _cleanSlug(slug).toLowerCase().replaceAll(RegExp(r'[^a-zA-Z0-9_\-]'), '_');
@@ -4465,10 +4535,22 @@ class LocalStorage {
   static Future<void> setIncognitoRecentApps(bool enabled) async =>
       await _settingsBox.put('incognito_recent_apps', enabled);
 
-  static int getTrackerFrequencyHours() =>
-      _settingsBox.get('tracker_frequency_hours', defaultValue: 1) as int;
-  static Future<void> setTrackerFrequencyHours(int hours) async =>
-      await _settingsBox.put('tracker_frequency_hours', hours);
+  static int getTrackerFrequencyHours() {
+    final stored = _settingsBox.get('tracker_frequency_hours');
+    if (stored is int && stored > 0) return stored;
+    final prefVal = _prefs.getInt('tracker_frequency_hours');
+    if (prefVal != null && prefVal > 0) {
+      // Pulihkan kembali ke Hive jika hilang akibat box settings ter-reset.
+      _settingsBox.put('tracker_frequency_hours', prefVal);
+      return prefVal;
+    }
+    return 1;
+  }
+
+  static Future<void> setTrackerFrequencyHours(int hours) async {
+    await _settingsBox.put('tracker_frequency_hours', hours);
+    await _prefs.setInt('tracker_frequency_hours', hours);
+  }
 
   static bool isTrackerNotificationEnabled() =>
       _settingsBox.get('tracker_notification_enabled', defaultValue: true) as bool;

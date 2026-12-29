@@ -1654,6 +1654,7 @@ class FavoritesScreenState extends State<FavoritesScreen>
                 child: VisibleListenableBuilder(
                   listenable: Listenable.merge([
                     LocalStorage.listenFavorites(),
+                    LocalStorage.listenFavoriteCategories(),
                     LocalStorage.listenHistory(),
                     LocalStorage.listenFeed(),
                     LocalStorage.listenContentMode(),
