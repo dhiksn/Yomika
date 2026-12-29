@@ -112,9 +112,8 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
     });
     return Image(
       image: imageProvider,
-      fit: BoxFit.contain,
+      fit: BoxFit.fitWidth,
       width: double.infinity,
-      height: double.infinity,
       gaplessPlayback: true,
       filterQuality: FilterQuality.low,
     );
@@ -167,7 +166,7 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
             ? {'Referer': chapterReferer}
             : null;
 
-    final fit = isWebtoon ? BoxFit.fitWidth : BoxFit.contain;
+    final fit = BoxFit.fitWidth;
 
     final Widget imageWidget;
     if (ParserChannel.hasScrambleParam(primaryUrl)) {
@@ -231,7 +230,7 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
       extraHeaders: extraHeaders,
       fit: fit,
       width: double.infinity,
-      height: isWebtoon ? null : double.infinity,
+      height: null,
       memCacheWidth: memCacheWidth > 0 ? memCacheWidth : null,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
@@ -264,9 +263,8 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
         });
         return Image(
           image: imageProvider,
-          fit: BoxFit.contain,
+          fit: BoxFit.fitWidth,
           width: double.infinity,
-          height: double.infinity,
           gaplessPlayback: true,
           filterQuality: FilterQuality.low,
         );
@@ -306,11 +304,15 @@ class _ReaderPageItemState extends State<ReaderPageItem> {
       return wrapped;
     }
 
-    return Container(
+    return ColoredBox(
       color: Colors.black,
-      width: double.infinity,
-      height: double.infinity,
-      child: wrapped,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: double.infinity,
+          minHeight: MediaQuery.sizeOf(context).height,
+        ),
+        child: wrapped,
+      ),
     );
   }
 }

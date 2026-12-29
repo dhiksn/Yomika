@@ -202,6 +202,8 @@ class _MangaPagePagedViewState extends State<MangaPagePagedView> {
       initialIndex: widget.initialPageIndex ?? 0,
       direction: widget.direction,
       itemCount: widget.pageCount,
+      precacheAhead: widget.options.precacheAhead,
+      precacheBehind: widget.options.precacheBehind,
       onPageChange: _onPageChange,
       itemBuilder: _buildPanel,
     );
@@ -248,7 +250,9 @@ class _MangaPagePagedViewState extends State<MangaPagePagedView> {
         return ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: _viewportSize.width,
-            maxHeight: _viewportSize.height,
+            maxHeight: widget.direction.isHorizontal
+                ? double.infinity
+                : _viewportSize.height,
           ),
           child: child,
         );

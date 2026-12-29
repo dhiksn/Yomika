@@ -24,6 +24,8 @@ class PageCarousel extends StatefulWidget {
     required this.itemBuilder,
     required this.direction,
     required this.onPageChange,
+    this.precacheAhead = 3,
+    this.precacheBehind = 3,
   });
 
   final int initialIndex;
@@ -31,6 +33,8 @@ class PageCarousel extends StatefulWidget {
   final IndexedWidgetBuilder itemBuilder;
   final MangaPageViewDirection direction;
   final Function(int index)? onPageChange;
+  final int precacheAhead;
+  final int precacheBehind;
 
   @override
   State<PageCarousel> createState() => PageCarouselState();
@@ -133,12 +137,14 @@ class PageCarouselState extends State<PageCarousel>
     newLoadedWidgets[_currentIndex] = _loadedWidgets[_currentIndex] ??
         widget.itemBuilder(context, _currentIndex);
 
-    for (int i = 1; i <= 3; i++) {
+    for (int i = 1; i <= widget.precacheBehind; i++) {
       final previousIndex = _currentIndex - i;
       if (previousIndex >= 0) {
         newLoadedWidgets[previousIndex] = _loadedWidgets[previousIndex] ??
             widget.itemBuilder(context, previousIndex);
       }
+    }
+    for (int i = 1; i <= widget.precacheAhead; i++) {
       final nextIndex = _currentIndex + i;
       if (nextIndex < widget.itemCount) {
         newLoadedWidgets[nextIndex] =
@@ -331,7 +337,12 @@ class PageCarouselState extends State<PageCarousel>
                               reverseFactor
                           : 0,
                     ),
-                    child: item.value,
+                    child: TickerMode(
+                      enabled: item.key == _currentIndex,
+                      child: RepaintBoundary(
+                        child: item.value,
+                      ),
+                    ),
                   ),
               ],
             );
