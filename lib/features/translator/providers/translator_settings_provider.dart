@@ -131,3 +131,34 @@ class TranslatorEngineNotifier extends Notifier<String> {
     state = normalized;
   }
 }
+
+// ── Selected Pages for Manual/Selective Translation ────────────────────────
+
+final selectedTranslatePagesProvider =
+    NotifierProvider<SelectedTranslatePagesNotifier, Set<String>>(
+  SelectedTranslatePagesNotifier.new,
+);
+
+class SelectedTranslatePagesNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => <String>{};
+
+  void addPages(Iterable<String> keys) {
+    final next = <String>{...state, ...keys};
+    if (next.length != state.length) state = next;
+  }
+
+  void setPages(Set<String> keys) {
+    state = Set<String>.from(keys);
+  }
+
+  void removePage(String key) {
+    if (!state.contains(key)) return;
+    final next = Set<String>.from(state)..remove(key);
+    state = next;
+  }
+
+  void clear() {
+    if (state.isNotEmpty) state = <String>{};
+  }
+}

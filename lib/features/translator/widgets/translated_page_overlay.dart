@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/page_translation_provider.dart';
 import '../providers/translator_settings_provider.dart';
+import '../services/manga_translator_engine.dart';
 
 /// Overlay widget that replaces a manga page with its server-translated image
 /// from manga-api when Auto Translate is active.
@@ -28,13 +29,16 @@ class TranslatedPageOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAutoTranslateEnabled = ref.watch(autoTranslateEnabledProvider);
+    final isPageSelected = ref.watch(
+      selectedTranslatePagesProvider.select((s) => s.contains(pageKey)),
+    );
     final translationMode = ref.watch(translationModeProvider);
     final isPeekingOriginal = ref.watch(peekOriginalActiveProvider);
     final sourceLang = ref.watch(sourceLanguageProvider);
     final targetLang = ref.watch(targetLanguageProvider);
     final provider = ref.watch(translatorEngineProvider);
 
-    if (!isAutoTranslateEnabled ||
+    if ((!isAutoTranslateEnabled && !isPageSelected) ||
         translationMode == 'original' ||
         isPeekingOriginal ||
         imageFile == null ||
@@ -51,6 +55,10 @@ class TranslatedPageOverlay extends ConsumerWidget {
     );
 
     final translationAsync = ref.watch(pageTranslationProvider(request));
+
+    final topOffset = fit == BoxFit.contain
+        ? MediaQuery.viewPaddingOf(context).top + 44.0
+        : 12.0;
 
     return Stack(
       fit: StackFit.passthrough,
@@ -75,39 +83,63 @@ class TranslatedPageOverlay extends ConsumerWidget {
             );
           },
           loading: () => Positioned(
-            bottom: 12,
+            top: topOffset,
             right: 12,
-            child: IgnorePointer(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white24, width: 0.8),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+            child: Material(
+              color: Colors.black.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  MangaTranslatorEngine.cancelPage(pageKey);
+                  ref
+                      .read(selectedTranslatePagesProvider.notifier)
+                      .removePage(pageKey);
+                  if (ref.read(autoTranslateEnabledProvider)) {
+                    ref
+                        .read(autoTranslateEnabledProvider.notifier)
+                        .setEnabled(false);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.white24, width: 0.8),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    SizedBox(width: 6),
-                    Text(
-                      'Menerjemahkan...',
-                      style: TextStyle(color: Colors.white, fontSize: 11),
-                    ),
-                  ],
+                      SizedBox(width: 6),
+                      Text(
+                        'Menerjemahkan...',
+                        style: TextStyle(color: Colors.white, fontSize: 11),
+                      ),
+                      SizedBox(width: 6),
+                      Icon(
+                        Icons.close_rounded,
+                        size: 14,
+                        color: Colors.white70,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           error: (err, _) => Positioned(
-            bottom: 12,
+            top: topOffset,
             right: 12,
             child: Material(
               color: Colors.black.withValues(alpha: 0.78),

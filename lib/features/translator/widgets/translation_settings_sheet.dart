@@ -55,7 +55,6 @@ class _TranslationSettingsSheetState
     final isEnabled = ref.watch(autoTranslateEnabledProvider);
     final sourceLang = ref.watch(sourceLanguageProvider);
     final targetLang = ref.watch(targetLanguageProvider);
-    final mode = ref.watch(translationModeProvider);
     final provider = ref.watch(translatorEngineProvider);
 
     return SafeArea(
@@ -142,40 +141,6 @@ class _TranslationSettingsSheetState
                     ref
                         .read(translatorEngineProvider.notifier)
                         .setEngine(val.first);
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // View Mode Toggle
-              Text(
-                'Mode Tampilan',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'translated',
-                      icon: Icon(Icons.translate_rounded, size: 16),
-                      label: Text('Terjemahan'),
-                    ),
-                    ButtonSegment(
-                      value: 'original',
-                      icon: Icon(Icons.image_outlined, size: 16),
-                      label: Text('Asli'),
-                    ),
-                  ],
-                  selected: {mode},
-                  onSelectionChanged: (val) {
-                    ref
-                        .read(translationModeProvider.notifier)
-                        .setMode(val.first);
                   },
                 ),
               ),

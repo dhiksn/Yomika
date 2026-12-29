@@ -12,6 +12,25 @@ import 'translation_cache_service.dart';
 /// (`/api/manga/translate/download` or `/api/torii/translate/download`).
 class MangaTranslatorEngine {
   static final TranslationCacheService _cacheService = TranslationCacheService.instance;
+  static final Map<String, CancelToken> _activeTokens = {};
+
+  /// Cancels an in-flight translation request for [pageKey].
+  static void cancelPage(String pageKey) {
+    final token = _activeTokens.remove(pageKey);
+    if (token != null && !token.isCancelled) {
+      token.cancel('Dibatalkan pengguna');
+    }
+  }
+
+  /// Cancels all in-flight translation requests.
+  static void cancelAll() {
+    for (final token in _activeTokens.values) {
+      if (!token.isCancelled) {
+        token.cancel('Dibatalkan pengguna');
+      }
+    }
+    _activeTokens.clear();
+  }
 
   static String _resolveApiBaseUrl() {
     try {
@@ -104,10 +123,15 @@ class MangaTranslatorEngine {
       },
     });
 
+    final cancelToken = CancelToken();
+    _activeTokens[pageKey]?.cancel('Diganti permintaan baru');
+    _activeTokens[pageKey] = cancelToken;
+
     try {
       final response = await dio.post<List<int>>(
         endpoint,
         data: formData,
+        cancelToken: cancelToken,
         options: Options(
           responseType: ResponseType.bytes,
           validateStatus: (status) => status != null && status < 500,
@@ -157,6 +181,9 @@ class MangaTranslatorEngine {
         translatedImagePath: savedFile.path,
       );
     } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) {
+        throw Exception('Terjemahan dibatalkan');
+      }
       String msg = e.message ?? 'Koneksi ke server terjemahan gagal';
       final data = e.response?.data;
       if (data is List<int> && data.isNotEmpty) {
@@ -169,6 +196,10 @@ class MangaTranslatorEngine {
       }
       debugPrint('[MangaTranslatorEngine] DioException: $msg');
       throw Exception(msg);
+    } finally {
+      if (identical(_activeTokens[pageKey], cancelToken)) {
+        _activeTokens.remove(pageKey);
+      }
     }
   }
 }

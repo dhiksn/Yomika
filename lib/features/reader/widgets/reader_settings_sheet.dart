@@ -17,6 +17,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
   final ValueChanged<bool> onKeepScreenOnChanged;
   final ValueChanged<String> onSoftkomikCdnChanged;
   final ValueChanged<int> onShinigamiServerChanged;
+  final VoidCallback? onOpenTranslatorControl;
 
   const ReaderSettingsSheet({
     super.key,
@@ -29,6 +30,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
     required this.onKeepScreenOnChanged,
     required this.onSoftkomikCdnChanged,
     required this.onShinigamiServerChanged,
+    this.onOpenTranslatorControl,
   });
 
   static Future<void> show(
@@ -42,6 +44,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
     required ValueChanged<bool> onKeepScreenOnChanged,
     required ValueChanged<String> onSoftkomikCdnChanged,
     required ValueChanged<int> onShinigamiServerChanged,
+    VoidCallback? onOpenTranslatorControl,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -57,6 +60,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
         onKeepScreenOnChanged: onKeepScreenOnChanged,
         onSoftkomikCdnChanged: onSoftkomikCdnChanged,
         onShinigamiServerChanged: onShinigamiServerChanged,
+        onOpenTranslatorControl: onOpenTranslatorControl,
       ),
     );
   }
@@ -328,7 +332,11 @@ class ReaderSettingsSheet extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
                   onTap: () {
                     Navigator.pop(context);
-                    TranslationSettingsSheet.show(context);
+                    if (onOpenTranslatorControl != null) {
+                      onOpenTranslatorControl!();
+                    } else {
+                      TranslationSettingsSheet.show(context);
+                    }
                   },
                 ),
               ],

@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/parser_channel.dart';
+import '../../../core/storage/cover_cache_manager.dart';
 import '../providers/translator_settings_provider.dart';
 import 'translated_page_overlay.dart';
 
@@ -47,11 +49,37 @@ class _ReaderPageTranslatorWrapperState
   }
 
   Future<void> _checkAndResolveFile() async {
-    final isEnabled = ref.read(autoTranslateEnabledProvider);
+    final isEnabled = ref.read(autoTranslateEnabledProvider) ||
+        ref.read(selectedTranslatePagesProvider).contains(widget.pageKey);
     if (!isEnabled || _isResolving) return;
 
     final url = widget.pageUrl.trim();
     if (url.isEmpty) return;
+
+    if (ParserChannel.hasScrambleParam(url)) {
+      final cachedPath = ParserChannel.getCachedDescrambledPath(url);
+      if (cachedPath != null && cachedPath.isNotEmpty) {
+        final f = File(cachedPath);
+        if (f.existsSync()) {
+          if (mounted) setState(() => _resolvedFile = f);
+          return;
+        }
+      }
+      _isResolving = true;
+      try {
+        final path = await ParserChannel.fetchDescrambledImage(url);
+        if (path != null && path.isNotEmpty) {
+          final f = File(path);
+          if (mounted && f.existsSync()) {
+            setState(() => _resolvedFile = f);
+          }
+        }
+      } catch (_) {
+      } finally {
+        _isResolving = false;
+      }
+      return;
+    }
 
     // Check if it's already a local file
     if (url.startsWith('/') || url.startsWith('file://')) {
@@ -64,7 +92,9 @@ class _ReaderPageTranslatorWrapperState
 
     _isResolving = true;
     try {
-      final fileInfo = await DefaultCacheManager().getFileFromCache(url);
+      final cacheManager = MangaCoverCacheManager.instance;
+      final fileInfo = await cacheManager.getFileFromCache(url) ??
+          await DefaultCacheManager().getFileFromCache(url);
       if (fileInfo != null && fileInfo.file.existsSync()) {
         if (mounted) {
           setState(() {
@@ -76,7 +106,7 @@ class _ReaderPageTranslatorWrapperState
       }
 
       // If not yet cached, attempt to fetch file in background
-      final downloaded = await DefaultCacheManager().getSingleFile(url);
+      final downloaded = await cacheManager.getSingleFile(url);
       if (mounted && downloaded.existsSync()) {
         setState(() {
           _resolvedFile = downloaded;
@@ -92,7 +122,11 @@ class _ReaderPageTranslatorWrapperState
 
   @override
   Widget build(BuildContext context) {
-    final isEnabled = ref.watch(autoTranslateEnabledProvider);
+    final isAutoEnabled = ref.watch(autoTranslateEnabledProvider);
+    final isSelected = ref.watch(
+      selectedTranslatePagesProvider.select((s) => s.contains(widget.pageKey)),
+    );
+    final isEnabled = isAutoEnabled || isSelected;
 
     if (!isEnabled) {
       return widget.child;

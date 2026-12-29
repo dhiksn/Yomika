@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/network_service.dart';
 import '../../../core/storage/cover_cache_manager.dart';
@@ -14,6 +15,8 @@ import '../../../core/storage/local_storage.dart';
 import '../../../shared/models/chapter.dart';
 import '../../../shared/widgets/cached_cover.dart';
 import '../../../shared/widgets/error_view.dart';
+import '../../translator/widgets/translate_page_picker_sheet.dart';
+import '../../translator/widgets/translator_floating_bar.dart';
 import '../controllers/reader_controller.dart';
 import '../controllers/reader_page_controller.dart';
 import '../controllers/reader_progress_controller.dart';
@@ -99,8 +102,32 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   Timer? _clockTimer;
   Timer? _batteryTimer;
 
+  static const _translatorBarDxKey = 'translator_bar_dx';
+  static const _translatorBarDyKey = 'translator_bar_dy';
+
   bool _savedOnExit = false;
   bool _isExiting = false;
+  bool _showTranslatorBar = false;
+  Offset? _translatorBarOffset;
+
+  Future<void> _loadTranslatorBarOffset() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final dx = prefs.getDouble(_translatorBarDxKey);
+      final dy = prefs.getDouble(_translatorBarDyKey);
+      if (mounted && dx != null && dy != null) {
+        setState(() => _translatorBarOffset = Offset(dx, dy));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveTranslatorBarOffset(Offset offset) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble(_translatorBarDxKey, offset.dx);
+      await prefs.setDouble(_translatorBarDyKey, offset.dy);
+    } catch (_) {}
+  }
 
   @override
   void initState() {
@@ -136,6 +163,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _applyImmersive(settings.immersiveMode);
     _applyKeepScreenOn(settings.keepScreenOn);
     _initClockAndBattery();
+    unawaited(_loadTranslatorBarOffset());
 
     NetworkService.isConnectedNotifier.addListener(_onConnectivityChanged);
 
@@ -819,6 +847,10 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
         await _readerController.setShinigamiServer(srv);
         if (mounted) _loadChapter(_readerController.state.currentChapter);
       },
+      onOpenTranslatorControl: () {
+        if (!mounted) return;
+        setState(() => _showTranslatorBar = true);
+      },
     ).whenComplete(() {
       if (mounted && _readerController.state.showControls) {
         _scheduleControlsAutoHide();
@@ -978,6 +1010,82 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
                   }
                   _scheduleControlsAutoHide();
                   _saveCurrentProgress();
+                },
+              ),
+
+              // Floating Translator Control Bar (draggable anywhere on screen)
+              Builder(
+                builder: (context) {
+                  const barWidth = 188.0;
+                  const barHeight = 48.0;
+                  const edgePadding = 8.0;
+                  final size = MediaQuery.sizeOf(context);
+                  final viewPadding = MediaQuery.viewPaddingOf(context);
+                  final minX = viewPadding.left + edgePadding;
+                  final maxX = (size.width - viewPadding.right - barWidth - edgePadding)
+                      .clamp(minX, double.infinity);
+                  final minY = viewPadding.top + edgePadding;
+                  final maxY = (size.height - viewPadding.bottom - barHeight - edgePadding)
+                      .clamp(minY, double.infinity);
+                  final defaultBottom = viewPadding.bottom +
+                      (state.showControls ? 124.0 : 32.0);
+                  final defaultOffset = Offset(
+                    ((size.width - barWidth) / 2).clamp(minX, maxX),
+                    (size.height - defaultBottom - barHeight).clamp(minY, maxY),
+                  );
+                  final rawOffset = _translatorBarOffset ?? defaultOffset;
+                  final pos = Offset(
+                    rawOffset.dx.clamp(minX, maxX),
+                    rawOffset.dy.clamp(minY, maxY),
+                  );
+                  final isVisible = _showTranslatorBar &&
+                      !state.isLoading &&
+                      state.error == null;
+
+                  return Positioned(
+                    left: pos.dx,
+                    top: pos.dy,
+                    child: IgnorePointer(
+                      ignoring: !isVisible,
+                      child: GestureDetector(
+                        onPanUpdate: (details) {
+                          final current = _translatorBarOffset ?? pos;
+                          setState(() {
+                            _translatorBarOffset = Offset(
+                              (current.dx + details.delta.dx).clamp(minX, maxX),
+                              (current.dy + details.delta.dy).clamp(minY, maxY),
+                            );
+                          });
+                        },
+                        onPanEnd: (_) {
+                          final offset = _translatorBarOffset;
+                          if (offset != null) {
+                            unawaited(_saveTranslatorBarOffset(offset));
+                          }
+                        },
+                        child: TranslatorFloatingBar(
+                          visible: isVisible,
+                          onSelectPagesToTranslate: () {
+                            final chapterPages = state.chapterPages;
+                            if (chapterPages == null ||
+                                chapterPages.pages.isEmpty) {
+                              return;
+                            }
+                            TranslatePagePickerSheet.show(
+                              context,
+                              chapterSlug: state.currentChapter.slug,
+                              source: widget.source,
+                              chapterReferer: chapterPages.referer,
+                              pages: chapterPages.pages,
+                              currentPageIndex: state.currentPageIndex,
+                            );
+                          },
+                          onClose: () =>
+                              setState(() => _showTranslatorBar = false),
+                        ),
+                      ),
+                    ),
+                  );
                 },
               ),
             ],
