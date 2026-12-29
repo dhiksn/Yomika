@@ -232,6 +232,43 @@ class MangaChannel(
                 }
             }
 
+            "getParserHttpConfig" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                replySuccess(
+                    result,
+                    mapOf(
+                        "userAgent" to (HttpClientConfig.getVerifiedUserAgent(url) ?: ""),
+                        "cookie" to (HttpClientConfig.getCustomCookie(url) ?: ""),
+                        "defaultUserAgent" to HttpClientConfig.effectiveDefaultUserAgent(),
+                    ),
+                )
+            }
+
+            "setCustomCookie" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                val cookie = call.argument<String>("cookie")?.trim().orEmpty()
+                if (url.isEmpty()) {
+                    replyError(result, "INVALID_ARGUMENT", "Missing 'url'")
+                } else {
+                    if (cookie.isEmpty()) {
+                        HttpClientConfig.clearCustomCookie(url)
+                    } else {
+                        HttpClientConfig.setCustomCookie(url, cookie)
+                    }
+                    replySuccess(result, true)
+                }
+            }
+
+            "clearCustomCookie" -> {
+                val url = call.argument<String>("url")?.trim().orEmpty()
+                if (url.isEmpty()) {
+                    replyError(result, "INVALID_ARGUMENT", "Missing 'url'")
+                } else {
+                    HttpClientConfig.clearCustomCookie(url)
+                    replySuccess(result, true)
+                }
+            }
+
             "flushCookies" -> {
                 runCatching { CookieManager.getInstance().flush() }
                 replySuccess(result, true)

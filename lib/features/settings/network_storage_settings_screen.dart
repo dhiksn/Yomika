@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/storage/local_storage.dart';
 import '../../core/network/parser_channel.dart';
 import '../../core/network/app_http_overrides.dart';
@@ -15,6 +16,59 @@ class NetworkStorageSettingsScreen extends StatefulWidget {
 }
 
 class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScreen> {
+  static const _apkomikExpiryPrefKey = 'apkomik_cf_expiry_iso';
+  String _apkomikExpiryIso = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadApkomikExpiry();
+  }
+
+  Future<void> _loadApkomikExpiry() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final val = prefs.getString(_apkomikExpiryPrefKey) ?? '';
+      if (mounted) {
+        setState(() => _apkomikExpiryIso = val);
+      }
+    } catch (_) {}
+  }
+
+  static String _formatExpiryLocal(DateTime utcOrLocal) {
+    final local = utcOrLocal.toLocal();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    ];
+    String two(int n) => n.toString().padLeft(2, '0');
+    final d = two(local.day);
+    final m = months[local.month - 1];
+    final y = local.year;
+    final hh = two(local.hour);
+    final mm = two(local.minute);
+    final ss = two(local.second);
+    return '$d $m $y • $hh:$mm:$ss';
+  }
+
+  static String _formatExpiryStatus(String isoRaw) {
+    final parsed = DateTime.tryParse(isoRaw.trim());
+    if (parsed == null) return '';
+    final local = parsed.toLocal();
+    final diff = local.difference(DateTime.now());
+    final formatted = _formatExpiryLocal(local);
+    if (diff.isNegative) {
+      return 'Kedaluwarsa ($formatted)';
+    }
+    final days = diff.inDays;
+    final hours = diff.inHours % 24;
+    if (days > 0) {
+      return 'Exp: $formatted (sisa $days hr $hours j)';
+    }
+    final mins = diff.inMinutes % 60;
+    return 'Exp: $formatted (sisa $hours j $mins m)';
+  }
+
   void _showChoiceDialog({
     required String title,
     required List<Map<String, dynamic>> options,
@@ -387,6 +441,24 @@ class _NetworkStorageSettingsScreenState extends State<NetworkStorageSettingsScr
                   : 'Nonaktif (Koneksi langsung)',
               onTap: _showManualProxyDialog,
             ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.cookie_outlined,
+                color: Color(0xFFFF9500),
+              ),
+              title: 'Cookie Cloudflare & UA (Apkomik)',
+              subtitle: _apkomikExpiryIso.isNotEmpty &&
+                      DateTime.tryParse(_apkomikExpiryIso) != null
+                  ? _formatExpiryStatus(_apkomikExpiryIso)
+                  : 'Pasang cf_clearance & User-Agent manual untuk bypass 403',
+              onTap: () async {
+                await showDialog<void>(
+                  context: context,
+                  builder: (_) => const Center(child: _ApkomikCookieDialog()),
+                );
+                await _loadApkomikExpiry();
+              },
+            ),
             IosSettingsSwitchTile(
               leading: const IosSettingsIconBadge(
                 icon: CupertinoIcons.lock_open_fill,
@@ -613,6 +685,222 @@ class _ManualProxyDialogState extends State<_ManualProxyDialog> {
             ],
       ),
       actions: [
+        GlassCompactDialogAction(
+          label: 'Batal',
+          onPressed: () => Navigator.pop(context),
+        ),
+        GlassCompactDialogAction(
+          label: 'Simpan',
+          isPrimary: true,
+          onPressed: _save,
+        ),
+      ],
+    );
+  }
+}
+
+class _ApkomikCookieDialog extends StatefulWidget {
+  const _ApkomikCookieDialog();
+
+  @override
+  State<_ApkomikCookieDialog> createState() => _ApkomikCookieDialogState();
+}
+
+class _ApkomikCookieDialogState extends State<_ApkomikCookieDialog> {
+  static const _targetUrl = 'https://01.apkomik.com/';
+  static const _expiryPrefKey = 'apkomik_cf_expiry_iso';
+  final _cookieController = TextEditingController();
+  final _uaController = TextEditingController();
+  final _expiryController = TextEditingController();
+  String _defaultUa = '';
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final cfg = await ParserChannel.getParserHttpConfig(_targetUrl);
+    String savedExpiry = '';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      savedExpiry = prefs.getString(_expiryPrefKey) ?? '';
+    } catch (_) {}
+    if (!mounted) return;
+    _cookieController.text = cfg['cookie'] ?? '';
+    _uaController.text = cfg['userAgent'] ?? '';
+    _expiryController.text = savedExpiry;
+    setState(() {
+      _defaultUa = cfg['defaultUserAgent'] ?? '';
+      _loading = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _cookieController.dispose();
+    _uaController.dispose();
+    _expiryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final cookie = _cookieController.text.trim();
+    final ua = _uaController.text.trim();
+    final expiry = _expiryController.text.trim();
+    if (cookie.isEmpty) {
+      await ParserChannel.clearCustomCookie(_targetUrl);
+    } else {
+      await ParserChannel.setCustomCookie(_targetUrl, cookie);
+    }
+    if (ua.isEmpty) {
+      await ParserChannel.clearVerifiedUserAgent(_targetUrl);
+    } else {
+      await ParserChannel.setVerifiedUserAgent(_targetUrl, ua);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (expiry.isEmpty) {
+        await prefs.remove(_expiryPrefKey);
+      } else {
+        await prefs.setString(_expiryPrefKey, expiry);
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Cookie & User-Agent Apkomik disimpan'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final parsedExpiry = DateTime.tryParse(_expiryController.text.trim());
+    final isExpired =
+        parsedExpiry != null && parsedExpiry.toLocal().isBefore(DateTime.now());
+    final expiryPreview = parsedExpiry != null
+        ? _NetworkStorageSettingsScreenState._formatExpiryStatus(
+            _expiryController.text.trim(),
+          )
+        : null;
+
+    return GlassCompactDialogFrame(
+      title: 'Cookie & UA Apkomik',
+      content: _loading
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Tempel nilai cf_clearance (atau string Cookie lengkap), User-Agent, dan waktu expired cookie (opsional).',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _cookieController,
+                  maxLines: 3,
+                  minLines: 1,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: const InputDecoration(
+                    labelText: 'Cookie / cf_clearance',
+                    hintText: 'cf_clearance=xxxx... atau isi tokennya saja',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _uaController,
+                  maxLines: 3,
+                  minLines: 1,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: InputDecoration(
+                    labelText: 'User-Agent (opsional)',
+                    hintText: _defaultUa.isNotEmpty
+                        ? _defaultUa
+                        : 'Kosongkan untuk UA Android bawaan',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _expiryController,
+                  maxLines: 1,
+                  style: const TextStyle(fontSize: 12.5),
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Waktu Expired (ISO-8601, opsional)',
+                    hintText: '2027-12-29T22:58:10.990Z',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                ),
+                if (expiryPreview != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        isExpired
+                            ? Icons.warning_amber_rounded
+                            : Icons.schedule_rounded,
+                        size: 14,
+                        color: isExpired ? scheme.error : scheme.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          expiryPreview,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: isExpired ? scheme.error : scheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Hapus',
+          isDestructive: true,
+          onPressed: () async {
+            await ParserChannel.clearCustomCookie(_targetUrl);
+            await ParserChannel.clearVerifiedUserAgent(_targetUrl);
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.remove(_expiryPrefKey);
+            } catch (_) {}
+            if (!context.mounted) return;
+            Navigator.pop(context);
+          },
+        ),
         GlassCompactDialogAction(
           label: 'Batal',
           onPressed: () => Navigator.pop(context),

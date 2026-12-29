@@ -490,6 +490,55 @@ class ParserChannel extends ApiClient {
     }
   }
 
+  static Future<Map<String, String>> getParserHttpConfig(String url) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'getParserHttpConfig',
+        {'url': url},
+      );
+      if (raw == null) return const {};
+      return raw.map((k, v) => MapEntry(k.toString(), v?.toString() ?? ''));
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Future<void> setCustomCookie(String url, String cookie) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'setCustomCookie',
+        {'url': url, 'cookie': cookie},
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> clearCustomCookie(String url) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'clearCustomCookie',
+        {'url': url},
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> setVerifiedUserAgent(String url, String userAgent) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'setVerifiedUserAgent',
+        {'url': url, 'userAgent': userAgent},
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> clearVerifiedUserAgent(String url) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'clearVerifiedUserAgent',
+        {'url': url},
+      );
+    } catch (_) {}
+  }
+
   static Map<String, dynamic> _deepConvertMap(Map<dynamic, dynamic> input) {
     final out = <String, dynamic>{};
     input.forEach((key, value) {
