@@ -101,7 +101,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   Timer? _scrollIdleTimer;
   Timer? _clockTimer;
   Timer? _batteryTimer;
-  Offset? _doubleTapPosition;
+  Timer? _singleTapTimer;
+  int _lastTapTimeMs = 0;
+  Offset? _lastTapPosition;
+  static const int _doubleTapWindowMs = 190;
+  static const double _doubleTapMaxDistance = 48.0;
 
   static const _translatorBarDxKey = 'translator_bar_dx';
   static const _translatorBarDyKey = 'translator_bar_dy';
@@ -206,6 +210,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _scrollIdleTimer?.cancel();
     _clockTimer?.cancel();
     _batteryTimer?.cancel();
+    _singleTapTimer?.cancel();
 
     NetworkService.isConnectedNotifier.removeListener(_onConnectivityChanged);
     WidgetsBinding.instance.removeObserver(this);
@@ -1131,32 +1136,50 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerMove: (event) {
-        if (event.localDelta.dy.abs() > 0.5 || event.localDelta.dx.abs() > 0.5) {
+        if (event.localDelta.dy.abs() > 10.0 || event.localDelta.dx.abs() > 10.0) {
           _markScrollActivity();
         }
       },
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTapUp: (details) {
-          if (_scrollingNotifier.value && state.readerMode.isWebtoon) return;
-          ReaderGestureHandler.handleTap(
-            details: details,
-            screenWidth: MediaQuery.sizeOf(context).width,
-            controlsVisible: state.showControls,
-            tapNavigationEnabled: settings.tapNavigationEnabled,
-            isRtl: state.readerMode.isRtl,
-            onToggleControls: _toggleControls,
-            onPrevious: _navigateBackward,
-            onNext: _navigateForward,
-          );
-        },
-        onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
-        onDoubleTap: () {
-          final pos = _doubleTapPosition;
-          _doubleTapPosition = null;
-          if (pos != null) {
-            _pageController.toggleDoubleTapZoom(pos);
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          final prevPos = _lastTapPosition;
+          final isDoubleTap = prevPos != null &&
+              (nowMs - _lastTapTimeMs) <= _doubleTapWindowMs &&
+              (details.localPosition - prevPos).distance <= _doubleTapMaxDistance;
+          if (isDoubleTap) {
+            _singleTapTimer?.cancel();
+            _singleTapTimer = null;
+            _lastTapTimeMs = 0;
+            _lastTapPosition = null;
+            _pageController.toggleDoubleTapZoom(details.localPosition);
+            return;
           }
+          _lastTapTimeMs = nowMs;
+          _lastTapPosition = details.localPosition;
+          _singleTapTimer?.cancel();
+          final screenWidth = MediaQuery.sizeOf(context).width;
+          final controlsVisible = state.showControls;
+          final tapNavEnabled = settings.tapNavigationEnabled;
+          final isRtl = state.readerMode.isRtl;
+          _singleTapTimer = Timer(
+            const Duration(milliseconds: _doubleTapWindowMs),
+            () {
+              _singleTapTimer = null;
+              if (!mounted || _isExiting) return;
+              ReaderGestureHandler.handleTap(
+                details: details,
+                screenWidth: screenWidth,
+                controlsVisible: controlsVisible,
+                tapNavigationEnabled: tapNavEnabled,
+                isRtl: isRtl,
+                onToggleControls: _toggleControls,
+                onPrevious: _navigateBackward,
+                onNext: _navigateForward,
+              );
+            },
+          );
         },
         onLongPress: _openSettingsSheet,
         child: _buildMemoizedReaderPageView(state, settings),

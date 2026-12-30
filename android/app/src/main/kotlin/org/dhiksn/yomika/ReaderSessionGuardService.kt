@@ -18,6 +18,25 @@ class ReaderSessionGuardService : Service() {
     companion object {
         private const val PREFS_NAME = "yomika_session_guard"
         private const val KEY_TASK_REMOVED = "task_removed"
+        private const val KEY_LAST_TASK_ID = "last_task_id"
+
+        fun markTaskRemoved(context: Context) {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_TASK_REMOVED, true).commit()
+        }
+
+        fun getLastTaskId(context: Context): Int {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getInt(KEY_LAST_TASK_ID, -1)
+        }
+
+        fun setLastTaskId(context: Context, taskId: Int) {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putInt(KEY_LAST_TASK_ID, taskId).commit()
+        }
 
         fun consumeTaskRemoved(context: Context): Boolean {
             val prefs = context.applicationContext

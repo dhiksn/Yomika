@@ -59,6 +59,14 @@ class MainActivity : FlutterFragmentActivity() {
             TrackerWorkScheduler.ensureScheduled(this)
         }
         runCatching {
+            val prevTaskId = ReaderSessionGuardService.getLastTaskId(applicationContext)
+            val currentTaskId = taskId
+            // Jika taskId berubah, task sebelumnya sudah dihapus dari Recent Apps
+            // (fallback untuk ROM seperti MIUI/HyperOS yang kadang tidak memanggil onTaskRemoved).
+            if (prevTaskId != -1 && prevTaskId != currentTaskId) {
+                ReaderSessionGuardService.markTaskRemoved(applicationContext)
+            }
+            ReaderSessionGuardService.setLastTaskId(applicationContext, currentTaskId)
             startService(Intent(this, ReaderSessionGuardService::class.java))
         }
     }
