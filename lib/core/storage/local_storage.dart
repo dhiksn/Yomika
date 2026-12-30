@@ -2934,7 +2934,7 @@ class LocalStorage {
 
   // --- Active Reader Session (State Restoration persis seperti Kotatsu) ---
   static const _keyActiveReaderSession = 'active_reader_session';
-  static const Duration activeReaderSessionMaxAge = Duration(minutes: 10);
+  static const Duration activeReaderSessionMaxAge = Duration(minutes: 30);
 
   static Map<String, dynamic>? getActiveReaderSession() {
     final raw = _settingsBox.get(_keyActiveReaderSession);
