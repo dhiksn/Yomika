@@ -80,7 +80,7 @@ class ReaderPageView extends StatelessWidget {
     final isWebtoon = readerMode.isWebtoon;
     final webtoonWidth = _computeWebtoonWidth(context);
     final fallbackPlaceholderHeight =
-        webtoonWidth > 0 ? webtoonWidth * 3.0 : screenSize.width * 3.0;
+        webtoonWidth > 0 ? webtoonWidth * 2.8 : screenSize.width * 2.8;
     final memCacheWidth = _computeMemCacheWidth(context);
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;

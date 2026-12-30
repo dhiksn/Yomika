@@ -31,8 +31,7 @@ class ReaderHud extends StatelessWidget {
       left: 12,
       right: 12,
       child: IgnorePointer(
-        child: Opacity(
-          opacity: 0.72,
+        child: RepaintBoundary(
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -41,7 +40,7 @@ class ReaderHud extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
+                    color: Colors.black.withValues(alpha: 0.34),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: ValueListenableBuilder<double>(
@@ -55,11 +54,11 @@ class ReaderHud extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Color(0xB8FFFFFF),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
                           shadows: [
-                            Shadow(color: Colors.black87, blurRadius: 4),
+                            Shadow(color: Color(0xA0000000), blurRadius: 4),
                           ],
                         ),
                       );
@@ -73,7 +72,7 @@ class ReaderHud extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
+                  color: Colors.black.withValues(alpha: 0.34),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -91,12 +90,12 @@ class ReaderHud extends StatelessWidget {
                         return Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(icon, size: 13, color: Colors.white),
+                            Icon(icon, size: 13, color: const Color(0xB8FFFFFF)),
                             const SizedBox(width: 3),
                             Text(
                               '$level%',
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: Color(0xB8FFFFFF),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
                               ),

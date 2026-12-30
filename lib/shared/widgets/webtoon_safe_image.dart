@@ -47,8 +47,11 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
   bool _hasError = false;
   int _generation = 0;
 
-  /// Safe height threshold in pixels below standard mobile GPU texture limit (4096 px).
-  static const int maxSliceHeight = 3000;
+  /// Safe height threshold in pixels matching standard mobile GPU texture limit (4096 px).
+  /// Images up to [sliceTriggerHeight] are rendered directly without GPU `toImage` re-rasterization,
+  /// avoiding 60–96ms raster stalls while scrolling uncached chapters.
+  static const int sliceTriggerHeight = 4096;
+  static const int maxSliceHeight = 3800;
 
   @override
   void didChangeDependencies() {
@@ -120,8 +123,8 @@ class _WebtoonSafeImageState extends State<WebtoonSafeImage> {
       );
     }
 
-    // Normal manga pages (<= 3000 px) require no slicing
-    if (fullImage.height <= maxSliceHeight) {
+    // Normal manga/webtoon pages (<= 4096 px) render directly without GPU slicing
+    if (fullImage.height <= sliceTriggerHeight) {
       final clone = fullImage.clone();
       if (!mounted) {
         clone.dispose();
