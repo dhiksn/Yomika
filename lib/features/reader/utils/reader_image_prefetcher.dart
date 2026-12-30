@@ -339,9 +339,7 @@ class ReaderImagePrefetcher {
   Future<void> _savePageDimensions(String cacheKey, File file) async {
     try {
       if (LocalStorage.getPagePixelSize(cacheKey) != null) return;
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) return;
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final buffer = await ui.ImmutableBuffer.fromFilePath(file.path);
       try {
         final descriptor = await ui.ImageDescriptor.encoded(buffer);
         try {

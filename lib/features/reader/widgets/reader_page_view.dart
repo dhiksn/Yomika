@@ -77,6 +77,19 @@ class _ReaderPageViewState extends State<ReaderPageView>
   double _pagedOverscroll = 0.0;
   bool _pagedSwipeTriggered = false;
 
+  static const double _webtoonChapterSwipeThreshold = 72.0;
+  double _webtoonOverscroll = 0.0;
+  bool _webtoonSwipeTriggered = false;
+
+  int _lastReportedWebtoonPage = -1;
+  double _lastReportedWebtoonProgress = -1.0;
+
+  String? _cachedMetaChapterSlug;
+  double _cachedMetaWidth = -1.0;
+  int _cachedMetaPageCount = -1;
+  List<String> _cachedPageKeys = const [];
+  List<double> _cachedEstimatedHeights = const [];
+
   @override
   void initState() {
     super.initState();
@@ -109,6 +122,11 @@ class _ReaderPageViewState extends State<ReaderPageView>
         oldWidget.readerMode != widget.readerMode) {
       _pagedOverscroll = 0.0;
       _pagedSwipeTriggered = false;
+      _webtoonOverscroll = 0.0;
+      _webtoonSwipeTriggered = false;
+      _lastReportedWebtoonPage = -1;
+      _lastReportedWebtoonProgress = -1.0;
+      _cachedMetaChapterSlug = null;
       _resetZoom();
     }
   }
@@ -208,6 +226,67 @@ class _ReaderPageViewState extends State<ReaderPageView>
     return MediaQuery.orientationOf(context) == Orientation.landscape && size.width > 720 ? 720.0 : size.width;
   }
 
+  void _ensureWebtoonMetaCache(
+    List<MangaPage> pages,
+    double webtoonWidth,
+    double fallbackHeight,
+  ) {
+    if (_cachedMetaChapterSlug == widget.chapterSlug &&
+        _cachedMetaWidth == webtoonWidth &&
+        _cachedMetaPageCount == pages.length) {
+      return;
+    }
+    _cachedMetaChapterSlug = widget.chapterSlug;
+    _cachedMetaWidth = webtoonWidth;
+    _cachedMetaPageCount = pages.length;
+    _cachedPageKeys = List<String>.generate(
+      pages.length,
+      (i) => ReaderImagePrefetcher.resolvePrimaryUrl(pages[i]) ??
+          pages[i].url.trim(),
+      growable: false,
+    );
+    _cachedEstimatedHeights = List<double>.generate(
+      pages.length,
+      (i) {
+        final pixelSize = LocalStorage.getPagePixelSize(_cachedPageKeys[i]);
+        final height = webtoonPlaceholderHeight(
+          displayWidth: webtoonWidth,
+          fallbackHeight: fallbackHeight,
+          pixelSize: pixelSize,
+        );
+        return height.isFinite && height > 0 ? height : fallbackHeight;
+      },
+      growable: false,
+    );
+  }
+
+  double _resolveEstimatedHeight(
+    int index,
+    double webtoonWidth,
+    double fallbackHeight,
+  ) {
+    if (index < 0 || index >= _cachedEstimatedHeights.length) {
+      return 280.0;
+    }
+    final cached = _cachedEstimatedHeights[index];
+    // Refresh from LocalStorage if prefetcher has since decoded real dimensions.
+    if (cached == fallbackHeight && index < _cachedPageKeys.length) {
+      final pixelSize = LocalStorage.getPagePixelSize(_cachedPageKeys[index]);
+      if (pixelSize != null) {
+        final resolved = webtoonPlaceholderHeight(
+          displayWidth: webtoonWidth,
+          fallbackHeight: fallbackHeight,
+          pixelSize: pixelSize,
+        );
+        if (resolved.isFinite && resolved > 0) {
+          _cachedEstimatedHeights[index] = resolved;
+          return resolved;
+        }
+      }
+    }
+    return cached;
+  }
+
   void _onWebtoonScroll() {
     if (!_isWebtoon || !mounted) return;
     final sc = _scrollController;
@@ -225,10 +304,86 @@ class _ReaderPageViewState extends State<ReaderPageView>
     } catch (_) {}
     final total = widget.chapterPages.pages.length;
     if (total > 0) idx = idx.clamp(0, total - 1);
+
     widget.controller.recordEnginePage(idx);
-    widget.controller.refreshIntraPageRatio();
-    widget.onPageChanged(idx);
-    widget.onProgressChanged(progress);
+
+    if (idx != _lastReportedWebtoonPage) {
+      _lastReportedWebtoonPage = idx;
+      widget.onPageChanged(idx);
+    }
+    if ((progress - _lastReportedWebtoonProgress).abs() >= 0.002 ||
+        progress == 0.0 ||
+        progress == 1.0) {
+      _lastReportedWebtoonProgress = progress;
+      widget.onProgressChanged(progress);
+    }
+  }
+
+  bool _onWebtoonScrollNotification(ScrollNotification notification) {
+    if (!widget.pullGestureEnabled || _isZoomed) return false;
+    if (notification.depth != 0) return false;
+    if (notification.metrics.axis != Axis.vertical) return false;
+
+    if (notification is ScrollStartNotification) {
+      _webtoonOverscroll = 0.0;
+      // Hanya reset latch saat user mulai gesture drag baru (bukan momentum fling).
+      if (notification.dragDetails != null) {
+        _webtoonSwipeTriggered = false;
+      }
+    } else if (notification is ScrollEndNotification) {
+      _webtoonOverscroll = 0.0;
+      widget.controller.refreshIntraPageRatio();
+    } else if (notification is OverscrollNotification) {
+      if (notification.dragDetails == null || _webtoonSwipeTriggered) {
+        return false;
+      }
+      final metrics = notification.metrics;
+      if (notification.overscroll > 0 &&
+          metrics.pixels >= metrics.maxScrollExtent - 0.5) {
+        _webtoonOverscroll += notification.overscroll;
+        _checkWebtoonSwipe(forward: true);
+      } else if (notification.overscroll < 0 &&
+          metrics.pixels <= metrics.minScrollExtent + 0.5) {
+        _webtoonOverscroll += notification.overscroll;
+        _checkWebtoonSwipe(forward: false);
+      }
+    } else if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails == null || _webtoonSwipeTriggered) {
+        return false;
+      }
+      final metrics = notification.metrics;
+      final over = metrics.pixels - metrics.maxScrollExtent;
+      final under = metrics.minScrollExtent - metrics.pixels;
+      if (over > 0) {
+        _webtoonOverscroll = over;
+        _checkWebtoonSwipe(forward: true);
+      } else if (under > 0) {
+        _webtoonOverscroll = -under;
+        _checkWebtoonSwipe(forward: false);
+      } else {
+        _webtoonOverscroll = 0.0;
+      }
+    }
+    return false;
+  }
+
+  void _checkWebtoonSwipe({required bool forward}) {
+    if (_webtoonSwipeTriggered) return;
+    if (forward) {
+      if (_webtoonOverscroll >= _webtoonChapterSwipeThreshold &&
+          widget.hasNextChapter) {
+        _webtoonSwipeTriggered = true;
+        _webtoonOverscroll = 0.0;
+        widget.onNextChapter();
+      }
+    } else {
+      if (_webtoonOverscroll <= -_webtoonChapterSwipeThreshold &&
+          widget.hasPreviousChapter) {
+        _webtoonSwipeTriggered = true;
+        _webtoonOverscroll = 0.0;
+        widget.onPreviousChapter();
+      }
+    }
   }
 
   bool _onPagedScrollNotification(ScrollNotification notification) {
@@ -291,14 +446,27 @@ class _ReaderPageViewState extends State<ReaderPageView>
   Widget _buildPageItem(BuildContext context, int index, bool isWebtoon) {
     final pages = widget.chapterPages.pages;
     final page = pages[index];
-    final pageCacheKey = ReaderImagePrefetcher.resolvePrimaryUrl(page) ?? page.url.trim();
     final memCacheWidth = _memCacheWidth(context);
     final webtoonWidth = _webtoonWidth(context);
     final fallbackPlaceholderHeight = webtoonWidth > 0 ? webtoonWidth * 2.8 : MediaQuery.sizeOf(context).width * 2.8;
-    final cachedPixelSize = isWebtoon ? LocalStorage.getPagePixelSize(pageCacheKey) : null;
-    final placeholderHeight = isWebtoon
-        ? webtoonPlaceholderHeight(displayWidth: webtoonWidth, fallbackHeight: fallbackPlaceholderHeight, pixelSize: cachedPixelSize)
-        : fallbackPlaceholderHeight;
+    final double placeholderHeight;
+    if (isWebtoon && _cachedMetaChapterSlug == widget.chapterSlug) {
+      placeholderHeight = _resolveEstimatedHeight(
+        index,
+        webtoonWidth,
+        fallbackPlaceholderHeight,
+      );
+    } else if (isWebtoon) {
+      final pageCacheKey = ReaderImagePrefetcher.resolvePrimaryUrl(page) ?? page.url.trim();
+      final cachedPixelSize = LocalStorage.getPagePixelSize(pageCacheKey);
+      placeholderHeight = webtoonPlaceholderHeight(
+        displayWidth: webtoonWidth,
+        fallbackHeight: fallbackPlaceholderHeight,
+        pixelSize: cachedPixelSize,
+      );
+    } else {
+      placeholderHeight = fallbackPlaceholderHeight;
+    }
 
     return ReaderPageItem(
       key: ValueKey('reader_page_${widget.chapterSlug}_${index}_${widget.pageRetryCounters[index] ?? 0}'),
@@ -339,42 +507,28 @@ class _ReaderPageViewState extends State<ReaderPageView>
       final fallbackHeight = webtoonWidth > 0
           ? webtoonWidth * 2.8
           : MediaQuery.sizeOf(context).width * 2.8;
-      final estimatedHeights = List<double>.generate(pages.length, (i) {
-        final page = pages[i];
-        final cacheKey =
-            ReaderImagePrefetcher.resolvePrimaryUrl(page) ?? page.url.trim();
-        final pixelSize = LocalStorage.getPagePixelSize(cacheKey);
-        final height = webtoonPlaceholderHeight(
-          displayWidth: webtoonWidth,
-          fallbackHeight: fallbackHeight,
-          pixelSize: pixelSize,
-        );
-        return height.isFinite && height > 0 ? height : fallbackHeight;
-      });
+      _ensureWebtoonMetaCache(pages, webtoonWidth, fallbackHeight);
       return _wrapWithZoom(
-        NotificationListener<OverscrollNotification>(
-          onNotification: (n) {
-            if (!widget.pullGestureEnabled || _isZoomed) return false;
-            if (n.overscroll < 0 && widget.hasPreviousChapter && _scrollController.offset <= 0) {
-              widget.onPreviousChapter();
-            } else if (n.overscroll > 0 && widget.hasNextChapter && _scrollController.offset >= _scrollController.position.maxScrollExtent) {
-              widget.onNextChapter();
-            }
-            return false;
-          },
+        NotificationListener<ScrollNotification>(
+          onNotification: _onWebtoonScrollNotification,
           child: CustomScrollView(
             controller: _scrollController,
-            physics: _isZoomed ? const NeverScrollableScrollPhysics() : null,
+            physics: _isZoomed
+                ? const NeverScrollableScrollPhysics()
+                : const BouncingScrollPhysics(),
             slivers: [
               SuperSliverList.builder(
                 listController: _listController,
                 itemCount: itemCount,
+                addAutomaticKeepAlives: false,
+                addRepaintBoundaries: false,
                 extentEstimation: (index, _) {
                   if (index == null) return 0.0;
-                  if (index >= 0 && index < estimatedHeights.length) {
-                    return estimatedHeights[index];
-                  }
-                  return 280.0;
+                  return _resolveEstimatedHeight(
+                    index,
+                    webtoonWidth,
+                    fallbackHeight,
+                  );
                 },
                 itemBuilder: (ctx, index) {
                   if (index >= pages.length) {
