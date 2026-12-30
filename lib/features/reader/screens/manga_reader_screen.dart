@@ -101,6 +101,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   Timer? _scrollIdleTimer;
   Timer? _clockTimer;
   Timer? _batteryTimer;
+  Offset? _doubleTapPosition;
 
   static const _translatorBarDxKey = 'translator_bar_dx';
   static const _translatorBarDyKey = 'translator_bar_dy';
@@ -1149,6 +1150,14 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
             onNext: _navigateForward,
           );
         },
+        onDoubleTapDown: (details) => _doubleTapPosition = details.localPosition,
+        onDoubleTap: () {
+          final pos = _doubleTapPosition;
+          _doubleTapPosition = null;
+          if (pos != null) {
+            _pageController.toggleDoubleTapZoom(pos);
+          }
+        },
         onLongPress: _openSettingsSheet,
         child: _buildMemoizedReaderPageView(state, settings),
       ),
@@ -1177,7 +1186,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
           source: widget.source,
           chapterPages: chapterPages,
           readerMode: state.readerMode,
-          controller: _pageController.engineController,
+          controller: _pageController,
           pullGestureEnabled: settings.pullGestureEnabled,
           hasPreviousChapter: state.hasPreviousChapter,
           hasNextChapter: state.hasNextChapter,
