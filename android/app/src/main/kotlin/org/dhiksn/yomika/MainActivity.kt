@@ -58,6 +58,9 @@ class MainActivity : FlutterFragmentActivity() {
         runCatching {
             TrackerWorkScheduler.ensureScheduled(this)
         }
+        runCatching {
+            startService(Intent(this, ReaderSessionGuardService::class.java))
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -103,6 +106,12 @@ class MainActivity : FlutterFragmentActivity() {
                             applicationInfo.loadLabel(packageManager).toString()
                         }.getOrDefault("Yomika")
                         result.success(label)
+                    }
+                    "consumeTaskRemoved" -> {
+                        val removed = runCatching {
+                            ReaderSessionGuardService.consumeTaskRemoved(applicationContext)
+                        }.getOrDefault(false)
+                        result.success(removed)
                     }
                     "getBatteryLevel" -> {
                         val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager

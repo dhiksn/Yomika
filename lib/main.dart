@@ -71,9 +71,16 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 150 << 20; // 150 MB
   PaintingBinding.instance.imageCache.maximumSize = 120;
   await LocalStorage.init();
-  // Saat proses aplikasi baru dimulai (termasuk setelah di-swipe/hapus dari
-  // recent apps), reset sesi reader aktif agar kembali ke History meski < 30 menit.
-  await LocalStorage.clearActiveReaderSession();
+  // Hanya reset sesi reader aktif jika user benar-benar menghapus aplikasi
+  // dari Recent Apps (bukan saat masih di background / di-kill OS < 30 menit).
+  try {
+    const deviceChannel = MethodChannel('org.dhiksn.yomika/device');
+    final taskRemoved =
+        await deviceChannel.invokeMethod<bool>('consumeTaskRemoved') ?? false;
+    if (taskRemoved) {
+      await LocalStorage.clearActiveReaderSession();
+    }
+  } catch (_) {}
   AppHttpOverrides.install();
 
   // Hide Android system gesture navigation bar while preserving the top status bar

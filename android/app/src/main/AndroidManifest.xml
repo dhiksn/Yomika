@@ -68,6 +68,11 @@
             android:exported="false" />
 
         <service
+            android:name=".ReaderSessionGuardService"
+            android:exported="false"
+            android:stopWithTask="false" />
+
+        <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             android:exported="false"
