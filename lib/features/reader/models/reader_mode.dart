@@ -1,7 +1,7 @@
 import 'package:manga_page_view/manga_page_view.dart';
 import '../../../shared/widgets/reader_mode_icons.dart';
 
-/// Four supported reading modes.
+/// Four supported reading modes backed by `manga_page_view`.
 enum ReaderMode {
   webtoon,
   pagedLtr,

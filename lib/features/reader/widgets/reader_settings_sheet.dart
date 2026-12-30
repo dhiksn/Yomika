@@ -244,37 +244,6 @@ class ReaderSettingsSheet extends ConsumerWidget {
                   ),
                 ],
 
-                const SizedBox(height: 16),
-                Text(
-                  'Engine Reader',
-                  style: TextStyle(
-                    color: theme.colorScheme.primary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: ReaderSettingsState.engineSuperSliver,
-                        label: Text('Baru (Sliver)'),
-                      ),
-                      ButtonSegment(
-                        value: ReaderSettingsState.engineLegacy,
-                        label: Text('Lama (Legacy)'),
-                      ),
-                    ],
-                    selected: {settings.readerEngine},
-                    onSelectionChanged: (v) {
-                      notifier.setReaderEngine(v.first);
-                    },
-                  ),
-                ),
-
                 const SizedBox(height: 8),
                 const Divider(color: Colors.white12),
 

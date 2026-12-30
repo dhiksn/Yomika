@@ -8,12 +8,6 @@ class ReaderSettingsState {
   final bool chapterToastEnabled;
   final bool pullGestureEnabled;
   final String orientation;
-  final String readerEngine;
-
-  static const String engineSuperSliver = 'super_sliver';
-  static const String engineLegacy = 'legacy';
-
-  bool get useLegacyEngine => readerEngine == engineLegacy;
 
   const ReaderSettingsState({
     this.immersiveMode = true,
@@ -22,7 +16,6 @@ class ReaderSettingsState {
     this.chapterToastEnabled = true,
     this.pullGestureEnabled = true,
     this.orientation = 'system',
-    this.readerEngine = engineSuperSliver,
   });
 
   ReaderSettingsState copyWith({
@@ -32,7 +25,6 @@ class ReaderSettingsState {
     bool? chapterToastEnabled,
     bool? pullGestureEnabled,
     String? orientation,
-    String? readerEngine,
   }) {
     return ReaderSettingsState(
       immersiveMode: immersiveMode ?? this.immersiveMode,
@@ -41,25 +33,12 @@ class ReaderSettingsState {
       chapterToastEnabled: chapterToastEnabled ?? this.chapterToastEnabled,
       pullGestureEnabled: pullGestureEnabled ?? this.pullGestureEnabled,
       orientation: orientation ?? this.orientation,
-      readerEngine: readerEngine ?? this.readerEngine,
     );
   }
 }
 
 class ReaderSettingsNotifier extends Notifier<ReaderSettingsState> {
   static const _keyImmersive = 'reader_immersive_mode';
-  static const keyReaderEngine = 'reader_engine';
-
-  static String readStoredEngine() {
-    try {
-      final raw = LocalStorage.prefs.getString(keyReaderEngine);
-      return raw == ReaderSettingsState.engineLegacy
-          ? ReaderSettingsState.engineLegacy
-          : ReaderSettingsState.engineSuperSliver;
-    } catch (_) {
-      return ReaderSettingsState.engineSuperSliver;
-    }
-  }
 
   @override
   ReaderSettingsState build() {
@@ -75,7 +54,6 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettingsState> {
       chapterToastEnabled: _safeRead(() => LocalStorage.isReaderChapterToastEnabled(), true),
       pullGestureEnabled: _safeRead(() => LocalStorage.isPullGestureEnabled(), true),
       orientation: _safeRead(() => LocalStorage.getReaderOrientation(), 'system'),
-      readerEngine: readStoredEngine(),
     );
   }
 
@@ -126,16 +104,6 @@ class ReaderSettingsNotifier extends Notifier<ReaderSettingsState> {
     state = state.copyWith(orientation: orientation);
     try {
       await LocalStorage.setReaderOrientation(orientation);
-    } catch (_) {}
-  }
-
-  Future<void> setReaderEngine(String engine) async {
-    final normalized = engine == ReaderSettingsState.engineLegacy
-        ? ReaderSettingsState.engineLegacy
-        : ReaderSettingsState.engineSuperSliver;
-    state = state.copyWith(readerEngine: normalized);
-    try {
-      await LocalStorage.prefs.setString(keyReaderEngine, normalized);
     } catch (_) {}
   }
 }

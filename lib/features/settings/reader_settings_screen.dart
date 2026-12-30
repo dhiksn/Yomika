@@ -1,20 +1,17 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/storage/local_storage.dart';
 import '../../shared/widgets/glass_modal_style.dart';
-import '../reader/providers/reader_providers.dart';
 import 'widgets/ios_settings_widgets.dart';
 
-class ReaderSettingsScreen extends ConsumerStatefulWidget {
+class ReaderSettingsScreen extends StatefulWidget {
   const ReaderSettingsScreen({super.key});
 
   @override
-  ConsumerState<ReaderSettingsScreen> createState() =>
-      _ReaderSettingsScreenState();
+  State<ReaderSettingsScreen> createState() => _ReaderSettingsScreenState();
 }
 
-class _ReaderSettingsScreenState extends ConsumerState<ReaderSettingsScreen> {
+class _ReaderSettingsScreenState extends State<ReaderSettingsScreen> {
   void _showChoiceDialog({
     required String title,
     required List<Map<String, dynamic>> options,
@@ -82,28 +79,6 @@ class _ReaderSettingsScreenState extends ConsumerState<ReaderSettingsScreen> {
     );
   }
 
-  void _showEngineDialog() {
-    final currentEngine = ref.read(readerSettingsProvider).readerEngine;
-    _showChoiceDialog(
-      title: 'Engine Reader',
-      currentValue: currentEngine,
-      options: const [
-        {
-          'label': 'Baru (SuperSliverList + PageView)',
-          'value': ReaderSettingsState.engineSuperSliver,
-          'desc': 'Scroll webtoon & resume posisi presisi dengan zoom InteractiveViewer',
-        },
-        {
-          'label': 'Lama (manga_page_view)',
-          'value': ReaderSettingsState.engineLegacy,
-          'desc': 'Engine bawaan sebelumnya dengan zoom & drag bab internal',
-        },
-      ],
-      onSelected: (value) =>
-          ref.read(readerSettingsProvider.notifier).setReaderEngine(value as String),
-    );
-  }
-
   void _showOrientationDialog() {
     _showChoiceDialog(
       title: 'Orientasi Layar Pembaca',
@@ -150,30 +125,10 @@ class _ReaderSettingsScreenState extends ConsumerState<ReaderSettingsScreen> {
     final isKeepScreenOn = LocalStorage.isKeepScreenOn();
     final currentCdn = LocalStorage.getReaderCdn();
     final currentShinigamiServer = LocalStorage.getShinigamiServer();
-    final currentEngine = ref.watch(readerSettingsProvider).readerEngine;
 
     return IosSettingsScaffold(
       title: 'Pengaturan Pembaca',
       children: [
-        const IosSettingsSectionHeader('Engine Pembaca'),
-        IosSettingsGroup(
-          children: [
-            IosSettingsTile(
-              leading: const IosSettingsIconBadge(
-                icon: Icons.layers_rounded,
-                color: Color(0xFF0A84FF),
-              ),
-              title: 'Engine Reader',
-              subtitle: currentEngine == ReaderSettingsState.engineLegacy
-                  ? 'Lama (manga_page_view)'
-                  : 'Baru (SuperSliverList + PageView)',
-              onTap: _showEngineDialog,
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 24),
-
         const IosSettingsSectionHeader('Layar & Orientasi'),
         IosSettingsGroup(
           children: [

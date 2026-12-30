@@ -101,12 +101,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   Timer? _scrollIdleTimer;
   Timer? _clockTimer;
   Timer? _batteryTimer;
-  Timer? _singleTapTimer;
-  int _lastTapTimeMs = 0;
-  Offset? _lastTapPosition;
-  static const int _doubleTapWindowMs = 190;
-  static const double _doubleTapMaxDistance = 48.0;
-  bool? _lastUseLegacyEngine;
 
   static const _translatorBarDxKey = 'translator_bar_dx';
   static const _translatorBarDyKey = 'translator_bar_dy';
@@ -211,7 +205,6 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     _scrollIdleTimer?.cancel();
     _clockTimer?.cancel();
     _batteryTimer?.cancel();
-    _singleTapTimer?.cancel();
 
     NetworkService.isConnectedNotifier.removeListener(_onConnectivityChanged);
     WidgetsBinding.instance.removeObserver(this);
@@ -1144,57 +1137,16 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTapUp: (details) {
-          // Engine lama (manga_page_view) menangani double-tap & pinch zoom
-          // secara internal, jadi single tap bisa langsung dieksekusi 0 ms.
-          if (settings.useLegacyEngine) {
-            ReaderGestureHandler.handleTap(
-              details: details,
-              screenWidth: MediaQuery.sizeOf(context).width,
-              controlsVisible: state.showControls,
-              tapNavigationEnabled: settings.tapNavigationEnabled,
-              isRtl: state.readerMode.isRtl,
-              onToggleControls: _toggleControls,
-              onPrevious: _navigateBackward,
-              onNext: _navigateForward,
-            );
-            return;
-          }
-          final nowMs = DateTime.now().millisecondsSinceEpoch;
-          final prevPos = _lastTapPosition;
-          final isDoubleTap = prevPos != null &&
-              (nowMs - _lastTapTimeMs) <= _doubleTapWindowMs &&
-              (details.localPosition - prevPos).distance <= _doubleTapMaxDistance;
-          if (isDoubleTap) {
-            _singleTapTimer?.cancel();
-            _singleTapTimer = null;
-            _lastTapTimeMs = 0;
-            _lastTapPosition = null;
-            _pageController.toggleDoubleTapZoom(details.localPosition);
-            return;
-          }
-          _lastTapTimeMs = nowMs;
-          _lastTapPosition = details.localPosition;
-          _singleTapTimer?.cancel();
-          final screenWidth = MediaQuery.sizeOf(context).width;
-          final controlsVisible = state.showControls;
-          final tapNavEnabled = settings.tapNavigationEnabled;
-          final isRtl = state.readerMode.isRtl;
-          _singleTapTimer = Timer(
-            const Duration(milliseconds: _doubleTapWindowMs),
-            () {
-              _singleTapTimer = null;
-              if (!mounted || _isExiting) return;
-              ReaderGestureHandler.handleTap(
-                details: details,
-                screenWidth: screenWidth,
-                controlsVisible: controlsVisible,
-                tapNavigationEnabled: tapNavEnabled,
-                isRtl: isRtl,
-                onToggleControls: _toggleControls,
-                onPrevious: _navigateBackward,
-                onNext: _navigateForward,
-              );
-            },
+          if (_scrollingNotifier.value && state.readerMode.isWebtoon) return;
+          ReaderGestureHandler.handleTap(
+            details: details,
+            screenWidth: MediaQuery.sizeOf(context).width,
+            controlsVisible: state.showControls,
+            tapNavigationEnabled: settings.tapNavigationEnabled,
+            isRtl: state.readerMode.isRtl,
+            onToggleControls: _toggleControls,
+            onPrevious: _navigateBackward,
+            onNext: _navigateForward,
           );
         },
         onLongPress: _openSettingsSheet,
@@ -1207,42 +1159,11 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     ReaderState state,
     ReaderSettingsState settings,
   ) {
-    final prevUseLegacy = _lastUseLegacyEngine;
-    final nextUseLegacy = settings.useLegacyEngine;
-    final engineChanged = prevUseLegacy != null && prevUseLegacy != nextUseLegacy;
     final chapterPages = state.chapterPages!;
-    if (engineChanged && chapterPages.pages.isNotEmpty) {
-      final targetIdx = state.currentPageIndex;
-      final intraRatio = state.readerMode.isWebtoon
-          ? _pageController.currentIntraPageRatio
-          : 0.0;
-      final totalPages = chapterPages.pages.length;
-      final mode = state.readerMode;
-      _pageController.useLegacyEngine = nextUseLegacy;
-      _lastUseLegacyEngine = nextUseLegacy;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _isExiting) return;
-        _pageController.applyResume(
-          totalPages: totalPages,
-          mode: mode,
-          startAtEnd: false,
-          initialPage: targetIdx + 1,
-          initialPageOffsetRatio: mode.isWebtoon ? intraRatio : null,
-          initialPageOffset: 0,
-          initialScrollOffset: 0,
-          onResumeApplied: () {},
-          isMounted: () => mounted && !_isExiting,
-        );
-      });
-    } else {
-      _pageController.useLegacyEngine = nextUseLegacy;
-      _lastUseLegacyEngine = nextUseLegacy;
-    }
     final viewKey = (
       state.currentChapter.slug,
       chapterPages,
       state.readerMode,
-      settings.useLegacyEngine,
       settings.pullGestureEnabled,
       state.hasPreviousChapter,
       state.hasNextChapter,
@@ -1256,8 +1177,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
           source: widget.source,
           chapterPages: chapterPages,
           readerMode: state.readerMode,
-          controller: _pageController,
-          useLegacyEngine: settings.useLegacyEngine,
+          controller: _pageController.engineController,
           pullGestureEnabled: settings.pullGestureEnabled,
           hasPreviousChapter: state.hasPreviousChapter,
           hasNextChapter: state.hasNextChapter,
