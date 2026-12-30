@@ -890,6 +890,7 @@ class LocalStorage {
     }
 
     await _settingsBox.delete(_modeKey('favorite_categories', modeId));
+    await _prefs.remove(_modeKey('favorite_categories', modeId));
     await _settingsBox.delete(_modeKey('deleted_favorite_tombstones', modeId));
     await _settingsBox.delete(_modeKey('deleted_history_tombstones', modeId));
     await _settingsBox.delete(_modeKey('deleted_category_tombstones', modeId));
@@ -1663,13 +1664,26 @@ class LocalStorage {
 
   static List<String> getFavoriteCategories({String? modeId}) {
     final m = modeId ?? getActiveContentModeId();
-    final raw = _settingsBox.get(_modeKey('favorite_categories', m));
+    final key = _modeKey('favorite_categories', m);
+    final raw = _settingsBox.get(key);
     if (raw is List) {
       final list = raw
           .map((e) => e.toString())
           .where((s) => s.trim().isNotEmpty && s != 'Semua' && s != 'Semua kesukaan')
           .toList();
-      return list;
+      if (list.isNotEmpty) return list;
+    }
+    // Fallback dari SharedPreferences jika box Hive `settings` sempat ter-reset
+    // saat update aplikasi / proses terhenti mendadak.
+    final prefList = _prefs.getStringList(key);
+    if (prefList != null && prefList.isNotEmpty) {
+      final cleaned = prefList
+          .where((s) => s.trim().isNotEmpty && s != 'Semua' && s != 'Semua kesukaan')
+          .toList();
+      if (cleaned.isNotEmpty) {
+        _settingsBox.put(key, cleaned);
+        return cleaned;
+      }
     }
     return <String>[];
   }
@@ -1679,7 +1693,9 @@ class LocalStorage {
 
   static Future<void> saveFavoriteCategories(List<String> categories, {String? modeId}) async {
     final m = modeId ?? getActiveContentModeId();
-    await _settingsBox.put(_modeKey('favorite_categories', m), categories);
+    final key = _modeKey('favorite_categories', m);
+    await _settingsBox.put(key, categories);
+    await _prefs.setStringList(key, categories);
     favoriteCategoriesNotifier.value++;
   }
 
