@@ -106,6 +106,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
   Offset? _lastTapPosition;
   static const int _doubleTapWindowMs = 190;
   static const double _doubleTapMaxDistance = 48.0;
+  bool? _lastUseLegacyEngine;
 
   static const _translatorBarDxKey = 'translator_bar_dx';
   static const _translatorBarDyKey = 'translator_bar_dy';
@@ -1143,6 +1144,21 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTapUp: (details) {
+          // Engine lama (manga_page_view) menangani double-tap & pinch zoom
+          // secara internal, jadi single tap bisa langsung dieksekusi 0 ms.
+          if (settings.useLegacyEngine) {
+            ReaderGestureHandler.handleTap(
+              details: details,
+              screenWidth: MediaQuery.sizeOf(context).width,
+              controlsVisible: state.showControls,
+              tapNavigationEnabled: settings.tapNavigationEnabled,
+              isRtl: state.readerMode.isRtl,
+              onToggleControls: _toggleControls,
+              onPrevious: _navigateBackward,
+              onNext: _navigateForward,
+            );
+            return;
+          }
           final nowMs = DateTime.now().millisecondsSinceEpoch;
           final prevPos = _lastTapPosition;
           final isDoubleTap = prevPos != null &&
@@ -1191,11 +1207,42 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
     ReaderState state,
     ReaderSettingsState settings,
   ) {
+    final prevUseLegacy = _lastUseLegacyEngine;
+    final nextUseLegacy = settings.useLegacyEngine;
+    final engineChanged = prevUseLegacy != null && prevUseLegacy != nextUseLegacy;
     final chapterPages = state.chapterPages!;
+    if (engineChanged && chapterPages.pages.isNotEmpty) {
+      final targetIdx = state.currentPageIndex;
+      final intraRatio = state.readerMode.isWebtoon
+          ? _pageController.currentIntraPageRatio
+          : 0.0;
+      final totalPages = chapterPages.pages.length;
+      final mode = state.readerMode;
+      _pageController.useLegacyEngine = nextUseLegacy;
+      _lastUseLegacyEngine = nextUseLegacy;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isExiting) return;
+        _pageController.applyResume(
+          totalPages: totalPages,
+          mode: mode,
+          startAtEnd: false,
+          initialPage: targetIdx + 1,
+          initialPageOffsetRatio: mode.isWebtoon ? intraRatio : null,
+          initialPageOffset: 0,
+          initialScrollOffset: 0,
+          onResumeApplied: () {},
+          isMounted: () => mounted && !_isExiting,
+        );
+      });
+    } else {
+      _pageController.useLegacyEngine = nextUseLegacy;
+      _lastUseLegacyEngine = nextUseLegacy;
+    }
     final viewKey = (
       state.currentChapter.slug,
       chapterPages,
       state.readerMode,
+      settings.useLegacyEngine,
       settings.pullGestureEnabled,
       state.hasPreviousChapter,
       state.hasNextChapter,
@@ -1210,6 +1257,7 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
           chapterPages: chapterPages,
           readerMode: state.readerMode,
           controller: _pageController,
+          useLegacyEngine: settings.useLegacyEngine,
           pullGestureEnabled: settings.pullGestureEnabled,
           hasPreviousChapter: state.hasPreviousChapter,
           hasNextChapter: state.hasNextChapter,

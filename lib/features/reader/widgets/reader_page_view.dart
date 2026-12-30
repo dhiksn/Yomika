@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:manga_page_view/manga_page_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 import '../../../core/storage/local_storage.dart';
@@ -6,17 +7,19 @@ import '../../../shared/models/chapter_pages.dart';
 import '../models/reader_mode.dart';
 import '../utils/reader_image_prefetcher.dart';
 import '../utils/reader_progress_helper.dart';
+import 'reader_chapter_toast.dart';
 import 'reader_page_item.dart';
 
-/// Rebuilt reader engine: webtoon uses CustomScrollView + SuperSliverList +
-/// ListController; paged modes use PageView.builder. No dependency on
-/// manga_page_view.
+/// Unified reader view supporting two selectable engines:
+/// - `useLegacyEngine == false`: CustomScrollView + SuperSliverList / PageView.builder
+/// - `useLegacyEngine == true`: legacy `manga_page_view` package
 class ReaderPageView extends StatefulWidget {
   final String chapterSlug;
   final String source;
   final ChapterPages chapterPages;
   final ReaderMode readerMode;
   final dynamic controller; // ReaderPageController
+  final bool useLegacyEngine;
   final bool pullGestureEnabled;
   final bool hasPreviousChapter;
   final bool hasNextChapter;
@@ -37,6 +40,7 @@ class ReaderPageView extends StatefulWidget {
     required this.chapterPages,
     required this.readerMode,
     required this.controller,
+    this.useLegacyEngine = false,
     required this.pullGestureEnabled,
     required this.hasPreviousChapter,
     required this.hasNextChapter,
@@ -324,6 +328,10 @@ class _ReaderPageViewState extends State<ReaderPageView>
     final isWebtoon = _isWebtoon;
     final isPagedVertical = _isVerticalPager;
 
+    if (widget.useLegacyEngine) {
+      return _buildLegacyMangaPageView(context, pages, isWebtoon);
+    }
+
     if (isWebtoon) {
       final showEndBanner = !widget.hasNextChapter;
       final itemCount = pages.length + (showEndBanner ? 1 : 0);
@@ -429,6 +437,108 @@ class _ReaderPageViewState extends State<ReaderPageView>
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildLegacyMangaPageView(
+    BuildContext context,
+    List<MangaPage> pages,
+    bool isWebtoon,
+  ) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final webtoonWidth = _webtoonWidth(context);
+    final fallbackPlaceholderHeight =
+        webtoonWidth > 0 ? webtoonWidth * 2.8 : screenSize.width * 2.8;
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final enablePrevDrag = widget.pullGestureEnabled && widget.hasPreviousChapter;
+    final enableNextDrag = widget.pullGestureEnabled && widget.hasNextChapter;
+
+    return MangaPageView(
+      key: ValueKey('mpv_${widget.chapterSlug}_${widget.readerMode.storageValue}'),
+      controller: widget.controller.engineController as MangaPageViewController,
+      mode: widget.readerMode.engineMode,
+      direction: widget.readerMode.engineDirection,
+      pageCount: pages.length,
+      options: MangaPageViewOptions(
+        initialPageSize: isWebtoon
+            ? Size(webtoonWidth, fallbackPlaceholderHeight)
+            : screenSize,
+        precacheAhead: isWebtoon ? 5 : 6,
+        precacheBehind: isWebtoon ? 4 : 5,
+        mainAxisOverscroll: isWebtoon || enablePrevDrag || enableNextDrag,
+        crossAxisOverscroll: false,
+        spacing: 0.0,
+        padding: EdgeInsets.zero,
+        minZoomLevel: 1.0,
+        maxZoomLevel: 3.5,
+        presetZoomLevels: const [1.0, 2.2],
+        initialFadeInDuration: Duration.zero,
+        edgeIndicatorContainerSize: 100.0,
+      ),
+      pageBuilder: (ctx, index) {
+        final item = _buildPageItem(ctx, index, isWebtoon);
+        final isLastOfLatest = index == pages.length - 1 && !widget.hasNextChapter;
+
+        if (!isWebtoon) {
+          if (!isLastOfLatest) return item;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              item,
+              const _ChapterEndBanner(),
+            ],
+          );
+        }
+
+        final webtoonItem = Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: isLandscape ? 720 : double.infinity,
+            ),
+            child: item,
+          ),
+        );
+
+        if (!isLastOfLatest) return webtoonItem;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            webtoonItem,
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isLandscape ? 720 : double.infinity,
+                ),
+                child: const _ChapterEndBanner(),
+              ),
+            ),
+          ],
+        );
+      },
+      onPageChange: widget.onPageChanged,
+      onProgressChange: widget.onProgressChanged,
+      startEdgeDragIndicatorBuilder: enablePrevDrag
+          ? (ctx, info) => ReaderEdgeDragPill(
+                info: info,
+                readyLabel: 'Lepas untuk bab sebelumnya',
+                idleLabel: 'Tarik untuk bab sebelumnya',
+                icon: Icons.arrow_upward_rounded,
+              )
+          : null,
+      endEdgeDragIndicatorBuilder: enableNextDrag
+          ? (ctx, info) => ReaderEdgeDragPill(
+                info: info,
+                readyLabel: 'Lepas untuk bab berikutnya',
+                idleLabel: 'Tarik untuk bab berikutnya',
+                icon: Icons.arrow_downward_rounded,
+              )
+          : null,
+      onStartEdgeDrag: enablePrevDrag ? widget.onPreviousChapter : null,
+      onEndEdgeDrag: enableNextDrag ? widget.onNextChapter : null,
     );
   }
 }

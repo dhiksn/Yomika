@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:manga_page_view/manga_page_view.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 import '../models/reader_mode.dart';
 
 class ReaderPageController {
+  final MangaPageViewController engineController = MangaPageViewController();
   final ScrollController scrollController = ScrollController();
   final ListController listController = ListController();
   final PageController pageController = PageController();
+
+  bool useLegacyEngine = false;
 
   bool _isApplyingResume = false;
   bool get isApplyingResume => _isApplyingResume;
@@ -79,6 +83,7 @@ class ReaderPageController {
   }
 
   double get currentIntraPageRatio {
+    if (useLegacyEngine) return engineController.currentIntraPageRatio;
     if (!_resumeMode.isWebtoon) return 0.0;
     final computed = _computeIntraPageRatio();
     if (computed != null) {
@@ -90,7 +95,7 @@ class ReaderPageController {
 
   /// Captures the latest intra-page ratio while the webtoon list is attached.
   void refreshIntraPageRatio() {
-    if (!_resumeMode.isWebtoon) return;
+    if (useLegacyEngine || !_resumeMode.isWebtoon) return;
     final computed = _computeIntraPageRatio();
     if (computed != null) {
       _lastIntraPageRatio = computed;
@@ -100,8 +105,35 @@ class ReaderPageController {
   void _jumpWebtoonToItem(int index, double intraPageRatio) {
     if (!listController.isAttached || !scrollController.hasClients) return;
     final ratio = intraPageRatio.clamp(0.0, 1.0);
-    final extent = listController.extentForIndex(index).$1;
-    final rectTop = extent > 0 ? extent * ratio : 0.0;
+    if (ratio >= 0.99) {
+      listController.jumpToItem(
+        index: index,
+        scrollController: scrollController,
+        alignment: 1.0,
+      );
+      return;
+    }
+    if (ratio <= 0.0) {
+      listController.jumpToItem(
+        index: index,
+        scrollController: scrollController,
+        alignment: 0.0,
+      );
+      return;
+    }
+    double extent = 0.0;
+    try {
+      extent = listController.extentForIndex(index).$1;
+    } catch (_) {}
+    if (extent <= 0) {
+      listController.jumpToItem(
+        index: index,
+        scrollController: scrollController,
+        alignment: ratio,
+      );
+      return;
+    }
+    final rectTop = extent * ratio;
     listController.jumpToItem(
       index: index,
       scrollController: scrollController,
@@ -189,6 +221,11 @@ class ReaderPageController {
     _pendingJumpPage = pageIndex;
     _jumpUnlockTimer?.cancel();
     _jumpUnlockTimer = Timer(duration + const Duration(milliseconds: 1200), () => _pendingJumpPage = null);
+    if (useLegacyEngine) {
+      engineController.moveToPage(pageIndex, duration: duration, curve: curve);
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
     if (_resumeMode.isWebtoon) {
       if (listController.isAttached && scrollController.hasClients) {
         listController.jumpToItem(index: pageIndex, scrollController: scrollController, alignment: 0.0);
@@ -202,6 +239,16 @@ class ReaderPageController {
     _pendingJumpPage = pageIndex;
     _jumpUnlockTimer?.cancel();
     _jumpUnlockTimer = Timer(duration + const Duration(milliseconds: 1200), () => _pendingJumpPage = null);
+    if (useLegacyEngine) {
+      engineController.moveToPageWithRatio(
+        pageIndex,
+        intraPageRatio,
+        duration: duration,
+        curve: curve,
+      );
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
     if (_resumeMode.isWebtoon) {
       _jumpWebtoonToItem(pageIndex, intraPageRatio);
     } else {
@@ -214,6 +261,15 @@ class ReaderPageController {
       _pendingJumpPage = expectedPage;
       _jumpUnlockTimer?.cancel();
       _jumpUnlockTimer = Timer(duration + const Duration(milliseconds: 1200), () => _pendingJumpPage = null);
+    }
+    if (useLegacyEngine) {
+      engineController.moveToProgress(
+        progress.clamp(0.0, 1.0),
+        duration: duration,
+        curve: curve,
+      );
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
     }
     if (_resumeMode.isWebtoon) {
       final maxIdx = _resumeTotalPages > 0 ? _resumeTotalPages - 1 : 0;
@@ -240,6 +296,11 @@ class ReaderPageController {
   }
 
   void scrollBy(double delta, {Duration duration = Duration.zero, Curve curve = Curves.easeInOut}) {
+    if (useLegacyEngine) {
+      engineController.scrollBy(delta, duration: duration, curve: curve);
+      WidgetsBinding.instance.ensureVisualUpdate();
+      return;
+    }
     if (scrollController.hasClients) {
       scrollController.animateTo(
         (scrollController.offset + delta).clamp(scrollController.position.minScrollExtent, scrollController.position.maxScrollExtent),
@@ -247,6 +308,52 @@ class ReaderPageController {
         curve: curve,
       );
     }
+  }
+
+  void _jumpWebtoonToEndWhenReady(
+    int epoch,
+    bool Function() isMounted, {
+    required int retriesLeft,
+  }) {
+    if (!isMounted() || epoch != _resumeEpoch || _userInteractedDuringResume) {
+      return;
+    }
+    if (useLegacyEngine) {
+      moveToProgress(1.0);
+      return;
+    }
+    if (listController.isAttached && scrollController.hasClients) {
+      moveToProgress(1.0);
+      return;
+    }
+    if (retriesLeft <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _jumpWebtoonToEndWhenReady(epoch, isMounted, retriesLeft: retriesLeft - 1);
+    });
+  }
+
+  void _jumpPagedWhenReady(
+    int pageIndex,
+    int epoch,
+    bool Function() isMounted, {
+    required int retriesLeft,
+  }) {
+    if (!isMounted() || epoch != _resumeEpoch || _userInteractedDuringResume) {
+      return;
+    }
+    if (useLegacyEngine || pageController.hasClients) {
+      moveToPage(pageIndex);
+      return;
+    }
+    if (retriesLeft <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _jumpPagedWhenReady(
+        pageIndex,
+        epoch,
+        isMounted,
+        retriesLeft: retriesLeft - 1,
+      );
+    });
   }
 
   bool applyResume({
@@ -286,13 +393,13 @@ class ReaderPageController {
       if (!isMounted() || epoch != _resumeEpoch) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!isMounted() || epoch != _resumeEpoch) return;
-        if (startAtEnd) {
-          if (mode.isWebtoon) {
-            moveToProgress(1.0);
-          } else {
-            moveToPage(totalPages - 1);
-          }
-        } else if (mode.isWebtoon && initialPage > 0 && initialPageOffsetRatio != null) {
+        if (_resumeStartAtEnd) {
+        if (mode.isWebtoon) {
+          _jumpWebtoonToEndWhenReady(epoch, isMounted, retriesLeft: 8);
+        } else {
+          _jumpPagedWhenReady(totalPages - 1, epoch, isMounted, retriesLeft: 8);
+        }
+      } else if (mode.isWebtoon && initialPage > 0 && initialPageOffsetRatio != null) {
           final targetIdx = (initialPage - 1).clamp(0, totalPages - 1);
           moveToPageWithRatio(targetIdx, initialPageOffsetRatio);
         } else if (initialPage > 0) {
@@ -351,6 +458,7 @@ class ReaderPageController {
     _reanchorDebounceTimer?.cancel();
     _stabilizationExpireTimer?.cancel();
     _jumpUnlockTimer?.cancel();
+    engineController.dispose();
     scrollController.dispose();
     pageController.dispose();
   }

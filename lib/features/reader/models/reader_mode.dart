@@ -1,3 +1,4 @@
+import 'package:manga_page_view/manga_page_view.dart';
 import '../../../shared/widgets/reader_mode_icons.dart';
 
 /// Four supported reading modes.
@@ -33,6 +34,21 @@ enum ReaderMode {
         ReaderMode.pagedLtr => ReaderModeIconKind.ltr,
         ReaderMode.pagedRtl => ReaderModeIconKind.rtl,
         ReaderMode.verticalPager => ReaderModeIconKind.vertical,
+      };
+
+  MangaPageViewMode get engineMode => switch (this) {
+        ReaderMode.webtoon => MangaPageViewMode.continuous,
+        ReaderMode.pagedLtr ||
+        ReaderMode.pagedRtl ||
+        ReaderMode.verticalPager =>
+          MangaPageViewMode.paged,
+      };
+
+  MangaPageViewDirection get engineDirection => switch (this) {
+        ReaderMode.webtoon => MangaPageViewDirection.down,
+        ReaderMode.pagedLtr => MangaPageViewDirection.right,
+        ReaderMode.pagedRtl => MangaPageViewDirection.left,
+        ReaderMode.verticalPager => MangaPageViewDirection.down,
       };
 
   bool get isWebtoon => this == ReaderMode.webtoon;

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:manga_page_view/manga_page_view.dart';
 
 /// Animated floating toast displayed briefly when transitioning between chapters.
 class ReaderChapterToast extends StatelessWidget {
@@ -54,6 +55,95 @@ class ReaderChapterToast extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact pill indicator used by [MangaPageView] edge drag gestures.
+class ReaderEdgeDragPill extends StatelessWidget {
+  final MangaPageViewEdgeGestureInfo info;
+  final String readyLabel;
+  final String idleLabel;
+  final IconData icon;
+
+  const ReaderEdgeDragPill({
+    super.key,
+    required this.info,
+    required this.readyLabel,
+    required this.idleLabel,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = info.progress.clamp(0.0, 1.0);
+    if (progress <= 0.02) return const SizedBox.shrink();
+
+    final triggered = info.isTriggered;
+    final isHorizontal = info.edge.isHorizontal;
+    final fgColor = triggered
+        ? theme.colorScheme.onPrimaryContainer
+        : Colors.white;
+    final labelText = Text(
+      triggered ? readyLabel : idleLabel,
+      textAlign: isHorizontal ? TextAlign.center : TextAlign.start,
+      maxLines: isHorizontal ? 3 : 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: isHorizontal ? 11 : 12.5,
+        fontWeight: FontWeight.w600,
+        color: fgColor,
+      ),
+    );
+
+    return Center(
+      child: Opacity(
+        opacity: (progress * 1.5).clamp(0.0, 1.0),
+        child: Container(
+          margin: isHorizontal ? const EdgeInsets.symmetric(horizontal: 4) : null,
+          padding: EdgeInsets.symmetric(
+            horizontal: isHorizontal ? 8 : 14,
+            vertical: isHorizontal ? 10 : 8,
+          ),
+          decoration: BoxDecoration(
+            color: triggered
+                ? theme.colorScheme.primaryContainer
+                : const Color(0xDE16181D),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: triggered
+                  ? theme.colorScheme.primary
+                  : Colors.white.withValues(alpha: 0.16),
+              width: 1,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          child: isHorizontal
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 16, color: fgColor),
+                    const SizedBox(height: 6),
+                    labelText,
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 16, color: fgColor),
+                    const SizedBox(width: 8),
+                    Flexible(child: labelText),
+                  ],
+                ),
         ),
       ),
     );
