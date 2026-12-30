@@ -281,7 +281,16 @@ class _MainScreenState extends State<MainScreen>
       _expireReaderSessionIfNeeded();
     } else if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
-      _backgroundedAt ??= DateTime.now();
+      if (_backgroundedAt == null) {
+        _backgroundedAt = DateTime.now();
+        final session = LocalStorage.getActiveReaderSession();
+        if (session != null && session['isOpen'] == true) {
+          final nowMs = _backgroundedAt!.millisecondsSinceEpoch;
+          session['timestamp'] = nowMs;
+          session['updatedAt'] = nowMs;
+          LocalStorage.saveActiveReaderSession(session);
+        }
+      }
       if (state == AppLifecycleState.paused &&
           LocalStorage.isAppLockEnabled() &&
           LocalStorage.getAppLockPin() != null) {
@@ -302,10 +311,7 @@ class _MainScreenState extends State<MainScreen>
     final session = LocalStorage.getActiveReaderSession();
     if (session == null || session['isOpen'] != true) return;
     final elapsed = DateTime.now().difference(backgroundedAt);
-    final expired =
-        elapsed > LocalStorage.activeReaderSessionMaxAge ||
-        LocalStorage.isActiveReaderSessionExpired(session);
-    if (!expired) return;
+    if (elapsed <= LocalStorage.activeReaderSessionMaxAge) return;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;

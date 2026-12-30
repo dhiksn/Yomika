@@ -1134,6 +1134,25 @@ class LocalStorage {
     await _settingsBox.put(keyChapterSortAscending, ascending);
   }
 
+  // --- Reader END Banner Font Style (SharedPreferences backed) ---
+  static const String keyEndBannerFontStyle = 'end_banner_font_style';
+
+  static String getEndBannerFontStyle() {
+    final val = _prefs.getString(keyEndBannerFontStyle) ??
+        (_settingsBox.get(keyEndBannerFontStyle) as String?);
+    if (val == 'regular' || val == 'bold' || val == 'italic') return val!;
+    return 'bold';
+  }
+
+  static Future<void> setEndBannerFontStyle(String style) async {
+    final normalized =
+        (style == 'regular' || style == 'bold' || style == 'italic')
+            ? style
+            : 'bold';
+    await _prefs.setString(keyEndBannerFontStyle, normalized);
+    await _settingsBox.put(keyEndBannerFontStyle, normalized);
+  }
+
   // --- Pinned Sources ---
 
   static List<String> getPinnedSources({String? modeId}) {

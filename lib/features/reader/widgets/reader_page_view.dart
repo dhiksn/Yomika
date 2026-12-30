@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:manga_page_view/manga_page_view.dart';
 import '../../../core/storage/local_storage.dart';
@@ -140,15 +141,45 @@ class ReaderPageView extends StatelessWidget {
           onFailed: () => onPageFailed(index),
         );
 
-        if (!isWebtoon) return item;
+        final isLastOfLatest = index == pages.length - 1 && !hasNextChapter;
 
-        return Center(
+        if (!isWebtoon) {
+          if (!isLastOfLatest) return item;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              item,
+              const _ChapterEndBanner(),
+            ],
+          );
+        }
+
+        final webtoonItem = Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: isLandscape ? 720 : double.infinity,
             ),
             child: item,
           ),
+        );
+
+        if (!isLastOfLatest) return webtoonItem;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            webtoonItem,
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: isLandscape ? 720 : double.infinity,
+                ),
+                child: const _ChapterEndBanner(),
+              ),
+            ),
+          ],
         );
       },
       onPageChange: onPageChanged,
@@ -171,6 +202,69 @@ class ReaderPageView extends StatelessWidget {
           : null,
       onStartEdgeDrag: enablePrevDrag ? onPreviousChapter : null,
       onEndEdgeDrag: enableNextDrag ? onNextChapter : null,
+    );
+  }
+}
+
+/// Clean dark "END" footer shown below the final page of the latest chapter,
+/// blending seamlessly into the reader background with Anime Ace typography.
+class _ChapterEndBanner extends StatelessWidget {
+  const _ChapterEndBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
+    return Container(
+      width: double.infinity,
+      color: Colors.black,
+      padding: EdgeInsets.fromLTRB(24, 36, 24, bottomPad + 44),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Divider(color: Color(0xFF262A33), thickness: 1),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'BAB TERBARU SELESAI',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6,
+                    color: const Color(0xFF8B93A4),
+                  ),
+                ),
+              ),
+              const Expanded(
+                child: Divider(color: Color(0xFF262A33), thickness: 1),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Builder(
+            builder: (context) {
+              final style = LocalStorage.getEndBannerFontStyle();
+              return Text(
+                'END',
+                style: TextStyle(
+                  fontFamily: 'AnimeAce',
+                  fontSize: 42,
+                  height: 1.0,
+                  fontWeight:
+                      style == 'bold' ? FontWeight.w700 : FontWeight.w400,
+                  fontStyle:
+                      style == 'italic' ? FontStyle.italic : FontStyle.normal,
+                  letterSpacing: 2.0,
+                  color: const Color(0xFFF2F4F8),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

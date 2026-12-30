@@ -207,6 +207,109 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
     );
   }
 
+  void _showEndBannerFontDialog() {
+    final current = LocalStorage.getEndBannerFontStyle();
+    final options = [
+      {
+        'value': 'regular',
+        'label': 'Anime Ace Regular',
+        'desc': 'Tegas dan bersih',
+        'weight': FontWeight.w400,
+        'style': FontStyle.normal,
+      },
+      {
+        'value': 'bold',
+        'label': 'Anime Ace Bold',
+        'desc': 'Tebal dan seimbang (default)',
+        'weight': FontWeight.w700,
+        'style': FontStyle.normal,
+      },
+      {
+        'value': 'italic',
+        'label': 'Anime Ace Italic',
+        'desc': 'Miring bergaya komik/manga',
+        'weight': FontWeight.w400,
+        'style': FontStyle.italic,
+      },
+    ];
+
+    showGlassCompactDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      title: 'Font Teks END',
+      content: Builder(
+        builder: (dialogCtx) {
+          final theme = Theme.of(dialogCtx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: options.map((opt) {
+              final val = opt['value'] as String;
+              final isSelected = current == val;
+              return ListTile(
+                dense: true,
+                visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        opt['label'] as String,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'END',
+                      style: TextStyle(
+                        fontFamily: 'AnimeAce',
+                        fontSize: 15,
+                        fontWeight: opt['weight'] as FontWeight,
+                        fontStyle: opt['style'] as FontStyle,
+                        color: isSelected
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+                subtitle: Text(
+                  opt['desc'] as String,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                trailing: isSelected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 20,
+                      )
+                    : null,
+                onTap: () async {
+                  await LocalStorage.setEndBannerFontStyle(val);
+                  if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                  if (mounted) setState(() {});
+                },
+              );
+            }).toList(),
+          );
+        },
+      ),
+      actions: [
+        GlassCompactDialogAction(
+          label: 'Tutup',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentTheme = ref.watch(appThemeModeProvider);
@@ -216,6 +319,7 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
     final isShowLabels = LocalStorage.isShowNavLabels();
     final isAppLock = LocalStorage.isAppLockEnabled();
     final isSortAscending = LocalStorage.getChapterSortAscending();
+    final endFontStyle = LocalStorage.getEndBannerFontStyle();
 
     return IosSettingsScaffold(
       title: 'Tampilan',
@@ -256,7 +360,7 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
 
         const SizedBox(height: 24),
 
-        const IosSettingsSectionHeader('Detail Manga & Daftar Bab'),
+        const IosSettingsSectionHeader('Detail Manga & Reader'),
         IosSettingsGroup(
           children: [
             IosSettingsTile(
@@ -269,6 +373,19 @@ class _AppearanceSettingsScreenState extends ConsumerState<AppearanceSettingsScr
                   ? 'Terlama ke Terbaru (Menaik)'
                   : 'Terbaru ke Terlama (Menurun)',
               onTap: _showChapterSortDialog,
+            ),
+            IosSettingsTile(
+              leading: const IosSettingsIconBadge(
+                icon: Icons.text_fields_rounded,
+                color: Color(0xFFAF52DE),
+              ),
+              title: 'Font Teks END',
+              subtitle: endFontStyle == 'italic'
+                  ? 'Anime Ace Italic'
+                  : endFontStyle == 'regular'
+                      ? 'Anime Ace Regular'
+                      : 'Anime Ace Bold',
+              onTap: _showEndBannerFontDialog,
             ),
           ],
         ),

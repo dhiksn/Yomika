@@ -76,3 +76,12 @@ flutter:
     - assets/
     - assets/rive/yomika_splash.riv
     - assets/images/yomika_logo_transparent.png
+
+  fonts:
+    - family: AnimeAce
+      fonts:
+        - asset: assets/font/anime-ace.regular.ttf
+        - asset: assets/font/anime-ace.bold.ttf
+          weight: 700
+        - asset: assets/font/anime-ace.italic.ttf
+          style: italic
