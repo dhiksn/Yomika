@@ -16,7 +16,7 @@ class AboutSettingsScreen extends StatefulWidget {
 }
 
 class _AboutSettingsScreenState extends State<AboutSettingsScreen> {
-  String _versionName = '1.0.0';
+  String _versionName = '2.0.0';
   bool _checkingUpdate = false;
   String _updateSubtitle = 'Ketuk untuk memeriksa pembaruan dari GitHub';
 
