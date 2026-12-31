@@ -74,6 +74,8 @@ class PageCarouselState extends State<PageCarousel>
 
     if (widget.direction != oldWidget.direction) {
       _loadedWidgets = {};
+      _updatePageContents(forceRebuild: true);
+      return;
     }
     _updatePageContents();
   }
@@ -131,7 +133,7 @@ class PageCarouselState extends State<PageCarousel>
     _snapAnimationUpdateListener?.call();
   }
 
-  void _updatePageContents() {
+  void _updatePageContents({bool forceRebuild = false}) {
     final newLoadedWidgets = <int, Widget>{};
 
     newLoadedWidgets[_currentIndex] = _loadedWidgets[_currentIndex] ??
@@ -151,6 +153,19 @@ class PageCarouselState extends State<PageCarousel>
             _loadedWidgets[nextIndex] ?? widget.itemBuilder(context, nextIndex);
       }
     }
+
+    var changed = forceRebuild ||
+        newLoadedWidgets.length != _loadedWidgets.length;
+    if (!changed) {
+      for (final key in newLoadedWidgets.keys) {
+        if (!_loadedWidgets.containsKey(key)) {
+          changed = true;
+          break;
+        }
+      }
+    }
+
+    if (!changed) return;
     setState(() {
       _loadedWidgets = newLoadedWidgets;
     });
@@ -323,24 +338,27 @@ class PageCarouselState extends State<PageCarousel>
             return Stack(
               children: [
                 for (final item in _loadedWidgets.entries)
-                  Transform.translate(
+                  Offstage(
                     key: ValueKey(item.key),
-                    offset: Offset(
-                      widget.direction.isHorizontal
-                          ? (item.key - _currentIndex - progress) *
-                              scrollSize *
-                              reverseFactor
-                          : 0,
-                      widget.direction.isVertical
-                          ? (item.key - _currentIndex - progress) *
-                              scrollSize *
-                              reverseFactor
-                          : 0,
-                    ),
-                    child: TickerMode(
-                      enabled: item.key == _currentIndex,
-                      child: RepaintBoundary(
-                        child: item.value,
+                    offstage: (item.key - _currentIndex - progress).abs() >= 1.02,
+                    child: Transform.translate(
+                      offset: Offset(
+                        widget.direction.isHorizontal
+                            ? (item.key - _currentIndex - progress) *
+                                scrollSize *
+                                reverseFactor
+                            : 0,
+                        widget.direction.isVertical
+                            ? (item.key - _currentIndex - progress) *
+                                scrollSize *
+                                reverseFactor
+                            : 0,
+                      ),
+                      child: TickerMode(
+                        enabled: item.key == _currentIndex,
+                        child: RepaintBoundary(
+                          child: item.value,
+                        ),
                       ),
                     ),
                   ),

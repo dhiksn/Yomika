@@ -75,20 +75,35 @@ class PageStripState extends State<PageStrip> {
       return;
     }
     _pageBounds[index] = Offset.zero & pageSize;
-    _updatePageBounds();
+    _updatePageBounds(fromIndex: index);
     widget.onPageSizeChanged?.call(index, oldBounds, _pageBounds[index]);
   }
 
-  void _updatePageBounds() {
+  void _updatePageBounds({int fromIndex = 0}) {
     final pageCount = widget.pageCount;
-    Offset nextPoint = switch (widget.direction) {
-      MangaPageViewDirection.up => Offset(0, -widget.padding.bottom),
-      MangaPageViewDirection.left => Offset(-widget.padding.right, 0),
-      MangaPageViewDirection.down => Offset(0, widget.padding.top),
-      MangaPageViewDirection.right => Offset(widget.padding.left, 0),
-    };
+    if (pageCount == 0) return;
+    final start = fromIndex.clamp(0, pageCount - 1);
+    final spacing = widget.spacing;
 
-    for (int i = 0; i < pageCount; i++) {
+    Offset nextPoint;
+    if (start == 0) {
+      nextPoint = switch (widget.direction) {
+        MangaPageViewDirection.up => Offset(0, -widget.padding.bottom),
+        MangaPageViewDirection.left => Offset(-widget.padding.right, 0),
+        MangaPageViewDirection.down => Offset(0, widget.padding.top),
+        MangaPageViewDirection.right => Offset(widget.padding.left, 0),
+      };
+    } else {
+      final prev = _pageBounds[start - 1];
+      nextPoint = switch (widget.direction) {
+        MangaPageViewDirection.up => prev.topLeft.translate(0, -spacing),
+        MangaPageViewDirection.left => prev.topLeft.translate(-spacing, 0),
+        MangaPageViewDirection.down => prev.bottomLeft.translate(0, spacing),
+        MangaPageViewDirection.right => prev.topRight.translate(spacing, 0),
+      };
+    }
+
+    for (int i = start; i < pageCount; i++) {
       final pageSize = _pageBounds[i].size;
 
       nextPoint = switch (widget.direction) {
@@ -102,7 +117,6 @@ class PageStripState extends State<PageStrip> {
 
       _pageBounds[i] = pageBounds;
 
-      final spacing = widget.spacing;
       nextPoint = switch (widget.direction) {
         MangaPageViewDirection.up => pageBounds.topLeft.translate(0, -spacing),
         MangaPageViewDirection.left => pageBounds.topLeft.translate(

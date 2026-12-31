@@ -49,6 +49,8 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   int _currentPage = 0;
   late double _currentZoomLevel = widget.options.initialZoomLevel;
   double _lastReportedProgress = -1.0;
+  Offset? _lastDisplayOffset;
+  double _lastDisplayZoom = -1.0;
   bool _isChangingPage = false;
   Offset _pendingAnchorDelta = Offset.zero;
   bool _anchorCallbackScheduled = false;
@@ -374,6 +376,13 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   }
 
   void _updatePageDisplay() {
+    final movedEnough = _lastDisplayOffset == null ||
+        (_currentOffset - _lastDisplayOffset!).distance >= 1.0 ||
+        _currentZoomLevel != _lastDisplayZoom;
+    if (!movedEnough) return;
+    _lastDisplayOffset = _currentOffset;
+    _lastDisplayZoom = _currentZoomLevel;
+
     final viewRegion = _computeVisibleWindow(
       _currentOffset,
       _currentZoomLevel,

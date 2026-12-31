@@ -1009,17 +1009,19 @@ class InteractivePanelState extends State<InteractivePanel>
                   return Transform.translate(offset: -offset, child: child);
                 },
                 child: () {
-                  final content = NotificationListener(
-                    onNotification: (event) {
-                      if (event is SizeChangedLayoutNotification) {
-                        _updateChildSize();
+                  final content = RepaintBoundary(
+                    child: NotificationListener(
+                      onNotification: (event) {
+                        if (event is SizeChangedLayoutNotification) {
+                          _updateChildSize();
+                          return true;
+                        }
                         return true;
-                      }
-                      return true;
-                    },
-                    child: SizeChangedLayoutNotifier(
-                      key: _childKey,
-                      child: widget.child,
+                      },
+                      child: SizeChangedLayoutNotifier(
+                        key: _childKey,
+                        child: widget.child,
+                      ),
                     ),
                   );
                   if (widget.initialFadeInDuration == Duration.zero) {
