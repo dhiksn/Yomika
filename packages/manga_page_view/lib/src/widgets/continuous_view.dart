@@ -50,8 +50,6 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   late double _currentZoomLevel = widget.options.initialZoomLevel;
   double _lastReportedProgress = -1.0;
   bool _isChangingPage = false;
-  Offset _pendingAnchorDelta = Offset.zero;
-  bool _anchorCallbackScheduled = false;
 
   InteractivePanelState get _panelState => _interactionPanelKey.currentState!;
 
@@ -180,7 +178,6 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
 
   void _goToPage(int pageIndex, {double? intraPageRatio}) {
     _isChangingPage = true;
-    _pendingAnchorDelta = Offset.zero;
 
     // Early callback
     _doPageChangeCallback(pageIndex);
@@ -209,25 +206,16 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
     } else if (widget.direction == MangaPageViewDirection.right &&
         index < _currentPage) {
       delta = Offset(newBounds.width - oldBounds.width, 0);
+    } else if (widget.direction == MangaPageViewDirection.up &&
+        index < _currentPage) {
+      delta = Offset(0, -(newBounds.height - oldBounds.height));
+    } else if (widget.direction == MangaPageViewDirection.left &&
+        index < _currentPage) {
+      delta = Offset(-(newBounds.width - oldBounds.width), 0);
     }
     if (delta == Offset.zero) return;
 
-    _pendingAnchorDelta += delta;
-    if (!_anchorCallbackScheduled) {
-      _anchorCallbackScheduled = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _anchorCallbackScheduled = false;
-        if (!mounted || _isChangingPage) {
-          _pendingAnchorDelta = Offset.zero;
-          return;
-        }
-        final toApply = _pendingAnchorDelta;
-        _pendingAnchorDelta = Offset.zero;
-        if (toApply != Offset.zero) {
-          _panelState.adjustOffsetBy(toApply);
-        }
-      });
-    }
+    _panelState.accumulateAnchorDelta(delta);
   }
 
   void _onPageChangeEnd() {

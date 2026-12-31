@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -119,6 +120,69 @@ class InteractivePanelState extends State<InteractivePanel>
   bool _isPanLocked = false;
   bool _isZoomDragging = false;
 
+  // Same-frame scroll anchoring state: written during layout without calling
+  // setState/notifyListeners, then committed into _offset post-frame.
+  Offset _anchorDelta = Offset.zero;
+  bool _anchorCommitScheduled = false;
+  _RenderAnchoredTranslate? _anchorRenderObject;
+
+  void _setAnchorRenderObject(_RenderAnchoredTranslate? renderObject) {
+    _anchorRenderObject = renderObject;
+    if (renderObject != null) {
+      renderObject.pendingDelta = _anchorDelta;
+    }
+  }
+
+  /// Accumulates a scroll-anchoring [delta] during layout so the paint phase
+  /// of the *same* frame already renders at the corrected offset, eliminating
+  /// 1-frame jumps without calling `setState` or notifying listeners.
+  void accumulateAnchorDelta(Offset delta) {
+    if (!mounted || delta == Offset.zero) return;
+    _anchorDelta += delta;
+    _anchorRenderObject?.pendingDelta = _anchorDelta;
+    if (!_anchorCommitScheduled) {
+      _anchorCommitScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _commitAnchorDelta();
+      });
+    }
+  }
+
+  void _commitAnchorDelta() {
+    _anchorCommitScheduled = false;
+    final shift = _anchorDelta;
+    _anchorDelta = Offset.zero;
+    if (!mounted || shift == Offset.zero) {
+      _anchorRenderObject?.pendingDelta = Offset.zero;
+      return;
+    }
+    if (_flingXAnimation.isAnimating) {
+      _flingXShift += shift.dx;
+    }
+    if (_flingYAnimation.isAnimating) {
+      _flingYShift += shift.dy;
+    }
+    if (_childKey.currentContext != null) {
+      _updateChildSize();
+      _updateScrollableRegion();
+    }
+    final nextOffset = _limitOffsetInScrollable(_offset.value + shift);
+    if (nextOffset == _offset.value) {
+      // No ValueListenableBuilder rebuild will happen, so clear pendingDelta now.
+      _anchorRenderObject?.pendingDelta = Offset.zero;
+    } else {
+      // Keep renderObject.pendingDelta until updateRenderObject swaps offset &
+      // pendingDelta atomically on the rebuild frame, avoiding a transient
+      // mismatch for localToGlobal / hitTest between post-frame and build.
+      _offset.value = nextOffset;
+    }
+  }
+
+  void _clearPendingAnchorDelta() {
+    _anchorDelta = Offset.zero;
+    _anchorRenderObject?.pendingDelta = Offset.zero;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -200,6 +264,7 @@ class InteractivePanelState extends State<InteractivePanel>
 
   void jumpToOffsetImmediate(Offset offset) {
     if (!mounted) return;
+    _clearPendingAnchorDelta();
     _stopFlinging();
     if (_childKey.currentContext != null) {
       _updateChildSize();
@@ -1006,7 +1071,12 @@ class InteractivePanelState extends State<InteractivePanel>
               child: ValueListenableBuilder(
                 valueListenable: _offset,
                 builder: (context, offset, child) {
-                  return Transform.translate(offset: -offset, child: child);
+                  return _AnchoredTranslate(
+                    offset: -offset,
+                    pendingDelta: _anchorDelta,
+                    onRenderObjectChanged: _setAnchorRenderObject,
+                    child: child,
+                  );
                 },
                 child: () {
                   final content = NotificationListener(
@@ -1036,5 +1106,112 @@ class InteractivePanelState extends State<InteractivePanel>
         ),
       ),
     );
+  }
+}
+
+/// Applies `offset - pendingDelta` during paint, hit testing, and transform
+/// queries so layout-time scroll anchor adjustments take effect on the exact
+/// same frame without triggering `setState` or listener notifications.
+class _AnchoredTranslate extends SingleChildRenderObjectWidget {
+  const _AnchoredTranslate({
+    required this.offset,
+    required this.pendingDelta,
+    required this.onRenderObjectChanged,
+    super.child,
+  });
+
+  final Offset offset;
+  final Offset pendingDelta;
+  final ValueChanged<_RenderAnchoredTranslate?> onRenderObjectChanged;
+
+  @override
+  _RenderAnchoredTranslate createRenderObject(BuildContext context) {
+    final ro = _RenderAnchoredTranslate(offset: offset)
+      ..pendingDelta = pendingDelta;
+    onRenderObjectChanged(ro);
+    return ro;
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAnchoredTranslate renderObject,
+  ) {
+    renderObject
+      ..offset = offset
+      ..pendingDelta = pendingDelta;
+    onRenderObjectChanged(renderObject);
+  }
+
+  @override
+  void didUnmountRenderObject(_RenderAnchoredTranslate renderObject) {
+    onRenderObjectChanged(null);
+  }
+}
+
+class _RenderAnchoredTranslate extends RenderProxyBox {
+  _RenderAnchoredTranslate({required Offset offset}) : _offset = offset;
+
+  Offset _offset;
+  Offset _pendingDelta = Offset.zero;
+
+  Offset get offset => _offset;
+  set offset(Offset value) {
+    if (_offset == value) return;
+    _offset = value;
+    markNeedsPaint();
+  }
+
+  Offset get pendingDelta => _pendingDelta;
+  set pendingDelta(Offset value) {
+    if (_pendingDelta == value) return;
+    _pendingDelta = value;
+    // Safe to call during layout; ensures paint reflects the new shift even
+    // if triggered outside a layout pass.
+    markNeedsPaint();
+  }
+
+  Offset get _effectiveOffset => _offset - _pendingDelta;
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final eff = _effectiveOffset;
+    if (eff != Offset.zero) {
+      transform.translateByDouble(eff.dx, eff.dy, 0.0, 1.0);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final eff = _effectiveOffset;
+    return result.addWithPaintOffset(
+      offset: eff == Offset.zero ? null : eff,
+      position: position,
+      hitTest: (BoxHitTestResult result, Offset transformed) {
+        return super.hitTestChildren(result, position: transformed);
+      },
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final c = child;
+    if (c == null) return;
+    final eff = _effectiveOffset;
+    if (eff == Offset.zero) {
+      context.paintChild(c, offset);
+      return;
+    }
+    if (needsCompositing) {
+      layer = context.pushTransform(
+        true,
+        offset,
+        Matrix4.translationValues(eff.dx, eff.dy, 0.0),
+        super.paint,
+        oldLayer: layer is TransformLayer ? layer as TransformLayer? : null,
+      );
+    } else {
+      context.paintChild(c, offset + eff);
+    }
   }
 }
