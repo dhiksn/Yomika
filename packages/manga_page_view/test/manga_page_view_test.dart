@@ -435,4 +435,49 @@ void main() {
       expect(controller.currentIntraPageRatio, closeTo(0.35, 0.01));
     },
   );
+
+  testWidgets(
+    'resume on page 0 with intraPageRatio re-anchors automatically when page 0 grows from placeholder to tall strip',
+    (tester) async {
+      final controller = MangaPageViewController();
+      final pageHeights = <int, ValueNotifier<double>>{
+        for (int i = 0; i < 4; i++) i: ValueNotifier<double>(i == 0 ? 261.4 : 800.0),
+      };
+      final paintedYs = <double>[];
+
+      addTearDown(() async {
+        controller.dispose();
+        for (final n in pageHeights.values) {
+          n.dispose();
+        }
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      await _pumpContinuousReader(
+        tester,
+        controller: controller,
+        pageHeights: pageHeights,
+        probeIndex: 0,
+        paintedYs: paintedYs,
+        viewportSize: const Size(392.7, 872.7),
+        pageCount: 4,
+      );
+      await _jumpTo(tester, controller, 0, intraPageRatio: 0.5454);
+
+      // Initially clamped to top because page 0 is only 261.4px tall.
+      expect(_globalTop(tester, const ValueKey('test_page_0')), closeTo(0.0, 1.0));
+
+      // Now page 0 finishes decoding/slicing to its real 18,361px height.
+      pageHeights[0]!.value = 18361.0;
+      await tester.pump();
+      await tester.pump();
+
+      const expectedOffset = 18361.0 * 0.5454 - (872.7 / 2);
+      expect(
+        _globalTop(tester, const ValueKey('test_page_0')),
+        closeTo(-expectedOffset, 2.0),
+      );
+      expect(controller.currentIntraPageRatio, closeTo(0.5454, 0.01));
+    },
+  );
 }

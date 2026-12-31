@@ -50,6 +50,9 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   late double _currentZoomLevel = widget.options.initialZoomLevel;
   double _lastReportedProgress = -1.0;
   bool _isChangingPage = false;
+  int? _pendingResumePage;
+  double? _pendingResumeRatio;
+  bool _pendingResumeReanchorScheduled = false;
 
   InteractivePanelState get _panelState => _interactionPanelKey.currentState!;
 
@@ -89,6 +92,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
   void _onControllerIntent(ControllerChangeIntent intent) {
     switch (intent) {
       case PageChangeIntent(:final index, :final duration, :final curve):
+        _clearPendingResume();
         if (duration > Duration.zero) {
           _animateToPage(index, duration, curve);
         } else {
@@ -100,12 +104,15 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
           :final duration,
           :final curve,
         ):
+        _pendingResumePage = index;
+        _pendingResumeRatio = intraPageRatio;
         if (duration > Duration.zero) {
           _animateToPage(index, duration, curve, intraPageRatio: intraPageRatio);
         } else {
           _goToPage(index, intraPageRatio: intraPageRatio);
         }
       case ProgressChangeIntent(:final progress, :final duration, :final curve):
+        _clearPendingResume();
         final targetOffset = progressToOffset(progress);
         if (duration > Duration.zero) {
           _panelState.animateToOffset(
@@ -124,6 +131,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
           _panelState.zoomTo(zoomLevel);
         }
       case ScrollDeltaChangeIntent(:final delta, :final duration, :final curve):
+        _clearPendingResume();
         final targetOffset = _scrollBy(delta);
         if (duration > Duration.zero) {
           _panelState.animateToOffset(
@@ -176,6 +184,11 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
     };
   }
 
+  void _clearPendingResume() {
+    _pendingResumePage = null;
+    _pendingResumeRatio = null;
+  }
+
   void _goToPage(int pageIndex, {double? intraPageRatio}) {
     _isChangingPage = true;
 
@@ -199,6 +212,40 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
 
   void _handlePageSizeChanged(int index, Rect oldBounds, Rect newBounds) {
     if (_isChangingPage) return;
+
+    // If the target page of an intraPageRatio resume finishes decoding/slicing
+    // and changes height (e.g. placeholder 261px -> real webtoon 18,361px),
+    // re-apply the saved intraPageRatio immediately using the real bounds.
+    if (_pendingResumePage == index && _pendingResumeRatio != null) {
+      final ratio = _pendingResumeRatio!;
+      final baseOffset = _getPageJumpOffset(newBounds);
+      final targetOffset = _applyIntraPageRatio(baseOffset, newBounds, ratio);
+      final delta = targetOffset - _panelState.offset;
+      if (delta != Offset.zero) {
+        _panelState.accumulateAnchorDelta(delta);
+      }
+      if (!_pendingResumeReanchorScheduled) {
+        _pendingResumeReanchorScheduled = true;
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          _pendingResumeReanchorScheduled = false;
+          if (!mounted ||
+              _pendingResumePage != index ||
+              _pendingResumeRatio == null) {
+            return;
+          }
+          final latestRect = _stripState.pageBounds[index];
+          final latestTarget = _applyIntraPageRatio(
+            _getPageJumpOffset(latestRect),
+            latestRect,
+            _pendingResumeRatio!,
+          );
+          _panelState.jumpToOffsetImmediate(latestTarget);
+          _updatePageDisplay();
+        });
+      }
+      return;
+    }
+
     Offset delta = Offset.zero;
     if (widget.direction == MangaPageViewDirection.down &&
         index < _currentPage) {
@@ -580,6 +627,7 @@ class _MangaPageContinuousViewState extends State<MangaPageContinuousView> {
       },
       panCheckAxis: widget.direction.axis,
       onScroll: _onScroll,
+      onUserInteraction: _clearPendingResume,
       child: PageStrip(
         key: _stripContainerKey,
         direction: widget.direction,

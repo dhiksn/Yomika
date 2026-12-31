@@ -46,6 +46,7 @@ class InteractivePanel extends StatefulWidget {
     required this.zoomOvershoot,
     required this.panCheckAxis,
     this.onScroll,
+    this.onUserInteraction,
   });
 
   final Widget child;
@@ -62,6 +63,7 @@ class InteractivePanel extends StatefulWidget {
   final bool zoomOvershoot;
   final Axis? panCheckAxis;
   final ScrollInfoCallback? onScroll;
+  final VoidCallback? onUserInteraction;
 
   @override
   State<InteractivePanel> createState() => InteractivePanelState();
@@ -333,6 +335,7 @@ class InteractivePanelState extends State<InteractivePanel>
   }
 
   void _handleTouch() {
+    widget.onUserInteraction?.call();
     _stopFlinging();
     _startZoomLevel = _zoomLevel.value;
   }
