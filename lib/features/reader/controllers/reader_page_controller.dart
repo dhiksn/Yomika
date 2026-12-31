@@ -42,18 +42,7 @@ class ReaderPageController {
   ReaderMode _resumeMode = ReaderMode.webtoon;
   int _resumeTotalPages = 0;
 
-  double get currentIntraPageRatio {
-    // While resume is still applying/stabilizing (e.g. page 0 hasn't decoded
-    // its real height yet), never let a transient 0.0 / placeholder ratio
-    // clobber the user's saved intra-page position.
-    if ((_isApplyingResume || _isStabilizingResume) &&
-        !_userInteractedDuringResume &&
-        _resumeMode.isWebtoon &&
-        _resumeTargetRatio != null) {
-      return _resumeTargetRatio!;
-    }
-    return engineController.currentIntraPageRatio;
-  }
+  double get currentIntraPageRatio => engineController.currentIntraPageRatio;
 
   void moveToPage(
     int pageIndex, {

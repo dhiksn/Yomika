@@ -1979,16 +1979,14 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
 
   bool _isChapterMatch(Chapter c, Map<String, dynamic> historyItem) {
     if (_isExactSlugMatch(c, historyItem)) return true;
-    final histChSlug =
-        historyItem['chapterSlug']?.toString().trim().replaceAll(
-              RegExp(r'^/+|/+$'),
-              '',
-            ) ??
-            '';
-    final isHashSlug = histChSlug.length >= 8 && int.tryParse(histChSlug) != null;
-    if (histChSlug.isNotEmpty && !isHashSlug) {
-      return false;
-    }
+    final histSlug = historyItem['chapterSlug']?.toString().trim() ?? '';
+    final cleanHist = histSlug.replaceAll(RegExp(r'^/+|/+$'), '');
+    final isHashSlug =
+        cleanHist.length >= 8 && int.tryParse(cleanHist) != null;
+    // Hanya izinkan fallback judul/nomor jika history tidak memiliki slug
+    // bab yang valid (atau masih berupa hash angka lama). Jika slug berbeda,
+    // jangan pernah menganggap bab lain sebagai bab yang sama.
+    if (cleanHist.isNotEmpty && !isHashSlug) return false;
     return _isExactTitleMatch(c, historyItem) ||
         _isChapterNumberFallbackMatch(c, historyItem);
   }
@@ -2073,7 +2071,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         startAtEnd: false,
       );
     } else {
-      _openReader(ch, initialPage: 1, startAtEnd: false);
+      _openReader(ch);
     }
   }
 
