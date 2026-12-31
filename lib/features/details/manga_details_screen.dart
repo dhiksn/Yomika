@@ -1978,8 +1978,18 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
   }
 
   bool _isChapterMatch(Chapter c, Map<String, dynamic> historyItem) {
-    return _isExactSlugMatch(c, historyItem) ||
-        _isExactTitleMatch(c, historyItem) ||
+    if (_isExactSlugMatch(c, historyItem)) return true;
+    final histChSlug =
+        historyItem['chapterSlug']?.toString().trim().replaceAll(
+              RegExp(r'^/+|/+$'),
+              '',
+            ) ??
+            '';
+    final isHashSlug = histChSlug.length >= 8 && int.tryParse(histChSlug) != null;
+    if (histChSlug.isNotEmpty && !isHashSlug) {
+      return false;
+    }
+    return _isExactTitleMatch(c, historyItem) ||
         _isChapterNumberFallbackMatch(c, historyItem);
   }
 
@@ -2063,7 +2073,7 @@ class _MangaDetailsScreenState extends ConsumerState<MangaDetailsScreen> {
         startAtEnd: false,
       );
     } else {
-      _openReader(ch);
+      _openReader(ch, initialPage: 1, startAtEnd: false);
     }
   }
 

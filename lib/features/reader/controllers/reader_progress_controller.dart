@@ -101,9 +101,8 @@ class ReaderProgressController {
         scrollOffset: 0,
         percent: totalProgress,
         totalChapters: totalChs > 0 ? totalChs : null,
-        chapterNumber: chIdx >= 0
-            ? (chIdx + 1).toDouble()
-            : (currentChapter.chapterNumber ?? 1.0),
+        chapterNumber: currentChapter.chapterNumber ??
+            (chIdx >= 0 ? (chIdx + 1).toDouble() : 1.0),
         pageHeights: null,
       );
     } catch (e) {
