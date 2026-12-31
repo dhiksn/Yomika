@@ -146,7 +146,6 @@ void main() {
       final yBefore = _globalTop(tester, const ValueKey('test_page_3'));
       paintedYs.clear();
 
-      // Grow page 1 (above page 3) by +600 px.
       pageHeights[1]!.value = 1000.0;
       await tester.pump();
       final yAfterN = _globalTop(tester, const ValueKey('test_page_3'));
@@ -195,7 +194,6 @@ void main() {
       final yBefore = _globalTop(tester, const ValueKey('test_page_4'));
       paintedYs.clear();
 
-      // Resize pages 0, 1, and 2 simultaneously in the same frame.
       pageHeights[0]!.value = 900.0;
       pageHeights[1]!.value = 1200.0;
       pageHeights[2]!.value = 700.0;
@@ -287,7 +285,6 @@ void main() {
       await _jumpTo(tester, controller, 3, intraPageRatio: 0.5);
 
       final yBefore = _globalTop(tester, const ValueKey('test_page_3'));
-      // Verify intraPageRatio = 0.5 placed the middle of page 3 (400px down) at viewport center (400px) -> top = 0.
       expect(yBefore, closeTo(0.0, 1.0));
 
       paintedYs.clear();
@@ -336,7 +333,6 @@ void main() {
       final yBefore = _globalTop(tester, const ValueKey('test_page_2'));
       paintedYs.clear();
 
-      // Resize page 4 (below current page 2).
       pageHeights[4]!.value = 2000.0;
       await tester.pump();
       await tester.pump();
@@ -375,7 +371,6 @@ void main() {
       );
       await _jumpTo(tester, controller, 5);
 
-      // Start a fling scrolling downward.
       await tester.fling(
         find.byType(MangaPageView),
         const Offset(0, -180),
@@ -385,13 +380,11 @@ void main() {
       final yBeforeResize = _globalTop(tester, const ValueKey('test_page_5'));
 
       paintedYs.clear();
-      // Grow page 1 (well above current page 5) mid-fling by +900 px.
       pageHeights[1]!.value = 1500.0;
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
 
       expect(paintedYs, isNotEmpty);
-      // Fling moves page 5 slowly upward (negative delta), never jumping downward by +900!
       for (int i = 0; i < paintedYs.length; i++) {
         expect(
           paintedYs[i],
@@ -406,6 +399,40 @@ void main() {
               'Mid-fling frame $i jumped unexpectedly: ${paintedYs[i]} vs $yBeforeResize',
         );
       }
+    },
+  );
+
+  testWidgets(
+    'resume on page 0 with intraPageRatio scrolls to exact middle of tall webtoon page',
+    (tester) async {
+      final controller = MangaPageViewController();
+      final pageHeights = <int, ValueNotifier<double>>{
+        for (int i = 0; i < 4; i++) i: ValueNotifier<double>(i == 0 ? 4000.0 : 800.0),
+      };
+      final paintedYs = <double>[];
+
+      addTearDown(() async {
+        controller.dispose();
+        for (final n in pageHeights.values) {
+          n.dispose();
+        }
+        await tester.binding.setSurfaceSize(null);
+      });
+
+      await _pumpContinuousReader(
+        tester,
+        controller: controller,
+        pageHeights: pageHeights,
+        probeIndex: 0,
+        paintedYs: paintedYs,
+        pageCount: 4,
+      );
+      await _jumpTo(tester, controller, 0, intraPageRatio: 0.35);
+
+      // page 0 height=4000, ratio=0.35 -> 1400, viewportCenter=400 -> offset=1000 -> page0.top = -1000.
+      final yAfter = _globalTop(tester, const ValueKey('test_page_0'));
+      expect(yAfter, closeTo(-1000.0, 1.0));
+      expect(controller.currentIntraPageRatio, closeTo(0.35, 0.01));
     },
   );
 }

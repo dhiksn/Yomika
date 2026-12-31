@@ -367,7 +367,9 @@ class _MangaReaderScreenState extends ConsumerState<MangaReaderScreen>
         isMounted: () => mounted && !_isExiting,
         onResumeApplied: () {
           _schedulePrefetch();
-          _saveCurrentProgress();
+          if (!_pageController.isStabilizingResume) {
+            _saveCurrentProgress();
+          }
         },
       );
 
