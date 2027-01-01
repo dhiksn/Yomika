@@ -119,6 +119,8 @@ class InteractivePanelState extends State<InteractivePanel>
   bool _isPanLocked = false;
   bool _isZoomDragging = false;
 
+  bool get _zoomEnabled => widget.maxZoomLevel > widget.minZoomLevel;
+
   @override
   void initState() {
     super.initState();
@@ -210,17 +212,31 @@ class InteractivePanelState extends State<InteractivePanel>
 
   void adjustOffsetBy(Offset delta) {
     if (!mounted || delta == Offset.zero) return;
-    if (_flingXAnimation.isAnimating) {
+    final flingingX = _flingXAnimation.isAnimating;
+    final flingingY = _flingYAnimation.isAnimating;
+    if (flingingX) {
       _flingXShift += delta.dx;
     }
-    if (_flingYAnimation.isAnimating) {
+    if (flingingY) {
       _flingYShift += delta.dy;
     }
     if (_childKey.currentContext != null) {
       _updateChildSize();
       _updateScrollableRegion();
     }
-    _offset.value = _limitOffsetInScrollable(_offset.value + delta);
+    final target = _offset.value + delta;
+    // Jangan clamp/snap sumbu yang sedang fling agar tidak terjadi double-clamp
+    // sebelum tick animasi berikutnya menerapkan _flingXShift / _flingYShift.
+    final nextX = flingingX
+        ? target.dx
+        : _limitBound(target.dx, _scrollableRegion.left, _scrollableRegion.right);
+    final nextY = flingingY
+        ? target.dy
+        : _limitBound(target.dy, _scrollableRegion.top, _scrollableRegion.bottom);
+    final next = Offset(nextX, nextY);
+    if (next != _offset.value) {
+      _offset.value = next;
+    }
   }
 
   void animateToOffset(
@@ -527,7 +543,7 @@ class InteractivePanelState extends State<InteractivePanel>
   void _handleMouseWheel(Offset focalPoint, Offset delta) {
     // Ctrl + wheel modifies zoom level
     // TODO: Handle macOS convention
-    if (HardwareKeyboard.instance.isControlPressed) {
+    if (_zoomEnabled && HardwareKeyboard.instance.isControlPressed) {
       final currentZoom = _zoomLevel.value;
       final scrollAmount = -delta.dy * mouseWheelZoomSensitivity;
       final newZoom = (_zoomLevel.value + scrollAmount);
@@ -849,16 +865,18 @@ class InteractivePanelState extends State<InteractivePanel>
 
           if (_activePointers.length == 1) {
             // Primary touch
-            _doubleTapDetector.registerTap(
-              event.timeStamp,
-              event.localPosition,
-            );
             _startTouchPoint = event.localPosition;
 
-            if (_doubleTapDetector.isActive(event.timeStamp)) {
-              _isZoomDragging = true;
+            if (_zoomEnabled) {
+              _doubleTapDetector.registerTap(
+                event.timeStamp,
+                event.localPosition,
+              );
+              if (_doubleTapDetector.isActive(event.timeStamp)) {
+                _isZoomDragging = true;
+              }
             }
-          } else if (_activePointers.length == 2) {
+          } else if (_activePointers.length == 2 && _zoomEnabled) {
             // Secondary touch
             final pointers = _activePointers.keys.toList();
             final (firstPoint, secondPoint) = (
@@ -888,7 +906,7 @@ class InteractivePanelState extends State<InteractivePanel>
           if (_activePointers.isEmpty) {
             final didDrag = _startTouchPoint != null &&
                 (event.localPosition - _startTouchPoint!).distance > kTouchSlop;
-            if (_doubleTapDetector.isActive(event.timeStamp) && !didDrag) {
+            if (_zoomEnabled && _doubleTapDetector.isActive(event.timeStamp) && !didDrag) {
               _handleZoomDoubleTap(event.localPosition);
               _doubleTapDetector.reset();
             } else {
@@ -897,7 +915,9 @@ class InteractivePanelState extends State<InteractivePanel>
               }
               final velocity = tracker.getVelocity();
               final magnitude = velocity.pixelsPerSecond.distance;
-              if (magnitude > 300 ||
+              if (!_zoomEnabled ||
+                  didDrag ||
+                  magnitude > 300 ||
                   !_doubleTapDetector.isAwaitingSecondTap(
                     event.timeStamp,
                     event.localPosition,
@@ -930,7 +950,7 @@ class InteractivePanelState extends State<InteractivePanel>
           );
           _activePositions[event.pointer] = event.localPosition;
 
-          if (_isZoomDragging) {
+          if (_zoomEnabled && _isZoomDragging) {
             final moved = _startTouchPoint != null &&
                 (event.localPosition - _startTouchPoint!).dy.abs() > 8.0;
             if (moved) {
@@ -939,7 +959,7 @@ class InteractivePanelState extends State<InteractivePanel>
             return;
           }
 
-          if (_activePointers.length == 2) {
+          if (_zoomEnabled && _activePointers.length == 2) {
             _isPinching = true;
 
             final pointers = _activePointers.keys.toList();
@@ -971,7 +991,7 @@ class InteractivePanelState extends State<InteractivePanel>
           _handleTouch();
         },
         onPointerPanZoomUpdate: (event) {
-          if (event.scale != 1) {
+          if (_zoomEnabled && event.scale != 1) {
             _isPinching = true;
             _handlePinch(event.localPosition, event.scale);
           }
