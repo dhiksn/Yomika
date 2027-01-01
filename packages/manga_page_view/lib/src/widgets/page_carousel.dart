@@ -338,27 +338,24 @@ class PageCarouselState extends State<PageCarousel>
             return Stack(
               children: [
                 for (final item in _loadedWidgets.entries)
-                  Offstage(
+                  Transform.translate(
                     key: ValueKey(item.key),
-                    offstage: (item.key - _currentIndex - progress).abs() >= 1.02,
-                    child: Transform.translate(
-                      offset: Offset(
-                        widget.direction.isHorizontal
-                            ? (item.key - _currentIndex - progress) *
-                                scrollSize *
-                                reverseFactor
-                            : 0,
-                        widget.direction.isVertical
-                            ? (item.key - _currentIndex - progress) *
-                                scrollSize *
-                                reverseFactor
-                            : 0,
-                      ),
-                      child: TickerMode(
-                        enabled: item.key == _currentIndex,
-                        child: RepaintBoundary(
-                          child: item.value,
-                        ),
+                    offset: Offset(
+                      widget.direction.isHorizontal
+                          ? (item.key - _currentIndex - progress) *
+                              scrollSize *
+                              reverseFactor
+                          : 0,
+                      widget.direction.isVertical
+                          ? (item.key - _currentIndex - progress) *
+                              scrollSize *
+                              reverseFactor
+                          : 0,
+                    ),
+                    child: TickerMode(
+                      enabled: item.key == _currentIndex,
+                      child: RepaintBoundary(
+                        child: item.value,
                       ),
                     ),
                   ),
